@@ -139,14 +139,11 @@ nonisolated extension Array where Element == PageTreeNode {
     }
 
     func removing(id: String) -> [PageTreeNode] {
-        var didRemove = false
+        guard node(id: id) != nil else { return self }
 
         func walk(_ nodes: [PageTreeNode]) -> [PageTreeNode] {
             nodes.compactMap { node in
-                if node.id == id {
-                    didRemove = true
-                    return nil
-                }
+                guard node.id != id else { return nil }
 
                 var nextNode = node
                 nextNode.children = walk(node.children)
@@ -157,8 +154,7 @@ nonisolated extension Array where Element == PageTreeNode {
             }
         }
 
-        let nextTree = walk(self)
-        return didRemove ? nextTree : self
+        return walk(self)
     }
 
     func inserting(_ node: PageTreeNode, parentPageId: String?, index: Int) -> [PageTreeNode] {

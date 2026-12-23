@@ -136,6 +136,9 @@ struct MacWorkspaceSidebarView: View {
         .task(id: selectedSpace?.id) {
             await loadSelectedSpacePages()
         }
+        .onChange(of: appState.pageChangeLog.revision) {
+            viewModel.applyPageChanges(from: appState)
+        }
         .onChange(of: commandController.sidebarReloadRequestID) { _, _ in
             Task {
                 await loadSelectedSpacePages()
@@ -207,7 +210,10 @@ struct MacWorkspaceSidebarView: View {
     }
 
     private func selectSpace(_ space: DocmostSpace) {
+        let isCurrentSpace = space.id == selectedSpace?.id
         appState.selectSpace(id: space.id)
+        // Another space loads because the selection changed. Picking the current one again refreshes it.
+        guard isCurrentSpace else { return }
         Task {
             await loadSelectedSpacePages()
         }
