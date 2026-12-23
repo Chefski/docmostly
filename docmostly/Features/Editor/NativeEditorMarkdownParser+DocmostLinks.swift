@@ -2,13 +2,13 @@ import Foundation
 import SwiftUI
 
 extension NativeEditorMarkdownParser {
-    private struct DocmostPageLink {
+    struct DocmostPageLink {
         var slugID: String
         var label: String
         var anchorID: String?
     }
 
-    private struct DocmostMarkdownLink {
+    struct DocmostMarkdownLink {
         var range: Range<String.Index>
         var label: String
         var pageLink: DocmostPageLink
@@ -33,6 +33,32 @@ extension NativeEditorMarkdownParser {
         guard markdown.isEmpty == false else { return }
 
         var remaining = markdown[...]
+        var didAppendAtom = consumeDocmostInlineHTML(in: &remaining, appendingTo: &result)
+
+        while let link = nextDocmostPageMarkdownLink(in: remaining) {
+            appendMarkdownTextWithBareDocmostPageLinks(
+                String(remaining[..<link.range.lowerBound]),
+                to: &result,
+                usesFoundationMarkdownParser: false
+            )
+            appendMention(label: link.label, pageLink: link.pageLink, to: &result)
+            didAppendAtom = true
+            remaining = remaining[link.range.upperBound...]
+        }
+
+        appendMarkdownTextWithBareDocmostPageLinks(
+            String(remaining),
+            to: &result,
+            usesFoundationMarkdownParser: usesFoundationMarkdownParser && didAppendAtom == false
+        )
+    }
+
+    private static func consumeDocmostInlineHTML(
+        in remaining: inout Substring,
+        appendingTo result: inout AttributedString
+    ) -> Bool {
+        guard remaining.utf8.contains(UInt8(ascii: "<")) else { return false }
+
         var didAppendAtom = false
         while let htmlComment = nextDocmostCommentHTML(in: remaining) {
             appendMarkdownText(
@@ -78,13 +104,14 @@ extension NativeEditorMarkdownParser {
             remaining = remaining[htmlTextColor.range.upperBound...]
         }
 
-        while let htmlInlineMark = nextDocmostScriptUnderlineHTML(in: remaining) {
+        var scriptUnderlineScanner = DocmostScriptUnderlineScanner()
+        while let htmlInlineMark = scriptUnderlineScanner.nextMatch(in: remaining) {
             appendMarkdownText(
                 String(remaining[..<htmlInlineMark.range.lowerBound]),
                 to: &result,
                 usesFoundationMarkdownParser: false
             )
-            appendScriptUnderline(htmlInlineMark, to: &result)
+            appendScriptUnderline(htmlInlineMark, in: remaining, to: &result)
             didAppendAtom = true
             remaining = remaining[htmlInlineMark.range.upperBound...]
         }
@@ -101,23 +128,7 @@ extension NativeEditorMarkdownParser {
         }
 
         if consumeDocmostAnchorHTML(in: &remaining, appendingTo: &result) { didAppendAtom = true }
-
-        while let link = nextDocmostPageMarkdownLink(in: remaining) {
-            appendMarkdownTextWithBareDocmostPageLinks(
-                String(remaining[..<link.range.lowerBound]),
-                to: &result,
-                usesFoundationMarkdownParser: false
-            )
-            appendMention(label: link.label, pageLink: link.pageLink, to: &result)
-            didAppendAtom = true
-            remaining = remaining[link.range.upperBound...]
-        }
-
-        appendMarkdownTextWithBareDocmostPageLinks(
-            String(remaining),
-            to: &result,
-            usesFoundationMarkdownParser: usesFoundationMarkdownParser && didAppendAtom == false
-        )
+        return didAppendAtom
     }
 
     static func mentionMarkdown(from mention: NativeEditorMention, fallbackText: String) -> String {
@@ -413,76 +424,12 @@ extension NativeEditorMarkdownParser {
         )
     }
 
-    private static func nextBareDocmostPageLink(in markdown: Substring) -> DocmostMarkdownLink? {
-        var searchStart = markdown.startIndex
-
-        while searchStart < markdown.endIndex,
-              let tokenRange = nextMarkdownTokenRange(in: markdown, startingAt: searchStart) {
-            let candidateRange = trimmedBareLinkRange(tokenRange, in: markdown)
-            if candidateRange.isEmpty == false {
-                let candidate = String(markdown[candidateRange])
-                if let pageLink = docmostPageLink(from: candidate) {
-                    return DocmostMarkdownLink(
-                        range: candidateRange,
-                        label: pageLink.label,
-                        pageLink: pageLink
-                    )
-                }
-            }
-
-            searchStart = tokenRange.upperBound
-        }
-
-        return nil
-    }
-
-    private static func nextMarkdownTokenRange(
-        in markdown: Substring,
-        startingAt searchStart: String.Index
-    ) -> Range<String.Index>? {
-        var tokenStart = searchStart
-
-        while tokenStart < markdown.endIndex, markdown[tokenStart].isWhitespace {
-            tokenStart = markdown.index(after: tokenStart)
-        }
-
-        guard tokenStart < markdown.endIndex else { return nil }
-
-        var tokenEnd = tokenStart
-        while tokenEnd < markdown.endIndex, markdown[tokenEnd].isWhitespace == false {
-            tokenEnd = markdown.index(after: tokenEnd)
-        }
-
-        return tokenStart..<tokenEnd
-    }
-
-    private static func trimmedBareLinkRange(
-        _ range: Range<String.Index>,
-        in markdown: Substring
-    ) -> Range<String.Index> {
-        var lowerBound = range.lowerBound
-        var upperBound = range.upperBound
-
-        while lowerBound < upperBound,
-              markdown[lowerBound].isBareLinkBoundaryPunctuation {
-            lowerBound = markdown.index(after: lowerBound)
-        }
-
-        while lowerBound < upperBound {
-            let previousIndex = markdown.index(before: upperBound)
-            guard markdown[previousIndex].isBareLinkBoundaryPunctuation else { break }
-            upperBound = previousIndex
-        }
-
-        return lowerBound..<upperBound
-    }
-
     private static func isImageMarkdownMarker(before index: String.Index, in markdown: Substring) -> Bool {
         guard index > markdown.startIndex else { return false }
         return markdown[markdown.index(before: index)] == "!"
     }
 
-    private static func docmostPageLink(from destination: String) -> DocmostPageLink? {
+    static func docmostPageLink(from destination: String) -> DocmostPageLink? {
         let source = markdownLinkDestination(from: destination)
         guard source.isEmpty == false else { return nil }
 
@@ -543,18 +490,6 @@ extension NativeEditorMarkdownParser {
             .replacing("\\", with: "\\\\")
             .replacing("[", with: "\\[")
             .replacing("]", with: "\\]")
-    }
-
-}
-
-private extension Character {
-    var isBareLinkBoundaryPunctuation: Bool {
-        switch self {
-        case "(", ")", "[", "]", "<", ">", ",", ".", ";", ":", "\"", "'":
-            true
-        default:
-            false
-        }
     }
 
 }

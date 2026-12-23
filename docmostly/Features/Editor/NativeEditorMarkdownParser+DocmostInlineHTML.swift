@@ -124,13 +124,18 @@ extension NativeEditorMarkdownParser {
         in markdown: Substring,
         bodyStart: String.Index
     ) -> Range<String.Index>? {
-        let codeSpanRanges = markdownCodeSpanRanges(in: markdown, bodyStart: bodyStart)
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: bodyStart)
         var depth = 1
         var searchStart = bodyStart
+        var nextCloseRange: Range<String.Index>?
 
-        while searchStart < markdown.endIndex,
-              let closeRange = markdown[searchStart...].range(of: "</span>", options: .caseInsensitive) {
-            if isInsideMarkdownCodeSpan(closeRange.lowerBound, ranges: codeSpanRanges) {
+        while searchStart < markdown.endIndex {
+            if nextCloseRange.map({ $0.lowerBound < searchStart }) ?? true {
+                nextCloseRange = markdown[searchStart...].range(of: "</span>", options: .caseInsensitive)
+            }
+            guard let closeRange = nextCloseRange else { return nil }
+
+            if codeSpans.contains(closeRange.lowerBound) {
                 searchStart = closeRange.upperBound
                 continue
             }
@@ -139,7 +144,7 @@ extension NativeEditorMarkdownParser {
                 in: markdown,
                 startingAt: searchStart,
                 before: closeRange.lowerBound,
-                codeSpanRanges: codeSpanRanges
+                codeSpans: &codeSpans
             ) {
                 depth += 1
                 searchStart = nestedOpenRange.upperBound
@@ -160,13 +165,13 @@ extension NativeEditorMarkdownParser {
         in markdown: Substring,
         startingAt searchStart: String.Index,
         before upperBound: String.Index,
-        codeSpanRanges: [Range<String.Index>]
+        codeSpans: inout MarkdownCodeSpans
     ) -> Range<String.Index>? {
         var currentSearchStart = searchStart
 
         while currentSearchStart < upperBound,
               let openRange = markdown[currentSearchStart..<upperBound].range(of: "<span", options: .caseInsensitive) {
-            if isInsideMarkdownCodeSpan(openRange.lowerBound, ranges: codeSpanRanges) {
+            if codeSpans.contains(openRange.lowerBound) {
                 currentSearchStart = openRange.upperBound
                 continue
             }

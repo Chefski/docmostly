@@ -19,11 +19,11 @@ extension NativeEditorMarkdownParser {
 
     static func nextDocmostTextColorHTML(in markdown: Substring) -> DocmostTextColorHTML? {
         var searchStart = markdown.startIndex
-        let codeSpanRanges = markdownCodeSpanRanges(in: markdown, bodyStart: markdown.startIndex)
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
-            guard isInsideMarkdownCodeSpan(openRange.lowerBound, ranges: codeSpanRanges) == false else {
+            guard codeSpans.contains(openRange.lowerBound) == false else {
                 searchStart = openRange.upperBound
                 continue
             }
