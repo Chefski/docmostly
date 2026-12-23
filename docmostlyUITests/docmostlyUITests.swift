@@ -54,20 +54,22 @@ final class DocmostlyUITests: XCTestCase {
         app.launch()
 
         let roadmap = app.buttons["PageTreeNode.roadmap"]
-        XCTAssertTrue(roadmap.waitForExistence(timeout: 5))
+        assertExists(roadmap, in: app)
         roadmap.tap()
 
         let title = app.textFields["Page title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        assertExists(title, in: app)
 
         // The panel belongs to the page's view, so it closes if another view takes over.
         // On iPhone Duo the page's actions are in the system's overflow menu.
         let pageActions = app.buttons.matching(NSPredicate(format: "label IN {'Page Actions', 'More'}")).firstMatch
-        XCTAssertTrue(pageActions.waitForExistence(timeout: 5))
+        assertExists(pageActions, in: app)
         pageActions.tap()
-        app.buttons["Show Table of Contents"].tap()
+        let showTableOfContents = app.buttons["Show Table of Contents"]
+        assertExists(showTableOfContents, in: app)
+        showTableOfContents.tap()
         let panel = app.navigationBars["Table of Contents"]
-        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+        assertExists(panel, in: app)
 
         for isLarge in [true, false] {
             setLargeSize(isLarge)
@@ -75,13 +77,13 @@ final class DocmostlyUITests: XCTestCase {
         }
 
         panel.buttons["Done"].tap()
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        assertExists(title, in: app)
         app.buttons["BackButton"].firstMatch.tap()
-        XCTAssertTrue(roadmap.waitForExistence(timeout: 5))
+        assertExists(roadmap, in: app)
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
 
         roadmap.tap()
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        assertExists(title, in: app)
     }
 
     @MainActor
@@ -137,12 +139,24 @@ final class DocmostlyUITests: XCTestCase {
     @MainActor
     private func assertSettingsDestinationOpens(_ identifier: String, title: String, app: XCUIApplication) {
         let destination = app.buttons["SettingsDestination.\(identifier)"]
-        XCTAssertTrue(destination.waitForExistence(timeout: 5))
+        assertExists(destination, in: app)
         destination.tap()
 
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
+        assertExists(app.navigationBars[title], in: app)
         app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        assertExists(app.navigationBars["Settings"], in: app)
+    }
+
+    /// Reports everything on screen on failure, because CI keeps no screenshots.
+    @MainActor
+    private func assertExists(
+        _ element: XCUIElement,
+        in app: XCUIApplication,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard element.waitForExistence(timeout: 5) == false else { return }
+        XCTFail("\(element) is missing from:\n\(app.debugDescription)", file: file, line: line)
     }
 
     /// Opens or closes iPhone Duo. Other iPhones turn, which gives the largest ones room for several columns.
