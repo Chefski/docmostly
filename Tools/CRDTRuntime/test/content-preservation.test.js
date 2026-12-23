@@ -265,6 +265,16 @@ test("text two people typed into one empty paragraph is merged only by an edit t
   assertSynchronized(document, server, [paragraphJSON("p", `${merged}!`)]);
 });
 
+test("a remote update that brings nothing new says so", () => {
+  const { document, server } = opened([paragraph("p", "Hello")]);
+  const change = updateFrom(server, (fragment) => fragment.delete(0, 1));
+
+  document.applyRemoteUpdate(change);
+  assert.equal("changesDocument" in document.drainDocumentSnapshots()[0], false);
+  document.applyRemoteUpdate(change);
+  assert.equal(document.drainDocumentSnapshots()[0].changesDocument, false);
+});
+
 test("a cached selection mapping is dropped when the document changes", () => {
   const { document, server } = opened([paragraph("p", "Hello")]);
   document.encodeLocalAwarenessCursor(caret(0, 3));

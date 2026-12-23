@@ -27,8 +27,10 @@ class DocmostlyCRDTDocument {
     this.ydoc = new Y.Doc();
     this.fragment = this.ydoc.getXmlFragment(fragmentName);
     this.selectionMapping = null;
+    this.didChange = false;
     this.ydoc.on("update", (update, origin) => {
       this.selectionMapping = null;
+      this.didChange = true;
       if (origin === this.localOrigin) {
         this.localUpdates.push(base64FromBytes(update));
       }
@@ -54,8 +56,12 @@ class DocmostlyCRDTDocument {
   }
 
   applyRemoteUpdate(update) {
+    this.didChange = false;
     Y.applyUpdate(this.ydoc, bytesFromBase64(update), this.remoteOrigin);
-    this.enqueueSnapshot();
+    this.snapshots.push({
+      ...this.currentSnapshot(),
+      ...(!this.didChange && { changesDocument: false })
+    });
   }
 
   currentSnapshot() {
@@ -150,10 +156,6 @@ class DocmostlyCRDTDocument {
       transact: (operation) => this.ydoc.transact(operation, origin)
     };
     updateYFragment(transactionTarget, this.fragment, nextDoc, mappingState);
-  }
-
-  enqueueSnapshot() {
-    this.snapshots.push(this.currentSnapshot());
   }
 
   /** Read-only mapping for encoding and resolving selections, reused until the document changes. */

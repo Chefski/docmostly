@@ -353,7 +353,7 @@ private final class OfflineReplayCRDTDocumentEngine: NativeEditorCRDTDocumentEng
         document: NativeEditorDocument
     ) async throws -> NativeEditorCRDTSaveResult {
         state = preparedState
-        return NativeEditorCRDTSaveResult(documentStateUpdate: preparedState)
+        return NativeEditorCRDTSaveResult()
     }
 }
 

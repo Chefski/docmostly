@@ -13600,8 +13600,10 @@ ${err.toString()}`);
       this.ydoc = new Doc();
       this.fragment = this.ydoc.getXmlFragment(fragmentName);
       this.selectionMapping = null;
+      this.didChange = false;
       this.ydoc.on("update", (update, origin) => {
         this.selectionMapping = null;
+        this.didChange = true;
         if (origin === this.localOrigin) {
           this.localUpdates.push(base64FromBytes(update));
         }
@@ -13623,8 +13625,12 @@ ${err.toString()}`);
       }
     }
     applyRemoteUpdate(update) {
+      this.didChange = false;
       applyUpdate(this.ydoc, bytesFromBase64(update), this.remoteOrigin);
-      this.enqueueSnapshot();
+      this.snapshots.push({
+        ...this.currentSnapshot(),
+        ...!this.didChange && { changesDocument: false }
+      });
     }
     currentSnapshot() {
       const document2 = yDocToProsemirrorJSON(this.ydoc, fragmentName);
@@ -13706,9 +13712,6 @@ ${err.toString()}`);
         transact: (operation) => this.ydoc.transact(operation, origin)
       };
       updateYFragment(transactionTarget, this.fragment, nextDoc, mappingState);
-    }
-    enqueueSnapshot() {
-      this.snapshots.push(this.currentSnapshot());
     }
     /** Read-only mapping for encoding and resolving selections, reused until the document changes. */
     mappingState() {

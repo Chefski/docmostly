@@ -9,12 +9,19 @@ struct NativeEditorJSCRDTRuntimeSnapshot: Decodable {
     let title: String?
     let document: ProseMirrorDocument
     let updatedAt: String?
+    let unsupportedContent: [String]?
+    let changesDocument: Bool?
 
     func crdtSnapshot() throws -> NativeEditorCRDTDocumentSnapshot {
-        NativeEditorCRDTDocumentSnapshot(
+        // NativeEditorDocument turns an oversized page into a blank one. Editing that blank page
+        // would erase the shared document, so stop here instead.
+        try document.validateNativeEditorBudget()
+        return NativeEditorCRDTDocumentSnapshot(
             title: title,
             document: NativeEditorDocument(proseMirrorDocument: document),
-            updatedAt: try NativeEditorJSCRDTDateParser.date(from: updatedAt)
+            updatedAt: try NativeEditorJSCRDTDateParser.date(from: updatedAt),
+            unsupportedContent: unsupportedContent ?? [],
+            changesDocument: changesDocument ?? true
         )
     }
 }
