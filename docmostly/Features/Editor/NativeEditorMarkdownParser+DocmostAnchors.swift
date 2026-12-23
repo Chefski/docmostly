@@ -39,7 +39,7 @@ extension NativeEditorMarkdownParser {
         result += body
     }
 
-    private static func applyLink(_ link: NativeEditorLink, to text: inout AttributedString) {
+    static func applyLink(_ link: NativeEditorLink, to text: inout AttributedString) {
         let ranges = text.runs.map(\.range)
         for range in ranges {
             text[range][NativeEditorLinkAttribute.self] = link
@@ -51,9 +51,15 @@ extension NativeEditorMarkdownParser {
 
     private static func nextDocmostAnchorHTML(in markdown: Substring) -> DocmostAnchorHTML? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<a", options: .caseInsensitive) {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
+                searchStart = openRange.upperBound
+                continue
+            }
+
             let tagNameEnd = markdown.index(openRange.lowerBound, offsetBy: 2)
             guard isHTMLAnchorBoundary(tagNameEnd, in: markdown) else {
                 searchStart = markdown.index(after: openRange.lowerBound)
@@ -66,13 +72,7 @@ extension NativeEditorMarkdownParser {
 
             let openingTag = String(markdown[openRange.lowerBound...openTagEnd])
             let attrs = docmostInlineHTMLAttributes(from: openingTag)
-            guard
-                let href = nonEmptyHTMLAttribute(attrs["href"]),
-                let link = NativeEditorDocument.preservedLink(
-                    href: href,
-                    isInternal: docmostBooleanAttribute(attrs["data-internal"])
-                )
-            else {
+            guard let link = docmostAnchorLink(from: attrs) else {
                 searchStart = markdown.index(after: openRange.lowerBound)
                 continue
             }
@@ -90,6 +90,14 @@ extension NativeEditorMarkdownParser {
         }
 
         return nil
+    }
+
+    static func docmostAnchorLink(from attrs: [String: String]) -> NativeEditorLink? {
+        guard let href = nonEmptyHTMLAttribute(attrs["href"]) else { return nil }
+        return NativeEditorDocument.preservedLink(
+            href: href,
+            isInternal: docmostBooleanAttribute(attrs["data-internal"])
+        )
     }
 
     private static func isHTMLAnchorBoundary(_ index: String.Index, in markdown: Substring) -> Bool {

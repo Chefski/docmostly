@@ -14,7 +14,7 @@ extension NativeEditorMarkdownParser {
         startingAt index: Array<String>.Index
     ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
         let trimmedLine = lines[index].trimmingCharacters(in: .whitespaces)
-        if isIndentedListItem(trimmedLine) {
+        if isIndentedListItem(listLineKeepingBareMarker(trimmedLine)) {
             return nil
         }
         guard let firstLine = indentedCodeLine(from: lines[index]) else { return nil }
@@ -77,8 +77,10 @@ extension NativeEditorMarkdownParser {
         let text = lines[index].trimmingCharacters(in: .whitespaces)
         guard underlineIndex < lines.endIndex,
               text.isEmpty == false,
-              inputRule(from: text) == nil,
-              let level = setextHeadingLevel(from: lines[underlineIndex]) else {
+              // The space keeps an empty heading or list item recognisable after trimming.
+              inputRule(from: text + " ") == nil,
+              let level = setextHeadingLevel(from: lines[underlineIndex]),
+              editableHTMLBlock(from: text) == nil else {
             return nil
         }
 

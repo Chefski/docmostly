@@ -199,13 +199,13 @@ extension NativeEditorMarkdownParser {
             return true
         }
 
-        return paragraph.attrs?.isEmpty == false
+        return paragraph.attrs?.isEmpty == false || needsStructuredMarkdown(content)
     }
 
     private static func rawColumnMarkdown(from node: ProseMirrorNode) -> String {
         let openingTag = columnOpeningTag(widthText: htmlNumber(from: node.attrs?["width"]))
         let body = (node.content ?? [])
-            .map(rawColumnContentMarkdown(from:))
+            .map(htmlTableCellContentMarkdown(from:))
             .joined(separator: "\n")
 
         return """
@@ -213,48 +213,6 @@ extension NativeEditorMarkdownParser {
         \(body)
         </div>
         """
-    }
-
-    private static func rawColumnContentMarkdown(from node: ProseMirrorNode) -> String {
-        switch node.type {
-        case "paragraph":
-            "<p>\(rawInlineHTMLMarkdown(from: node.content ?? []))</p>"
-        case "heading":
-            rawHeadingMarkdown(from: node)
-        case "pageBreak":
-            #"<div data-type="pageBreak" class="page-break"></div>"#
-        case "horizontalRule":
-            "<hr>"
-        case "codeBlock":
-            rawCodeBlockMarkdown(from: node)
-        default:
-            escapedInlineHTMLText(NativeEditorDocument.plainText(in: [node]))
-        }
-    }
-
-    private static func rawHeadingMarkdown(from node: ProseMirrorNode) -> String {
-        let level = min(max(node.attrs?["level"]?.intValue ?? 1, 1), 6)
-        return "<h\(level)>\(rawInlineHTMLMarkdown(from: node.content ?? []))</h\(level)>"
-    }
-
-    private static func rawCodeBlockMarkdown(from node: ProseMirrorNode) -> String {
-        let language = node.attrs?["language"]?.stringValue
-            .map { #" class="language-\#(escapedInlineHTMLAttribute($0))""# } ?? ""
-        return "<pre><code\(language)>\(escapedInlineHTMLText(NativeEditorDocument.plainText(in: [node])))</code></pre>"
-    }
-
-    private static func rawInlineHTMLMarkdown(from nodes: [ProseMirrorNode]) -> String {
-        nodes.map { node in
-            switch node.type {
-            case "text":
-                escapedInlineHTMLText(node.text ?? "")
-            case "hardBreak":
-                "<br>"
-            default:
-                escapedInlineHTMLText(NativeEditorDocument.plainText(in: [node]))
-            }
-        }
-        .joined()
     }
 
     private static func columnsHTMLNode(

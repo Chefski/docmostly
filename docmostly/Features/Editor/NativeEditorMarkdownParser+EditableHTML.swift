@@ -26,7 +26,7 @@ extension NativeEditorMarkdownParser {
     static func editableHTMLBlock(from line: String) -> NativeEditorBlock? {
         guard let match = editableHTMLMatch(from: line) else { return nil }
 
-        let text = inlineText(from: match.body)
+        let text = htmlTableInlineAttributedText(from: match.body)
         let rawNode = editableHTMLNode(tagName: match.tagName, attrs: match.attrs, text: text)
         return NativeEditorBlock(
             kind: editableHTMLBlockKind(from: match.tagName),
@@ -39,6 +39,7 @@ extension NativeEditorMarkdownParser {
 
     private static func editableHTMLMatch(from line: String) -> EditableHTMLMatch? {
         let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedLine.first == "<" else { return nil }
         let matches = htmlRegexMatches(pattern: #"^<(p|h[1-6])\b([^>]*)>(.*?)</\1>\s*$"#, in: trimmedLine)
         guard let match = matches.first,
               match.range == NSRange(trimmedLine.startIndex..<trimmedLine.endIndex, in: trimmedLine),
@@ -120,13 +121,10 @@ extension NativeEditorMarkdownParser {
         }
     }
 
+    /// Only indent and alignment need HTML. Docmost gives every paragraph and heading an id, so an id on its own must
+    /// not turn an ordinary page into HTML.
     private static func editableHTMLAttributes(from block: NativeEditorBlock) -> [(String, String)]? {
         var attrs: [(String, String)] = []
-        let rawAttrs = block.rawNode?.attrs
-
-        if let id = rawAttrs?["id"]?.stringValue, id.isEmpty == false {
-            attrs.append(("id", id))
-        }
         let indent = min(max(block.indentLevel, 0), 8)
         if indent > 0 {
             attrs.append(("data-indent", String(indent)))
@@ -135,7 +133,11 @@ extension NativeEditorMarkdownParser {
             attrs.append(("style", "text-align: \(block.alignment.rawValue)"))
         }
 
-        return attrs.isEmpty ? nil : attrs
+        guard attrs.isEmpty == false else { return nil }
+        if let id = block.rawNode?.attrs?["id"]?.stringValue, id.isEmpty == false {
+            attrs.insert(("id", id), at: attrs.startIndex)
+        }
+        return attrs
     }
 
     private static func editableHTMLIndent(from attrs: [String: String]) -> Int? {
@@ -194,7 +196,7 @@ extension NativeEditorMarkdownParser {
         } else if let mention = run[NativeEditorMentionAttribute.self] {
             body = editableHTMLMention(from: mention, fallbackText: text)
         } else if let math = run[NativeEditorMathInlineAttribute.self] {
-            body = "$\(escapedInlineHTMLText(math.text.replacing("$", with: "\\$")))$"
+            body = mathInlineHTMLMarkdown(text: math.text)
         } else {
             body = editableHTMLMarkedBody(from: run, text: text)
         }
@@ -206,7 +208,7 @@ extension NativeEditorMarkdownParser {
         from run: AttributedString.Runs.Run,
         text: String
     ) -> String {
-        var body = escapedInlineHTMLText(text)
+        var body = escapedInlineHTMLText(text).replacing("\n", with: "<br>")
         let intent = run.inlinePresentationIntent ?? []
 
         if intent.contains(.code) {

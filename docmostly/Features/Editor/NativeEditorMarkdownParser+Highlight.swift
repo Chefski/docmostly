@@ -34,11 +34,11 @@ extension NativeEditorMarkdownParser {
 
     static func nextDocmostHighlightHTML(in markdown: Substring) -> DocmostHighlightHTML? {
         var searchStart = markdown.startIndex
-        let codeSpanRanges = markdownCodeSpanRanges(in: markdown, bodyStart: markdown.startIndex)
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<mark", options: .caseInsensitive) {
-            guard isInsideMarkdownCodeSpan(openRange.lowerBound, ranges: codeSpanRanges) == false else {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
                 searchStart = openRange.upperBound
                 continue
             }
@@ -54,7 +54,7 @@ extension NativeEditorMarkdownParser {
             guard let closeRange = matchingCloseMarkRange(
                 in: markdown,
                 startingAt: contentStart,
-                codeSpanRanges: codeSpanRanges
+                codeSpans: &codeSpans
             ) else {
                 return nil
             }
@@ -63,7 +63,7 @@ extension NativeEditorMarkdownParser {
             return DocmostHighlightHTML(
                 range: openRange.lowerBound..<closeRange.upperBound,
                 color: highlightColor(from: attrs),
-                colorName: attrs["data-highlight-color-name"]?.trimmedNonEmpty,
+                colorName: highlightColorName(from: attrs),
                 bodyMarkdown: String(markdown[contentStart..<closeRange.lowerBound])
             )
         }
@@ -74,13 +74,13 @@ extension NativeEditorMarkdownParser {
     private static func matchingCloseMarkRange(
         in markdown: Substring,
         startingAt contentStart: String.Index,
-        codeSpanRanges: [Range<String.Index>]
+        codeSpans: inout MarkdownCodeSpans
     ) -> Range<String.Index>? {
         var searchStart = contentStart
 
         while searchStart < markdown.endIndex,
               let closeRange = markdown[searchStart...].range(of: "</mark>", options: .caseInsensitive) {
-            guard isInsideMarkdownCodeSpan(closeRange.lowerBound, ranges: codeSpanRanges) == false else {
+            guard codeSpans.isLiteral(at: closeRange.lowerBound) == false else {
                 searchStart = closeRange.upperBound
                 continue
             }
@@ -106,7 +106,7 @@ extension NativeEditorMarkdownParser {
         result += highlightedBody
     }
 
-    private static func applyHighlight(
+    static func applyHighlight(
         color: String?,
         colorName: String?,
         to text: inout AttributedString
@@ -125,7 +125,11 @@ extension NativeEditorMarkdownParser {
         }
     }
 
-    private static func highlightColor(from attrs: [String: String]) -> String? {
+    static func highlightColorName(from attrs: [String: String]) -> String? {
+        attrs["data-highlight-color-name"]?.trimmedNonEmpty
+    }
+
+    static func highlightColor(from attrs: [String: String]) -> String? {
         if let color = attrs["data-color"]?.trimmedNonEmpty {
             return color
         }

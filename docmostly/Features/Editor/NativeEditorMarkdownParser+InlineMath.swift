@@ -5,46 +5,32 @@ extension NativeEditorMarkdownParser {
     static func inlineText(from markdown: String) -> AttributedString {
         var result = AttributedString("")
         var remaining = markdown[...]
-        let codeSpanRanges = markdownCodeSpanRanges(in: remaining, bodyStart: remaining.startIndex)
+        var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: remaining, startingAt: remaining.startIndex)
 
-        while let inlineDelimiter = nextInlineMathDelimiter(in: remaining, codeSpanRanges: codeSpanRanges) {
-            let openRange = inlineDelimiter.range
+        while let delimiter = nextInlineMathDelimiter(in: markdown[searchStart...], codeSpans: &codeSpans) {
+            let contentStart = delimiter.range.upperBound
+            guard let closeRange = closingInlineMathDelimiter(delimiter.value, in: markdown[contentStart...]),
+                  isValidInlineMathDelimiter(
+                      delimiter.value,
+                      openingRange: delimiter.range,
+                      closingRange: closeRange,
+                      in: remaining
+                  ) else {
+                // An ordinary dollar sign. The text around it stays together, so emphasis can span it.
+                searchStart = contentStart
+                continue
+            }
+
             appendMarkdownText(
-                String(remaining[..<openRange.lowerBound]),
+                String(remaining[..<delimiter.range.lowerBound]),
                 to: &result,
                 usesFoundationMarkdownParser: false
             )
-
-            let contentStart = openRange.upperBound
-            guard let closeRange = remaining[contentStart...].range(of: inlineDelimiter.value) else {
-                appendMarkdownText(String(remaining[openRange.lowerBound...]), to: &result)
-                return result
-            }
-
-            guard isValidInlineMathDelimiter(
-                inlineDelimiter.value,
-                openingRange: openRange,
-                closingRange: closeRange,
-                in: remaining
-            ) else {
-                appendMarkdownText(
-                    String(remaining[openRange.lowerBound..<openRange.upperBound]),
-                    to: &result,
-                    usesFoundationMarkdownParser: false
-                )
-                remaining = remaining[openRange.upperBound...]
-                continue
-            }
-
-            let mathText = String(remaining[contentStart..<closeRange.lowerBound])
-            guard mathText.isEmpty == false else {
-                appendMarkdownText(String(remaining[openRange.lowerBound..<closeRange.upperBound]), to: &result)
-                remaining = remaining[closeRange.upperBound...]
-                continue
-            }
-
-            appendInlineMath(mathText, to: &result)
+            let mathText = String(markdown[contentStart..<closeRange.lowerBound])
+            appendInlineMath(mathText.replacing("\\$", with: "$"), to: &result)
             remaining = remaining[closeRange.upperBound...]
+            searchStart = remaining.startIndex
         }
 
         appendMarkdownText(
@@ -60,13 +46,16 @@ extension NativeEditorMarkdownParser {
         after result: AttributedString
     ) -> Bool {
         let trimmedMarkdown = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
-        let requiresNativeInlineParser = markdown.contains("\\[") || markdown.contains("`")
         return result.characters.isEmpty &&
             trimmedMarkdown.hasPrefix("<") == false &&
-            requiresNativeInlineParser == false
+            needsNativeInlineParser(markdown) == false
     }
 
-    private static func appendInlineMath(_ text: String, to result: inout AttributedString) {
+    static func needsNativeInlineParser(_ markdown: String) -> Bool {
+        markdown.contains("\\[") || markdown.contains("`")
+    }
+
+    static func appendInlineMath(_ text: String, to result: inout AttributedString) {
         let math = NativeEditorMathInline(text: text)
         var segment = AttributedString(text)
         segment[NativeEditorMathInlineAttribute.self] = math
@@ -100,16 +89,26 @@ extension NativeEditorMarkdownParser {
         return true
     }
 
+    private static func closingInlineMathDelimiter(_ delimiter: String, in text: Substring) -> Range<String.Index>? {
+        var searchStart = text.startIndex
+        while let range = text[searchStart...].range(of: delimiter) {
+            guard isEscapedMarkdownCharacter(at: range.lowerBound, in: text) else { return range }
+            searchStart = text.index(after: range.lowerBound)
+        }
+        return nil
+    }
+
     private static func nextInlineMathDelimiter(
         in markdown: Substring,
-        codeSpanRanges: [Range<String.Index>]
+        codeSpans: inout MarkdownCodeSpans
     ) -> (range: Range<String.Index>, value: String)? {
         var searchStart = markdown.startIndex
 
         while searchStart < markdown.endIndex,
               let dollarIndex = markdown[searchStart...].firstIndex(of: "$") {
             let singleDollarRange = dollarIndex..<markdown.index(after: dollarIndex)
-            guard isInsideMarkdownCodeSpan(dollarIndex, ranges: codeSpanRanges) == false else {
+            guard codeSpans.contains(dollarIndex) == false,
+                  isEscapedMarkdownCharacter(at: dollarIndex, in: markdown) == false else {
                 searchStart = singleDollarRange.upperBound
                 continue
             }

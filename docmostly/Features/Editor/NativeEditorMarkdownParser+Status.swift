@@ -12,9 +12,15 @@ extension NativeEditorMarkdownParser {
         in markdown: Substring
     ) -> (range: Range<String.Index>, status: NativeEditorStatusBadge)? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
+                searchStart = openRange.upperBound
+                continue
+            }
+
             guard let openTagEnd = markdown[openRange.upperBound...].firstIndex(of: ">") else {
                 return nil
             }
@@ -28,20 +34,27 @@ extension NativeEditorMarkdownParser {
 
             let contentStart = markdown.index(after: openTagEnd)
             guard let closeRange = matchingCloseSpanRange(in: markdown, bodyStart: contentStart) else {
+                guard markdown[contentStart...].range(of: "</span>", options: .caseInsensitive) != nil else {
+                    return nil
+                }
                 searchStart = contentStart
                 continue
             }
 
             return (
                 openRange.lowerBound..<closeRange.upperBound,
-                NativeEditorStatusBadge(
-                    text: unescapedInlineHTMLText(String(markdown[contentStart..<closeRange.lowerBound])),
-                    color: attrs["data-color"]?.trimmedNonEmpty ?? "gray"
-                )
+                statusBadge(from: attrs, fallbackHTMLText: String(markdown[contentStart..<closeRange.lowerBound]))
             )
         }
 
         return nil
+    }
+
+    static func statusBadge(from attrs: [String: String], fallbackHTMLText: String) -> NativeEditorStatusBadge {
+        NativeEditorStatusBadge(
+            text: unescapedInlineHTMLText(fallbackHTMLText),
+            color: attrs["data-color"]?.trimmedNonEmpty ?? "gray"
+        )
     }
 
     static func appendStatus(_ status: NativeEditorStatusBadge, to result: inout AttributedString) {
