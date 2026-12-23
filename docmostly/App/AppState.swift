@@ -33,6 +33,9 @@ final class AppState {
     var selectedCommentID: String?
     var favoriteRevision = 0
     private(set) var pageDiscoveryRevision = 0
+    /// Changes on every page save, so lists sorted by edit time can catch up once editing pauses.
+    private(set) var pageEditRevision = 0
+    private(set) var pageChangeLog = PageChangeLog()
     var savedServerURLStrings: [String]
     var isOffline = false
     var statusMessage: String?
@@ -152,6 +155,16 @@ final class AppState {
         pageDiscoveryRevision &+= 1
     }
 
+    /// Tells the open page trees and page lists about a change this app made.
+    func recordPageChange(_ change: PageChange) {
+        pageChangeLog.record(change)
+        if case .saved = change {
+            pageEditRevision &+= 1
+        } else {
+            markPageDiscoveryChanged()
+        }
+    }
+
     func flushScheduledCacheWrites() async {
         let operations = pendingCacheWrites
         pendingCacheWrites.removeAll(keepingCapacity: true)
@@ -222,6 +235,7 @@ final class AppState {
         cacheScope = nil
         pendingOfflineMutationCount = 0
         clearOfflineProjections()
+        pageChangeLog.removeAll()
         spaces = []
         resetNavigationSelection()
         isOffline = false
@@ -303,30 +317,6 @@ final class AppState {
             // An empty cache can mean "never loaded", which must not look like a page without children.
             guard cachedPages.isEmpty == false else { throw error }
             return cachedPages
-        }
-    }
-
-    func loadPage(idOrSlugId: String) async throws -> PageLoadResult {
-        guard let apiClient = sessionClient else {
-            let cached = try await requireCachedPage(idOrSlugId: idOrSlugId)
-            return PageLoadResult(page: cached.page, html: cached.htmlContent, isFromCache: true)
-        }
-
-        do {
-            let page: DocmostPage = try await apiClient.send(.pageInfo(pageId: idOrSlugId, format: .html))
-            let html = page.content ?? ""
-            isOffline = false
-            if let cacheScope {
-                scheduleCacheWrite(.savePage(page, htmlContent: html, scope: cacheScope))
-            }
-            return PageLoadResult(page: page, html: html, isFromCache: false)
-        } catch {
-            try prepareCacheFallback(after: error)
-            let cached = try await requireCachedPage(idOrSlugId: idOrSlugId)
-            if let cacheScope {
-                scheduleCacheWrite(.markOpened(idOrSlugId: idOrSlugId, scope: cacheScope))
-            }
-            return PageLoadResult(page: cached.page, html: cached.htmlContent, isFromCache: true)
         }
     }
 
@@ -504,20 +494,6 @@ final class AppState {
             return try await cacheReader.loadPageTree(spaceId: spaceId, parentPageId: pageId, scope: scope)
         }
         return try cacheRepository?.loadPageTree(spaceId: spaceId, parentPageId: pageId, scope: scope) ?? []
-    }
-
-    private func requireCachedPage(idOrSlugId: String) async throws -> CachedPageSnapshot {
-        let scope = try requireCacheScope(message: "This page is not cached for offline reading.")
-        let cached: CachedPageSnapshot?
-        if let cacheReader {
-            cached = try await cacheReader.loadPageSnapshot(idOrSlugId: idOrSlugId, scope: scope)
-        } else {
-            cached = try cacheRepository?.loadPageSnapshot(idOrSlugId: idOrSlugId, scope: scope)
-        }
-        guard let cached else {
-            throw APIError.connectionFailed("This page is not cached for offline reading.")
-        }
-        return cached
     }
 
     private func requireCachedEditablePage(idOrSlugId: String) async throws -> DocmostEditablePage {

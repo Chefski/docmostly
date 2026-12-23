@@ -9,7 +9,7 @@ extension PageReaderViewModel {
         loadNextPage: Bool = false
     ) async {
         let loadKey = PageReaderBacklinkLoadKey(pageID: pageID, direction: direction)
-        guard loadingBacklinkDirections.contains(loadKey) == false else { return }
+        guard isShowing(pageID), loadingBacklinkDirections.contains(loadKey) == false else { return }
 
         if backlinkPageID != pageID || reset {
             backlinkPageID = pageID
@@ -42,7 +42,10 @@ extension PageReaderViewModel {
             }
             backlinkNextCursorByDirection[direction] = response.meta.nextCursor
             backlinkHasNextPageByDirection[direction] = response.meta.hasNextPage
+        } catch is CancellationError {
+            return
         } catch {
+            guard backlinkPageID == pageID else { return }
             backlinkErrorMessage = error.localizedDescription
         }
     }

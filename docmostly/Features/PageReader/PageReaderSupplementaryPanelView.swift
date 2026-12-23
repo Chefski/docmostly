@@ -13,7 +13,6 @@ struct PageReaderSupplementaryPanelView: View {
     let spaceSharingDisabled: Bool
     let publicShareURL: URL?
     let serverURLString: String
-    let tableOfContentsItems: [PageReaderTableOfContentsItem]
     let selectHeading: (PageReaderTableOfContentsItem) -> Void
     let focusedCommentID: String?
     let focusInlineComment: (String) -> Void
@@ -59,7 +58,7 @@ struct PageReaderSupplementaryPanelView: View {
                 )
             case .tableOfContents:
                 PageReaderTableOfContentsPanelView(
-                    items: tableOfContentsItems,
+                    editorViewModel: editorViewModel,
                     select: selectHeading
                 )
             case .attachments:

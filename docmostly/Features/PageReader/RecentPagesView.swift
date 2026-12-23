@@ -41,6 +41,9 @@ struct RecentPagesView: View {
         .task(id: appState.pageDiscoveryRevision) {
             await viewModel.load(appState: appState)
         }
+        .task(id: appState.pageEditRevision) {
+            await viewModel.reloadAfterEdits(appState: appState)
+        }
         .refreshable {
             await viewModel.load(appState: appState)
         }

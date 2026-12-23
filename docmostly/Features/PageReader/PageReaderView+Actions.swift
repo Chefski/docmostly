@@ -45,10 +45,6 @@ extension PageReaderView {
         }
     }
 
-    func uploadImportedAttachment(fileURL: URL, importKind: NativeEditorAttachmentImportKind) {
-        uploadImportedAttachments(fileURLs: [fileURL], importKind: importKind)
-    }
-
     func uploadImportedAttachments(fileURLs: [URL], importKind: NativeEditorAttachmentImportKind) {
         guard fileURLs.isEmpty == false else { return }
 
@@ -221,11 +217,6 @@ extension PageReaderView {
         closeSupplementaryPanel()
         #endif
         scrollPosition.scrollTo(id: item.id, anchor: .top)
-    }
-
-    var tableOfContentsItems: [PageReaderTableOfContentsItem] {
-        guard let editorViewModel else { return [] }
-        return PageReaderTableOfContentsItem.items(in: editorViewModel.document)
     }
 
     var activePanelIsPresented: Binding<Bool> {
@@ -450,7 +441,9 @@ extension PageReaderView {
                 selectedText: inlineCommentContext.selectedText,
                 yjsSelection: yjsSelection
             )
-            viewModel.applyCreatedComment(comment)
+            if viewModel.isShowing(comment.pageId) {
+                viewModel.applyCreatedComment(comment)
+            }
             commentID = comment.id
             pendingInlineCommentID = comment.id
             pendingInlineCommentDraft = body

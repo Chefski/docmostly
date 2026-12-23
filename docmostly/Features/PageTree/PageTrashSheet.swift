@@ -10,6 +10,14 @@ struct PageTrashSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                if let errorMessage = viewModel.trashErrorMessage {
+                    ErrorStateView(
+                        title: viewModel.trashPages.isEmpty ? "Trash unavailable" : "Trash could not be updated",
+                        message: errorMessage,
+                        retry: reload
+                    )
+                }
+
                 if viewModel.isLoadingTrash {
                     ProgressView("Loading trash")
                 }
@@ -18,7 +26,9 @@ struct PageTrashSheet: View {
                     PageTrashRow(page: page, viewModel: viewModel)
                 }
 
-                if viewModel.trashPages.isEmpty, viewModel.isLoadingTrash == false {
+                if viewModel.trashPages.isEmpty,
+                   viewModel.isLoadingTrash == false,
+                   viewModel.trashErrorMessage == nil {
                     ContentUnavailableView("Trash is Empty", systemImage: "trash")
                 }
             }
@@ -31,6 +41,12 @@ struct PageTrashSheet: View {
             .task(id: space.id) {
                 await viewModel.loadTrash(spaceId: space.id, appState: appState)
             }
+        }
+    }
+
+    private func reload() {
+        Task {
+            await viewModel.loadTrash(spaceId: space.id, appState: appState)
         }
     }
 }

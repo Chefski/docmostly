@@ -44,7 +44,7 @@ extension AppState {
     }
 
     func importPage(fileURL: URL, spaceId: String) async throws -> DocmostPage {
-        guard let apiClient else {
+        guard let apiClient, let session = sessionClient else {
             throw APIError.connectionFailed("Importing pages requires a network connection.")
         }
 
@@ -60,7 +60,9 @@ extension AppState {
         }
 
         let page = try await apiClient.importPage(fileURL: fileURL, spaceId: spaceId)
+        guard session.isCurrent else { throw CancellationError() }
         isOffline = false
+        recordPageChange(.inserted(page))
         return page
     }
 }

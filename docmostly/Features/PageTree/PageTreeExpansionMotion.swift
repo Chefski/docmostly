@@ -22,7 +22,7 @@ enum PageTreeExpansionMotion {
                 return
             }
             withAnimation(transactionAnimation) {
-                viewModel.applyLoadedChildren(result)
+                viewModel.applyLoadedChildren(result, appState: appState)
             }
         }
     }

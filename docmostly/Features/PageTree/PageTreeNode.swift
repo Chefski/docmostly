@@ -4,7 +4,7 @@ nonisolated struct PageTreeNode: Identifiable, Hashable, Sendable {
     let id: String
     let slugId: String
     var title: String
-    let icon: String?
+    var icon: String?
     let spaceId: String
     var parentPageId: String?
     var position: String?
@@ -26,7 +26,7 @@ nonisolated struct PageTreeNode: Identifiable, Hashable, Sendable {
     ) {
         self.id = id
         self.slugId = slugId
-        self.title = title.isEmpty ? "Untitled" : title
+        self.title = Self.shownTitle(for: title)
         self.icon = icon
         self.spaceId = spaceId
         self.parentPageId = parentPageId
@@ -39,7 +39,7 @@ nonisolated struct PageTreeNode: Identifiable, Hashable, Sendable {
     init(page: DocmostPage) {
         id = page.id
         slugId = page.slugId
-        title = page.title.isEmpty ? "Untitled" : page.title
+        title = Self.shownTitle(for: page.title)
         icon = page.icon
         spaceId = page.spaceId
         parentPageId = page.parentPageId
@@ -47,5 +47,9 @@ nonisolated struct PageTreeNode: Identifiable, Hashable, Sendable {
         hasChildren = page.hasChildren ?? false
         children = []
         isChildrenLoaded = false
+    }
+
+    static func shownTitle(for title: String) -> String {
+        title.isEmpty ? "Untitled" : title
     }
 }
