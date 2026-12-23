@@ -14,7 +14,7 @@ enum NativeEditorMarkdownParser {
 
     static func blocks(from markdown: String) -> [NativeEditorBlock] {
         let markdown = resolvingReferenceStyleLinks(
-            in: removingLeadingYAMLFrontMatter(from: markdown)
+            in: removingLeadingYAMLFrontMatter(from: normalizingLineEndings(in: markdown))
         )
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         var blocks: [NativeEditorBlock] = []
