@@ -7,15 +7,17 @@ import UIKit
 
 struct SpaceIconView: View {
     @Environment(AppState.self) private var appState
-    @State private var imageData: Data?
+    @State private var loadedLogo: LoadedLogo?
 
     let space: DocmostSpace
     let size: CGFloat
 
     var body: some View {
         Group {
-            if logoURL != nil {
-                loadedImageContent()
+            if let shownImage {
+                Image(spaceIconPlatformImage: shownImage)
+                    .resizable()
+                    .scaledToFill()
             } else {
                 SpaceIconFallbackView(initial: initial)
             }
@@ -41,30 +43,57 @@ struct SpaceIconView: View {
         String(space.name.prefix(1)).uppercased()
     }
 
-    @ViewBuilder
-    private func loadedImageContent() -> some View {
-        if let imageData, let image = SpaceIconPlatformImage(data: imageData) {
-            Image(spaceIconPlatformImage: image)
-                .resizable()
-                .scaledToFill()
-        } else {
-            SpaceIconFallbackView(initial: initial)
+    private var shownImage: SpaceIconPlatformImage? {
+        guard let logoURL else { return nil }
+        if let loadedLogo, loadedLogo.url == logoURL {
+            return loadedLogo.image
         }
+        return SpaceIconCache.shared.image(for: logoURL, sessionGeneration: appState.sessionGeneration)
     }
 
     private func loadLogoImage(from url: URL?) async {
-        imageData = nil
         guard let url else { return }
-
-        do {
-            let data = try await appState.loadAuthenticatedImageData(from: url)
-            guard SpaceIconPlatformImage(data: data) != nil else { return }
-
-            guard Task.isCancelled == false else { return }
-            imageData = data
-        } catch {
+        let sessionGeneration = appState.sessionGeneration
+        if let image = SpaceIconCache.shared.image(for: url, sessionGeneration: sessionGeneration) {
+            loadedLogo = LoadedLogo(url: url, image: image)
             return
         }
+
+        guard let data = try? await appState.loadAuthenticatedImageData(from: url),
+              let image = SpaceIconPlatformImage(data: data) else { return }
+        SpaceIconCache.shared.store(image, for: url, sessionGeneration: sessionGeneration)
+        guard Task.isCancelled == false else { return }
+        loadedLogo = LoadedLogo(url: url, image: image)
+    }
+}
+
+private struct LoadedLogo {
+    let url: URL
+    let image: SpaceIconPlatformImage
+}
+
+/// Decoded logos, so a space row that appears again shows its logo at once. Entries belong to the session that
+/// loaded them, because another account may not be allowed to see them.
+@MainActor
+private final class SpaceIconCache {
+    static let shared = SpaceIconCache()
+
+    private let images = NSCache<NSString, SpaceIconPlatformImage>()
+
+    private init() {
+        images.countLimit = 200
+    }
+
+    func image(for url: URL, sessionGeneration: Int) -> SpaceIconPlatformImage? {
+        images.object(forKey: key(for: url, sessionGeneration: sessionGeneration))
+    }
+
+    func store(_ image: SpaceIconPlatformImage, for url: URL, sessionGeneration: Int) {
+        images.setObject(image, forKey: key(for: url, sessionGeneration: sessionGeneration))
+    }
+
+    private func key(for url: URL, sessionGeneration: Int) -> NSString {
+        "\(sessionGeneration)|\(url.absoluteString)" as NSString
     }
 }
 

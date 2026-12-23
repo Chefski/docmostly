@@ -19,11 +19,7 @@ struct PageReaderDetailsPanelView: View {
 
                 Divider()
 
-                PageDetailsStatsSection(
-                    stats: PageReaderDetailStats.stats(in: editorViewModel.document),
-                    createdAt: editorViewModel.createdAt,
-                    updatedAt: editorViewModel.updatedAt
-                )
+                PageDetailsStatsSection(editorViewModel: editorViewModel)
 
                 Divider()
 
@@ -130,18 +126,37 @@ private struct PageDetailsAvatarView: View {
 }
 
 private struct PageDetailsStatsSection: View {
-    let stats: PageReaderDetailStats
-    let createdAt: Date?
-    let updatedAt: Date?
+    @State private var stats: PageReaderDetailStats?
+
+    let editorViewModel: NativeRichEditorViewModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             PageDetailsSectionTitle("Stats")
-            PageDetailsValueRow(label: "Word count", value: stats.wordCount.formatted(.number))
-            PageDetailsValueRow(label: "Characters", value: stats.characterCount.formatted(.number))
-            PageDetailsValueRow(label: "Created", value: formattedDate(createdAt))
-            PageDetailsValueRow(label: "Last updated", value: formattedDate(updatedAt))
+            PageDetailsValueRow(label: "Word count", value: formattedCount(stats?.wordCount))
+            PageDetailsValueRow(label: "Characters", value: formattedCount(stats?.characterCount))
+            PageDetailsValueRow(label: "Created", value: formattedDate(editorViewModel.createdAt))
+            PageDetailsValueRow(label: "Last updated", value: formattedDate(editorViewModel.updatedAt))
         }
+        .task(id: ObjectIdentifier(editorViewModel)) {
+            await keepStatsCurrent()
+        }
+    }
+
+    /// Counting reads the whole document, so it runs at most twice a second instead of on every keystroke.
+    private func keepStatsCurrent() async {
+        for await _ in Observations({ _ = editorViewModel.document }) {
+            stats = PageReaderDetailStats.stats(in: editorViewModel.document)
+            do {
+                try await Task.sleep(for: .milliseconds(500))
+            } catch {
+                return
+            }
+        }
+    }
+
+    private func formattedCount(_ count: Int?) -> String {
+        count?.formatted(.number) ?? "–"
     }
 
     private func formattedDate(_ date: Date?) -> String {

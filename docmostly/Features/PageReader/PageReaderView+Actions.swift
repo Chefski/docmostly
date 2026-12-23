@@ -223,11 +223,6 @@ extension PageReaderView {
         scrollPosition.scrollTo(id: item.id, anchor: .top)
     }
 
-    var tableOfContentsItems: [PageReaderTableOfContentsItem] {
-        guard let editorViewModel else { return [] }
-        return PageReaderTableOfContentsItem.items(in: editorViewModel.document)
-    }
-
     var activePanelIsPresented: Binding<Bool> {
         Binding {
             activePanel != nil
