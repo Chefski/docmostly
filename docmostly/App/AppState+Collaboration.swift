@@ -7,7 +7,7 @@ nonisolated struct NativeEditorPreparedDocumentSession: Sendable {
 
 extension AppState {
     func loadCollaborationToken() async throws -> CollaborationTokenResponse {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Realtime collaboration requires a network connection.")
         }
 
