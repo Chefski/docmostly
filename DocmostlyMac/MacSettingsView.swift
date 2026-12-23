@@ -188,6 +188,8 @@ private struct MacWorkspaceSettingsPane: View {
             }
 
             Section("Local Data") {
+                UnsentChangesSettingsRow()
+
                 Button("Clear Offline Cache", systemImage: "trash", role: .destructive, action: clearCache)
 
                 if let cacheMessage {
