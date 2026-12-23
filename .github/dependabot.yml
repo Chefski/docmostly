@@ -10,3 +10,7 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # Part of the committed bundle, which Dependabot cannot rebuild, so its pull requests always fail the drift
+      # check. Update it by hand together with `npm run build`.
+      - dependency-name: "@tiptap/pm"
