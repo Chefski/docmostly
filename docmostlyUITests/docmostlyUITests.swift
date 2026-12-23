@@ -45,13 +45,12 @@ final class DocmostlyUITests: XCTestCase {
         XCTAssertTrue(waitForEnabledState(false, element: title, timeout: 3))
     }
 
-    /// Turning a large iPhone changes the width class in the same way as opening and closing iPhone Duo.
     @MainActor
     func testOpenPageSurvivesAChangeOfSize() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-MainShellPreview"]
-        defer { XCUIDevice.shared.orientation = .portrait }
-        XCUIDevice.shared.orientation = .portrait
+        defer { setLargeSize(false) }
+        setLargeSize(false)
         app.launch()
 
         let roadmap = app.buttons["PageTreeNode.roadmap"]
@@ -62,19 +61,22 @@ final class DocmostlyUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 5))
 
         // The panel belongs to the page's view, so it closes if another view takes over.
-        app.buttons["Page Actions"].tap()
+        // On iPhone Duo the page's actions are in the system's overflow menu.
+        let pageActions = app.buttons.matching(NSPredicate(format: "label IN {'Page Actions', 'More'}")).firstMatch
+        XCTAssertTrue(pageActions.waitForExistence(timeout: 5))
+        pageActions.tap()
         app.buttons["Show Table of Contents"].tap()
         let panel = app.navigationBars["Table of Contents"]
         XCTAssertTrue(panel.waitForExistence(timeout: 5))
 
-        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
-            XCUIDevice.shared.orientation = orientation
-            XCTAssertFalse(panel.waitForNonExistence(timeout: 2))
+        for isLarge in [true, false] {
+            setLargeSize(isLarge)
+            XCTAssertFalse(panel.waitForNonExistence(timeout: 5))
         }
 
         panel.buttons["Done"].tap()
         XCTAssertTrue(title.waitForExistence(timeout: 5))
-        app.navigationBars.buttons.firstMatch.tap()
+        app.buttons["BackButton"].firstMatch.tap()
         XCTAssertTrue(roadmap.waitForExistence(timeout: 5))
         XCTAssertTrue(title.waitForNonExistence(timeout: 5))
 
@@ -141,6 +143,18 @@ final class DocmostlyUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+    }
+
+    /// Opens or closes iPhone Duo. Other iPhones turn, which gives the largest ones room for several columns.
+    @MainActor
+    private func setLargeSize(_ isLarge: Bool) {
+        #if compiler(>=6.4.4)
+        if let hinge = XCUIDevice.shared.hinge {
+            hinge.angle = isLarge ? .pi : 0
+            return
+        }
+        #endif
+        XCUIDevice.shared.orientation = isLarge ? .landscapeLeft : .portrait
     }
 
     private func waitForEnabledState(
