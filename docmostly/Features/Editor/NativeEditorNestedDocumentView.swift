@@ -90,7 +90,7 @@ struct NativeEditorNestedDocumentPreview: View {
             ForEach(document.blocks) { block in
                 HStack(alignment: .top, spacing: 8) {
                     if NativeEditorBlockRowPolicy.hasVisiblePrefix(kind: block.kind) {
-                        NativeEditorBlockPrefix(block: .constant(block), allowsTaskToggle: false)
+                        NativeEditorBlockPrefix(kind: block.kind)
                             .frame(width: 24, alignment: .center)
                     }
 

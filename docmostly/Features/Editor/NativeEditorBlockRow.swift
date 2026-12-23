@@ -1,36 +1,13 @@
 import SwiftUI
 
-struct NativeEditorBlockRow: View {
-    @Binding var block: NativeEditorBlock
-    let isActive: Bool
-    let focusRequestID: UUID?
-    let retainsResponderDuringFocusHandoff: Bool
-    let isSelected: Bool
-    let isShowingControls: Bool
-    let isReadOnly: Bool
-    let select: () -> Void
-    let showControls: () -> Void
-    let insertBelow: () -> Void
-    let delete: () -> Void
-    let tableActions: NativeEditorTableEditingActions?
-    let richBlockActions: NativeEditorRichBlockEditingActions?
-    let pageID: String
-    let spaceID: String?
-    let serverURLString: String?
-    let remotePresenceSegments: [NativeEditorRemotePresenceSegment]
-    let presenceProjection: NativeEditorRemotePresenceProjection
-    let presenceScope: [NativeEditorRemotePresenceScope]
-    let presenceBlockIndex: Int
-    let textInputFocusChanged: (Bool) -> Void
-    let typingInlineMarks: Set<NativeEditorInlineMark>
-    let invalidateInlineTypingContext: () -> Void
-    let moveBefore: (UUID) -> Void
-    let splitBlock: (Range<Int>) -> Bool
-    let insertHardBreak: (Range<Int>) -> Bool
-    let mergeBlockBackward: () -> Bool
-    let blockChanged: () -> Void
-    let selectionChanged: () -> Void
-    let dropText: (String) -> Bool
+struct NativeEditorBlockRow: View, nonisolated Equatable {
+    let inputs: NativeEditorBlockRowInputs
+    let blockAccess: NativeEditorBlockAccess
+    let actions: NativeEditorBlockRowActions
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.inputs == rhs.inputs
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -38,75 +15,72 @@ struct NativeEditorBlockRow: View {
                 VStack(spacing: 4) {
                     Button(
                         "Select Block",
-                        systemImage: isSelected ? "checkmark.square" : "square.dashed",
-                        action: select
+                        systemImage: inputs.isSelected ? "checkmark.square" : "square.dashed",
+                        action: actions.select
                     )
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .foregroundStyle(isSelected ? DocmostlyTheme.primary : .secondary)
+                        .foregroundStyle(inputs.isSelected ? DocmostlyTheme.primary : .secondary)
                         .frame(width: 44, height: 44)
                         .draggable(block.id.uuidString)
 
                     if hasVisiblePrefix {
-                        NativeEditorBlockPrefix(
-                            block: $block,
-                            allowsTaskToggle: NativeEditorBlockRowPolicy.allowsTaskToggle(isReadOnly: isReadOnly)
-                        )
+                        NativeEditorBlockPrefix(kind: block.kind, setTaskChecked: setTaskChecked)
                             .frame(width: 24, alignment: .center)
                     }
                 }
             } else if hasVisiblePrefix {
-                NativeEditorBlockPrefix(
-                    block: $block,
-                    allowsTaskToggle: NativeEditorBlockRowPolicy.allowsTaskToggle(isReadOnly: isReadOnly)
-                )
+                NativeEditorBlockPrefix(kind: block.kind, setTaskChecked: setTaskChecked)
                     .frame(width: 24, alignment: .center)
             }
 
             if usesTextInputSurface {
                 NativeEditorBlockTextSurface(kind: block.kind) {
                     NativeEditorTextInputView(
-                        block: $block,
-                        isEditable: isReadOnly == false,
-                        isFocused: isActive,
-                        focusRequestID: focusRequestID,
-                        retainsResponderDuringFocusHandoff: retainsResponderDuringFocusHandoff,
-                        focusChanged: textInputFocusChanged,
-                        typingInlineMarks: typingInlineMarks,
-                        invalidateTypingContext: invalidateInlineTypingContext,
+                        block: block,
+                        blockAccess: blockAccess,
+                        textRestorationToken: inputs.textRestorationToken,
+                        isEditable: inputs.isReadOnly == false,
+                        isFocused: inputs.isActive,
+                        focusRequestID: inputs.focusRequestID,
+                        retainsResponderDuringFocusHandoff: inputs.retainsResponderDuringFocusHandoff,
+                        focusChanged: actions.textInputFocusChanged,
+                        typingInlineMarks: inputs.typingInlineMarks,
+                        invalidateTypingContext: actions.invalidateInlineTypingContext,
                         accessibilityLabel: block.kind.accessibilityLabel,
                         actions: NativeEditorTextInputActions(
                             handleReturn: handleReturn,
-                            insertHardBreak: insertHardBreak,
-                            mergeBlockBackward: mergeBlockBackward
+                            insertHardBreak: actions.insertHardBreak,
+                            mergeBlockBackward: actions.mergeBlockBackward,
+                            history: actions.history
                         ),
-                        remotePresenceSegments: remotePresenceSegments
+                        remotePresenceSegments: inputs.remotePresenceSegments
                     )
                         .frame(maxWidth: .infinity, minHeight: minimumEditorHeight, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
-                        .onChange(of: block.selection) { _, _ in
-                            selectionChanged()
+                        .onChange(of: inputs.selection) { _, _ in
+                            actions.selectionChanged()
                         }
                 }
             } else {
                 NativeEditorRichBlockPreviewView(
                     block: block,
-                    tableActions: tableActions,
-                    richBlockActions: activeRichBlockActions,
-                    pageID: pageID,
-                    spaceID: spaceID,
-                    serverURLString: serverURLString,
-                    presenceProjection: presenceProjection,
-                    presenceScope: presenceScope,
-                    presenceBlockIndex: presenceBlockIndex
+                    tableActions: inputs.isReadOnly ? nil : actions.table,
+                    richBlockActions: showsControls ? actions.richBlock : nil,
+                    pageID: inputs.pageID,
+                    spaceID: inputs.spaceID,
+                    serverURLString: inputs.serverURLString,
+                    presenceProjection: inputs.presenceProjection,
+                    presenceScope: inputs.presenceScope,
+                    presenceBlockIndex: inputs.blockIndex
                 )
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
 
             if showsControls {
                 Menu {
-                    Button("Insert Below", systemImage: "plus", action: insertBelow)
-                    Button("Delete Block", systemImage: "trash", role: .destructive, action: delete)
+                    Button("Insert Below", systemImage: "plus", action: actions.insertBelow)
+                    Button("Delete Block", systemImage: "trash", role: .destructive, action: actions.delete)
                 } label: {
                     Label("Block Actions", systemImage: "ellipsis")
                 }
@@ -118,54 +92,67 @@ struct NativeEditorBlockRow: View {
         .padding(.vertical, rowVerticalPadding)
         .padding(.leading, blockIndentPadding)
         .background {
-            (isSelected ? DocmostlyTheme.primaryTint : Color.clear)
+            (inputs.isSelected ? DocmostlyTheme.primaryTint : Color.clear)
                 .clipShape(.rect(cornerRadius: 8))
                 .contentShape(.rect)
                 .onLongPressGesture {
-                    guard isReadOnly == false else { return }
-                    showControls()
+                    guard inputs.isReadOnly == false else { return }
+                    actions.showControls()
                 }
         }
         .dropDestination(for: String.self) { blockIDs, _ in
-            guard isReadOnly == false else { return false }
+            guard inputs.isReadOnly == false else { return false }
             guard let rawBlockID = blockIDs.first else { return false }
             let movedBlockID = UUID(uuidString: rawBlockID)
 
             if let movedBlockID {
-                moveBefore(movedBlockID)
+                actions.moveBefore(movedBlockID)
                 return true
             }
 
-            return dropText(rawBlockID)
+            return actions.dropText(rawBlockID)
         }
         .contextMenu {
-            if isReadOnly == false {
-                Button("Select Block", systemImage: "checkmark.square", action: select)
-                Button("Insert Below", systemImage: "plus", action: insertBelow)
+            if inputs.isReadOnly == false {
+                Button("Select Block", systemImage: "checkmark.square", action: actions.select)
+                Button("Insert Below", systemImage: "plus", action: actions.insertBelow)
                 Divider()
-                Button("Delete Block", systemImage: "trash", role: .destructive, action: delete)
+                Button("Delete Block", systemImage: "trash", role: .destructive, action: actions.delete)
             }
         }
         #if os(macOS)
         .onDeleteCommand {
-            guard isReadOnly == false, isSelected else { return }
-            delete()
+            guard inputs.isReadOnly == false, inputs.isSelected else { return }
+            actions.delete()
         }
         #endif
         .accessibilityAction(named: "Show Block Actions") {
-            guard isReadOnly == false else { return }
-            showControls()
+            guard inputs.isReadOnly == false else { return }
+            actions.showControls()
         }
         .accessibilityAction(named: "Insert Block Below") {
-            guard isReadOnly == false else { return }
-            insertBelow()
+            guard inputs.isReadOnly == false else { return }
+            actions.insertBelow()
         }
         .accessibilityAction(named: "Delete Block") {
-            guard isReadOnly == false else { return }
-            delete()
+            guard inputs.isReadOnly == false else { return }
+            actions.delete()
         }
         .onChange(of: block) { _, _ in
-            blockChanged()
+            actions.blockChanged()
+        }
+    }
+
+    private var block: NativeEditorBlock {
+        inputs.block
+    }
+
+    private var setTaskChecked: ((Bool) -> Void)? {
+        guard NativeEditorBlockRowPolicy.allowsTaskToggle(isReadOnly: inputs.isReadOnly) else { return nil }
+        return { isChecked in
+            guard var block = blockAccess.read(), case .taskListItem = block.kind else { return }
+            block.kind = .taskListItem(isChecked: isChecked)
+            blockAccess.write(block)
         }
     }
 
@@ -189,7 +176,7 @@ struct NativeEditorBlockRow: View {
     }
 
     private var showsControls: Bool {
-        isReadOnly == false && (isShowingControls || isSelected)
+        inputs.isReadOnly == false && (inputs.isShowingControls || inputs.isSelected)
     }
 
     private var hasVisiblePrefix: Bool {
@@ -211,20 +198,17 @@ struct NativeEditorBlockRow: View {
         }
     }
 
-    private var activeRichBlockActions: NativeEditorRichBlockEditingActions? {
-        showsControls ? richBlockActions : nil
-    }
-
     private func handleReturn(_ selection: Range<Int>) -> Bool {
-        switch NativeEditorReturnKeyBehavior.resolve(
+        let block = blockAccess.read() ?? block
+        return switch NativeEditorReturnKeyBehavior.resolve(
             kind: block.kind,
             text: block.text,
             selection: selection
         ) {
         case .splitBlock:
-            splitBlock(selection)
+            actions.splitBlock(selection)
         case .insertHardBreak:
-            insertHardBreak(selection)
+            actions.insertHardBreak(selection)
         }
     }
 }

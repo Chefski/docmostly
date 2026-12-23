@@ -3,8 +3,10 @@ import AppKit
 import SwiftUI
 
 struct NativeEditorTextInputView: NSViewRepresentable {
-    @Binding var block: NativeEditorBlock
-
+    /// The block to show. Event handlers read `blockAccess` instead, because this copy may be out of date by then.
+    let block: NativeEditorBlock
+    let blockAccess: NativeEditorBlockAccess
+    let textRestorationToken: UInt
     let isEditable: Bool
     let isFocused: Bool
     let focusRequestID: UUID?
@@ -27,16 +29,20 @@ struct NativeEditorTextInputView: NSViewRepresentable {
         textView.isRichText = true
         textView.isEditable = isEditable
         textView.isSelectable = true
-        textView.allowsUndo = true
+        // The page's history handles undo. See `NativeEditorNSTextView.undo(_:)`.
+        textView.allowsUndo = false
         textView.isHorizontallyResizable = false
         textView.isVerticallyResizable = true
         textView.textContainerInset = .zero
         textView.textContainer?.lineFragmentPadding = 0
         textView.textContainer?.widthTracksTextView = true
         textView.textContainer?.heightTracksTextView = false
-        textView.setAccessibilityLabel(accessibilityLabel)
-        context.coordinator.applySource(to: textView)
-        context.coordinator.configure(textView)
+        textView.compositionEndedAction = { [weak coordinator = context.coordinator, weak textView] in
+            guard let coordinator, let textView else { return }
+            coordinator.compositionDidEnd(in: textView)
+        }
+        textView.history = actions.history
+        context.coordinator.load(textView)
         context.coordinator.updateFocus(textView)
         textView.updateRemotePresence(remotePresenceSegments)
         return textView
@@ -45,8 +51,8 @@ struct NativeEditorTextInputView: NSViewRepresentable {
     func updateNSView(_ textView: NativeEditorNSTextView, context: Context) {
         context.coordinator.parent = self
         textView.isEditable = isEditable
-        context.coordinator.updateFromBoundBlock(textView)
-        context.coordinator.configure(textView)
+        textView.history = actions.history
+        context.coordinator.update(textView)
         context.coordinator.updateFocus(textView)
         textView.updateRemotePresence(remotePresenceSegments)
     }
@@ -81,7 +87,7 @@ struct NativeEditorTextInputView: NSViewRepresentable {
         textContainer.containerSize = CGSize(width: width, height: .greatestFiniteMagnitude)
         layoutManager.ensureLayout(for: textContainer)
         let usedHeight = layoutManager.usedRect(for: textContainer).height
-        let lineHeight = nsView.font?.boundingRectForFont.height ?? 0
+        let lineHeight = context.coordinator.renderedStyle?.font.boundingRectForFont.height ?? 0
         return CGSize(width: width, height: ceil(max(usedHeight, lineHeight)))
     }
 }
@@ -91,7 +97,10 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
     var parent: NativeEditorTextInputView
     private(set) var sourceText: AttributedString
 
+    private(set) var renderedStyle: NativeEditorTextStyle?
     private var renderedPlainText: String
+    private var proseInputTraits: NativeEditorProseInputTraits?
+    private var handledRestorationToken: UInt
     private var isApplyingSource = false
     private var pendingTextDelta: NativeEditorTextDelta?
     private var textDrivenSelection: Range<Int>?
@@ -104,29 +113,89 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
         self.parent = parent
         sourceText = parent.block.text
         renderedPlainText = String(parent.block.text.characters)
+        handledRestorationToken = parent.textRestorationToken
         super.init()
     }
 
-    // AppKit resets typing attributes when the selection changes, so call this
-    // after synchronizing both the text storage and selection.
-    func configure(_ textView: NSTextView) {
-        let font = platformFont(for: parent.block.kind)
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.alignment = platformAlignment(parent.block.alignment)
-
-        textView.font = font
-        textView.alignment = paragraphStyle.alignment
-        textView.defaultParagraphStyle = paragraphStyle
-        textView.typingAttributes = NativeEditorPlatformTypingAttributes.attributes(
-            baseFont: font,
-            marks: parent.typingInlineMarks,
-            kind: parent.block.kind,
-            paragraphStyle: paragraphStyle
-        )
-        textView.setAccessibilityLabel(parent.accessibilityLabel)
+    func load(_ textView: NSTextView) {
+        applySource(parent.block, to: textView)
+        updatePresentation(of: textView)
     }
 
-    func updateFromBoundBlock(_ textView: NSTextView) {
+    func update(_ textView: NSTextView) {
+        if needsTextRestoration {
+            restoreText(from: parent.block, in: textView)
+        } else {
+            updateFromBoundBlock(textView)
+        }
+        updatePresentation(of: textView)
+    }
+
+    /// Whether the block holds text from undo, redo, or a shortcut that the text view does not show yet.
+    private var needsTextRestoration: Bool {
+        handledRestorationToken != parent.textRestorationToken
+    }
+
+    /// Shows the block's text even if it matches something typed a moment ago. Replacing text that is still being
+    /// composed would break the input method, so this does nothing until the composition ends.
+    private func restoreText(from block: NativeEditorBlock, in textView: NSTextView) {
+        guard needsTextRestoration, textView.hasMarkedText() == false else { return }
+        handledRestorationToken = parent.textRestorationToken
+        applySource(block, to: textView)
+    }
+
+    private func restoreTextAfterEvent(in textView: NSTextView) {
+        guard needsTextRestoration, let block = parent.blockAccess.read() else { return }
+        restoreText(from: block, in: textView)
+        updatePresentation(of: textView)
+        textView.invalidateIntrinsicContentSize()
+    }
+
+    func compositionDidEnd(in textView: NSTextView) {
+        guard needsTextRestoration else { return }
+        // AppKit may still be in the middle of the edit that ended the composition.
+        Task { @MainActor [weak self, weak textView] in
+            guard let self, let textView else { return }
+            restoreTextAfterEvent(in: textView)
+        }
+    }
+
+    private func updatePresentation(of textView: NSTextView) {
+        updateInputTraits(of: textView)
+        textView.setAccessibilityLabel(parent.accessibilityLabel)
+
+        guard textView.hasMarkedText() == false else { return }
+        let style = NativeEditorTextStyle(kind: parent.block.kind, alignment: parent.block.alignment)
+        if style != renderedStyle {
+            let selectedRange = textView.selectedRange()
+            render(sourceText, in: textView)
+            isApplyingSource = true
+            textView.setSelectedRange(selectedRange)
+            isApplyingSource = false
+        }
+        textView.defaultParagraphStyle = style.paragraphStyle
+        // AppKit resets these whenever the selection changes, so set them after the text and the selection.
+        textView.typingAttributes = NativeEditorPlatformTypingAttributes.attributes(
+            baseFont: style.font,
+            marks: parent.typingInlineMarks,
+            kind: parent.block.kind,
+            paragraphStyle: style.paragraphStyle
+        )
+    }
+
+    /// Code is typed literally. Text views are reused when a block changes kind, so prose gets its settings back.
+    private func updateInputTraits(of textView: NSTextView) {
+        let isCode = if case .codeBlock = parent.block.kind { true } else { false }
+        if isCode, proseInputTraits == nil {
+            proseInputTraits = NativeEditorProseInputTraits(textView)
+            NativeEditorProseInputTraits.literal.apply(to: textView)
+        } else if isCode == false, let proseInputTraits {
+            proseInputTraits.apply(to: textView)
+            self.proseInputTraits = nil
+        }
+    }
+
+    private func updateFromBoundBlock(_ textView: NSTextView) {
         let boundText = parent.block.text
         if textView.hasMarkedText(), boundText != sourceText {
             return
@@ -137,38 +206,39 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
             authoritativeText: sourceText
         ) {
         case .current:
-            applyBoundSelectionIfNeeded(to: textView)
+            applyBoundSelectionIfNeeded(from: parent.block, to: textView)
         case .staleLocalEcho:
             return
         case .external:
-            applySource(to: textView)
+            applySource(parent.block, to: textView)
         }
     }
 
-    func applySource(to textView: NSTextView) {
+    private func applySource(_ block: NativeEditorBlock, to textView: NSTextView) {
+        sourceText = block.text
+        bindingEchoReconciler.reset()
+        render(sourceText, in: textView)
+        applyBoundSelectionIfNeeded(from: block, to: textView)
+    }
+
+    /// Replaces the text view's text. This is the only place that does, so inline fonts always survive.
+    private func render(_ text: AttributedString, in textView: NSTextView) {
         isApplyingSource = true
         defer { isApplyingSource = false }
 
-        sourceText = parent.block.text
-        bindingEchoReconciler.reset()
-        renderedPlainText = String(sourceText.characters)
-        textView.textStorage?.setAttributedString(
-            renderedText(
-                sourceText,
-                font: platformFont(for: parent.block.kind),
-                kind: parent.block.kind,
-                alignment: platformAlignment(parent.block.alignment)
-            )
-        )
+        let style = NativeEditorTextStyle(kind: parent.block.kind, alignment: parent.block.alignment)
+        renderedStyle = style
+        renderedPlainText = String(text.characters)
+        pendingTextDelta = nil
+        textView.textStorage?.setAttributedString(style.render(text))
         (textView as? NativeEditorNSTextView)?.invalidateRemotePresenceRendering()
-        applyBoundSelectionIfNeeded(to: textView)
     }
 
-    func applyBoundSelectionIfNeeded(to textView: NSTextView) {
+    private func applyBoundSelectionIfNeeded(from block: NativeEditorBlock, to textView: NSTextView) {
         guard
             let requestedRange = NativeEditorCharacterRange.characterRange(
-                for: parent.block.selection,
-                in: parent.block.text
+                for: block.selection,
+                in: block.text
             )
         else {
             return
@@ -176,7 +246,7 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
 
         let safeRange = NativeEditorAtomicTextRange.selectionRange(
             for: requestedRange,
-            in: parent.block.text
+            in: block.text
         )
         let requestedSelection = NativeEditorCharacterRange.nsRange(
             for: safeRange,
@@ -199,6 +269,10 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
         else {
             return
         }
+        guard needsTextRestoration == false else {
+            restoreTextAfterEvent(in: textView)
+            return
+        }
 
         let updatedPlainText = textView.string
         guard let delta = resolvedTextDelta(for: updatedPlainText) else {
@@ -219,11 +293,7 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
             synchronizeSelection(from: textView)
         } else {
             let insertionRange = insertionOffset..<insertionOffset
-            parent.block = NativeEditorTextBlockMutation.updating(
-                parent.block,
-                authoritativeText: updatedSource,
-                characterSelection: insertionRange
-            )
+            commitSourceText(selection: insertionRange)
             reconcilePlatformText(
                 updatedSource,
                 selection: insertionRange,
@@ -238,6 +308,10 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
         shouldChangeTextIn affectedCharRange: NSRange,
         replacementString: String?
     ) -> Bool {
+        if isApplyingSource == false, needsTextRestoration, textView.hasMarkedText() == false {
+            restoreTextAfterEvent(in: textView)
+            return false
+        }
         guard
             isApplyingSource == false,
             let replacementString,
@@ -261,6 +335,7 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
     func textViewDidChangeSelection(_ notification: Notification) {
         guard
             isApplyingSource == false,
+            needsTextRestoration == false,
             let textView = notification.object as? NSTextView,
             textView.string == renderedPlainText
         else {
@@ -324,16 +399,19 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
             isApplyingSource = false
         }
 
-        let currentRange = NativeEditorCharacterRange.characterRange(
-            for: parent.block.selection,
-            in: parent.block.text
-        )
-        guard currentRange != safeRange || parent.block.text != sourceText else { return }
-        parent.block = NativeEditorTextBlockMutation.updating(
-            parent.block,
+        guard let block = parent.blockAccess.read() else { return }
+        let currentRange = NativeEditorCharacterRange.characterRange(for: block.selection, in: block.text)
+        guard currentRange != safeRange || block.text != sourceText else { return }
+        commitSourceText(selection: safeRange)
+    }
+
+    private func commitSourceText(selection: Range<Int>) {
+        guard let block = parent.blockAccess.read() else { return }
+        parent.blockAccess.write(NativeEditorTextBlockMutation.updating(
+            block,
             authoritativeText: sourceText,
-            characterSelection: safeRange
-        )
+            characterSelection: selection
+        ))
     }
 
     private func selectedCharacterRange(in textView: NSTextView) -> Range<Int>? {
@@ -351,23 +429,12 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
         selection: Range<Int>,
         in textView: NSTextView
     ) {
+        render(source, in: textView)
         isApplyingSource = true
-        defer { isApplyingSource = false }
-
-        renderedPlainText = String(source.characters)
-        textView.textStorage?.setAttributedString(
-            renderedText(
-                source,
-                font: platformFont(for: parent.block.kind),
-                kind: parent.block.kind,
-                alignment: platformAlignment(parent.block.alignment)
-            )
-        )
-        (textView as? NativeEditorNSTextView)?.invalidateRemotePresenceRendering()
         textView.setSelectedRange(
             NativeEditorCharacterRange.nsRange(for: selection, in: renderedPlainText)
         )
-        pendingTextDelta = nil
+        isApplyingSource = false
     }
 
     private func resolvedTextDelta(for updatedPlainText: String) -> NativeEditorTextDelta? {
@@ -393,124 +460,21 @@ final class NativeEditorTextInputCoordinator: NSObject, NSTextViewDelegate {
                     pendingSelectionCorrection = nil
                 }
             }
+            guard let block = parent.blockAccess.read() else { return }
             let currentRange = NativeEditorCharacterRange.characterRange(
-                for: parent.block.selection,
-                in: parent.block.text
+                for: block.selection,
+                in: block.text
             ) ?? safeRange
             guard NativeEditorAtomicTextRange.selectionRange(
                 for: currentRange,
-                in: parent.block.text
+                in: block.text
             ) == safeRange else {
                 return
             }
-            parent.block = NativeEditorTextBlockMutation.updating(
-                parent.block,
-                authoritativeText: sourceText,
-                characterSelection: safeRange
-            )
+            commitSourceText(selection: safeRange)
         }
     }
 
-    private func renderedText(
-        _ text: AttributedString,
-        font: NSFont,
-        kind: NativeEditorBlockKind,
-        alignment: NSTextAlignment
-    ) -> NSAttributedString {
-        let rendered = NSMutableAttributedString(
-            attributedString: NSAttributedString(text.nativeEditorPlatformRenderableText)
-        )
-        let fullRange = NSRange(location: 0, length: rendered.length)
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.alignment = alignment
-
-        rendered.addAttribute(.font, value: font, range: fullRange)
-        applyInlinePresentationFonts(from: text, baseFont: font, kind: kind, to: rendered)
-        var rangesMissingForegroundColor: [NSRange] = []
-        rendered.enumerateAttribute(.foregroundColor, in: fullRange) { value, range, _ in
-            if value == nil {
-                rangesMissingForegroundColor.append(range)
-            }
-        }
-        for range in rangesMissingForegroundColor {
-            rendered.addAttribute(.foregroundColor, value: NSColor.labelColor, range: range)
-        }
-        rendered.addAttribute(.paragraphStyle, value: paragraphStyle, range: fullRange)
-        return rendered
-    }
-
-    private func applyInlinePresentationFonts(
-        from text: AttributedString,
-        baseFont: NSFont,
-        kind: NativeEditorBlockKind,
-        to rendered: NSMutableAttributedString
-    ) {
-        let plainText = String(text.characters)
-        for run in text.runs {
-            guard let intent = run.inlinePresentationIntent else { continue }
-            let lowerBound = text.characters.distance(from: text.startIndex, to: run.range.lowerBound)
-            let upperBound = text.characters.distance(from: text.startIndex, to: run.range.upperBound)
-            let characterRange = lowerBound..<upperBound
-            let range = NativeEditorCharacterRange.nsRange(for: characterRange, in: plainText)
-            let hasStrongEmphasis = intent.contains(.stronglyEmphasized)
-            let usesHeavyHeadingWeight = hasStrongEmphasis && kind.isHeading
-            let emphasizedWeight: NSFont.Weight = usesHeavyHeadingWeight ? .heavy : .regular
-            var runFont: NSFont
-            if intent.contains(.code) {
-                runFont = NSFont.monospacedSystemFont(
-                    ofSize: baseFont.pointSize,
-                    weight: emphasizedWeight
-                )
-            } else if usesHeavyHeadingWeight {
-                runFont = NSFont.systemFont(ofSize: baseFont.pointSize, weight: emphasizedWeight)
-            } else {
-                runFont = baseFont
-            }
-            if hasStrongEmphasis && usesHeavyHeadingWeight == false {
-                runFont = NSFontManager.shared.convert(runFont, toHaveTrait: .boldFontMask)
-            }
-            if intent.contains(.emphasized) {
-                runFont = NSFontManager.shared.convert(runFont, toHaveTrait: .italicFontMask)
-            }
-            rendered.addAttribute(.font, value: runFont, range: range)
-            if intent.contains(.strikethrough) {
-                rendered.addAttribute(
-                    .strikethroughStyle,
-                    value: NSUnderlineStyle.single.rawValue,
-                    range: range
-                )
-            }
-        }
-    }
-
-    private func platformFont(for kind: NativeEditorBlockKind) -> NSFont {
-        switch kind {
-        case .heading:
-            let font = NSFont.preferredFont(
-                forTextStyle: kind.headingTextStyle,
-                options: [:]
-            )
-            return NSFontManager.shared.convert(font, toHaveTrait: .boldFontMask)
-        case .codeBlock:
-            let bodyFont = NSFont.preferredFont(forTextStyle: .body, options: [:])
-            return NSFont.monospacedSystemFont(ofSize: bodyFont.pointSize, weight: .regular)
-        default:
-            return NSFont.preferredFont(forTextStyle: .body, options: [:])
-        }
-    }
-
-    private func platformAlignment(_ alignment: NativeEditorTextAlignment) -> NSTextAlignment {
-        switch alignment {
-        case .left:
-            .natural
-        case .center:
-            .center
-        case .right:
-            .right
-        case .justify:
-            .justified
-        }
-    }
 }
 
 extension NativeEditorTextInputCoordinator {
@@ -557,28 +521,10 @@ extension NativeEditorTextInputCoordinator {
     func textDidEndEditing(_ notification: Notification) {
         focusBindingEchoReconciler.recordLocalDeactivation()
         bindingEchoReconciler.reset()
+        if let textView = notification.object as? NSTextView {
+            restoreTextAfterEvent(in: textView)
+        }
         parent.focusChanged(false)
-    }
-}
-
-private extension NativeEditorBlockKind {
-    var isHeading: Bool {
-        if case .heading = self {
-            return true
-        }
-        return false
-    }
-
-    var headingTextStyle: NSFont.TextStyle {
-        guard case .heading(let level) = self else { return .body }
-        return switch level {
-        case 1: .title1
-        case 2: .title2
-        case 3: .title3
-        case 4: .headline
-        case 5: .subheadline
-        default: .footnote
-        }
     }
 }
 

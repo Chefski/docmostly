@@ -4,6 +4,15 @@ struct NativeEditorTextInputActions {
     let handleReturn: (Range<Int>) -> Bool
     let insertHardBreak: (Range<Int>) -> Bool
     let mergeBlockBackward: () -> Bool
+    let history: NativeEditorHistoryActions
+}
+
+/// The page's undo history, for the system commands that act on the focused text view.
+struct NativeEditorHistoryActions {
+    let canUndo: () -> Bool
+    let canRedo: () -> Bool
+    let undo: () -> Void
+    let redo: () -> Void
 }
 
 nonisolated enum NativeEditorReturnKeyBehavior: Equatable {
