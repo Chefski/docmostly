@@ -13,11 +13,15 @@ extension NativeEditorMarkdownParser {
             return details
         }
 
-        return mathBlockHTMLBlock(in: lines, startingAt: index)
+        return mathBlockHTMLBlock(in: lines, startingAt: index) ?? blockquoteHTMLBlock(in: lines, startingAt: index)
     }
 
     static func docmostContainerHTMLMarkdown(from block: NativeEditorBlock) -> String? {
-        switch block.kind {
+        if let structuredMarkdown = structuredContainerMarkdown(from: block) {
+            return structuredMarkdown
+        }
+
+        return switch block.kind {
         case .callout(let callout):
             calloutNeedsDocmostHTMLMarkdown(callout) ? calloutHTMLMarkdown(from: callout) : nil
         case .details(let details):
@@ -72,23 +76,22 @@ extension NativeEditorMarkdownParser {
         in lines: [String],
         startingAt index: Array<String>.Index
     ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
-        let line = lines[index].trimmingCharacters(in: .whitespacesAndNewlines)
-        guard line.localizedCaseInsensitiveCompare("<details>") != .orderedSame,
-              let attributes = htmlTagAttributes(from: line, tagName: "details") else {
+        guard let attributes = htmlTagAttributes(from: lines[index], tagName: "details"),
+              let body = htmlContainerBody(in: lines, startingAt: index, tagName: "details") else {
             return nil
         }
 
-        guard let body = htmlContainerBody(in: lines, startingAt: index, tagName: "details") else {
-            return nil
+        let html = body.lines.joined(separator: "\n")
+        let content = htmlElements(named: "div", in: html).first { element in
+            element.attrs["data-type"]?.localizedCaseInsensitiveCompare("detailsContent") == .orderedSame
         }
+        // Without it the body is Markdown and `detailsHTMLBlock` reads it.
+        guard let content else { return nil }
 
-        let detailsHTML = body.lines.joined(separator: "\n")
-        let contentLines = containerDivBody(in: detailsHTML, dataType: "detailsContent")
-            .map(containerBodyLines(from:)) ?? []
-        let contentNodes = containerContentNodes(from: contentLines)
-        let summary = containerSummaryText(in: body.lines) ?? "Details"
+        let contentNodes = containerContentNodes(from: containerBodyLines(from: content.body))
+        let summaryNodes = htmlTableDetailsSummaryNodes(from: html)
         let details = NativeEditorDetailsBlock(
-            summary: summary,
+            summary: NativeEditorDocument.plainText(in: summaryNodes),
             previewText: containerPreviewText(from: contentNodes),
             isOpen: attributes.keys.contains("open")
         )
@@ -96,7 +99,7 @@ extension NativeEditorMarkdownParser {
         return (
             containerBlock(
                 kind: .details(details),
-                rawNode: detailsHTMLNode(from: details, content: contentNodes)
+                rawNode: detailsNode(isOpen: details.isOpen, summary: summaryNodes, content: contentNodes)
             ),
             body.endIndex
         )
@@ -142,20 +145,33 @@ extension NativeEditorMarkdownParser {
             return nil
         }
 
-        let contentNodes = containerContentNodes(from: body.lines)
-        let rawNode = ProseMirrorNode(
-            type: type,
-            attrs: unsupportedDocmostHTMLAttrs(from: opening.attributes),
-            content: contentNodes.isEmpty ? nil : contentNodes
-        )
         return (
             NativeEditorBlock(
                 kind: .unsupported(type: type),
                 text: AttributedString(NativeEditorDocument.previewText(for: .unsupported(type: type))),
                 alignment: .left,
-                rawNode: rawNode
+                rawNode: unsupportedDocmostHTMLNode(
+                    type: type,
+                    attrs: opening.attributes,
+                    body: body.lines.joined(separator: "\n")
+                )
             ),
             body.endIndex
+        )
+    }
+
+    static func unsupportedDocmostHTMLNode(
+        type: String,
+        attrs: [String: String],
+        body: String
+    ) -> ProseMirrorNode? {
+        guard isKnownDocmostHTMLDataType(type) == false else { return nil }
+
+        let contentNodes = containerContentNodes(from: containerBodyLines(from: body))
+        return ProseMirrorNode(
+            type: type,
+            attrs: unsupportedDocmostHTMLAttrs(from: attrs),
+            content: contentNodes.isEmpty ? nil : contentNodes
         )
     }
 
@@ -209,12 +225,14 @@ extension NativeEditorMarkdownParser {
         bodyStartingAt bodyStartIndex: Array<String>.Index,
         tagName: String
     ) -> (lines: [String], endIndex: Array<String>.Index)? {
-        if let inlineBody = inlineHTMLBody(in: openingLine, tagName: tagName) {
+        let openingDepth = htmlTagDepthDelta(in: openingLine, tagName: tagName)
+        if openingDepth <= 0, let inlineBody = inlineHTMLBody(in: openingLine, tagName: tagName) {
             return ([inlineBody], bodyStartIndex)
         }
 
-        var bodyLines: [String] = []
-        var depth = 1
+        let textAfterOpening = openingLine.split(separator: ">", maxSplits: 1).dropFirst().first ?? ""
+        var bodyLines = textAfterOpening.allSatisfy(\.isWhitespace) ? [] : [String(textAfterOpening)]
+        var depth = max(openingDepth, 1)
         var currentIndex = bodyStartIndex
         while currentIndex < lines.endIndex {
             let currentLine = lines[currentIndex]
@@ -257,21 +275,6 @@ extension NativeEditorMarkdownParser {
         return prefix.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : prefix
     }
 
-    private static func containerSummaryText(from line: String) -> String? {
-        guard
-            line.localizedCaseInsensitiveContains("<summary"),
-            line.localizedCaseInsensitiveContains("</summary>"),
-            let openingEnd = line.firstIndex(of: ">"),
-            let closingRange = line.range(of: "</summary>", options: [.caseInsensitive, .backwards])
-        else {
-            return nil
-        }
-
-        let contentStart = line.index(after: openingEnd)
-        guard contentStart <= closingRange.lowerBound else { return "" }
-        return unescapedInlineHTMLText(String(line[contentStart..<closingRange.lowerBound]))
-    }
-
     private static func containerBodyText(from lines: [String]) -> String {
         lines.compactMap(containerBodyLineText(from:))
             .joined(separator: "\n")
@@ -309,14 +312,6 @@ extension NativeEditorMarkdownParser {
         return unescapedInlineHTMLText(String(line[contentStart..<closingRange.lowerBound]))
     }
 
-    private static func containerSummaryText(in lines: [String]) -> String? {
-        lines.lazy
-            .compactMap { line in
-                containerSummaryText(from: line.trimmingCharacters(in: .whitespacesAndNewlines))
-            }
-            .first
-    }
-
     static func containerContentNodes(from lines: [String]) -> [ProseMirrorNode] {
         let html = lines.joined(separator: "\n")
         if let nodes = htmlTablePreservedContent(from: html, dropsSinglePlainParagraph: false) {
@@ -351,21 +346,19 @@ extension NativeEditorMarkdownParser {
         )
     }
 
-    private static func detailsHTMLNode(
-        from details: NativeEditorDetailsBlock,
+    static func detailsNode(
+        isOpen: Bool,
+        summary: [ProseMirrorNode],
         content: [ProseMirrorNode]
     ) -> ProseMirrorNode {
         ProseMirrorNode(
             type: "details",
-            attrs: ["open": .bool(details.isOpen)],
+            attrs: ["open": .bool(isOpen)],
             content: [
-                ProseMirrorNode(
-                    type: "detailsSummary",
-                    content: NativeEditorDocument.inlineNodes(from: inlineText(from: details.summary))
-                ),
+                ProseMirrorNode(type: "detailsSummary", content: summary),
                 ProseMirrorNode(
                     type: "detailsContent",
-                    content: content.isEmpty ? [containerParagraphNode(details.previewText)] : content
+                    content: content.isEmpty ? [ProseMirrorNode(type: "paragraph", content: [])] : content
                 )
             ]
         )
@@ -378,79 +371,11 @@ extension NativeEditorMarkdownParser {
         )
     }
 
-    private static func containerDivBody(in html: String, dataType: String) -> String? {
-        let tags = htmlRegexMatches(pattern: #"</?div\b[^>]*>"#, in: html)
-        for (index, tag) in tags.enumerated() {
-            guard let tagText = htmlRegexString(match: tag, captureIndex: 0, in: html),
-                  containerDivTagIsClosing(tagText) == false,
-                  containerDivTagIsSelfClosing(tagText) == false else {
-                continue
-            }
-
-            let attrs = docmostInlineHTMLAttributes(from: tagText)
-            guard attrs["data-type"]?.localizedCaseInsensitiveCompare(dataType) == .orderedSame else {
-                continue
-            }
-
-            return containerDivBody(in: html, tags: tags, openingTagIndex: index)
-        }
-
-        return nil
-    }
-
-    private static func containerDivBody(
-        in html: String,
-        tags: [NSTextCheckingResult],
-        openingTagIndex: Int
-    ) -> String? {
-        let openingTag = tags[openingTagIndex]
-        var depth = 0
-
-        for currentTag in tags[openingTagIndex...] {
-            guard let tagText = htmlRegexString(match: currentTag, captureIndex: 0, in: html) else {
-                continue
-            }
-
-            if containerDivTagIsClosing(tagText) {
-                depth -= 1
-                if depth == 0 {
-                    return containerHTMLBody(in: html, openingTag: openingTag, closingTag: currentTag)
-                }
-            } else if containerDivTagIsSelfClosing(tagText) == false {
-                depth += 1
-            }
-        }
-
-        return nil
-    }
-
-    private static func containerHTMLBody(
-        in html: String,
-        openingTag: NSTextCheckingResult,
-        closingTag: NSTextCheckingResult
-    ) -> String? {
-        guard let bodyStart = Range(openingTag.range, in: html)?.upperBound,
-              let bodyEnd = Range(closingTag.range, in: html)?.lowerBound,
-              bodyStart <= bodyEnd else {
-            return nil
-        }
-
-        return String(html[bodyStart..<bodyEnd])
-    }
-
     static func containerBodyLines(from html: String) -> [String] {
         html.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
     }
 
-    private static func containerDivTagIsClosing(_ tagText: String) -> Bool {
-        tagText.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("</")
-    }
-
-    private static func containerDivTagIsSelfClosing(_ tagText: String) -> Bool {
-        tagText.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("/>")
-    }
-
-    private static func containerBlock(kind: NativeEditorBlockKind, rawNode: ProseMirrorNode) -> NativeEditorBlock {
+    static func containerBlock(kind: NativeEditorBlockKind, rawNode: ProseMirrorNode) -> NativeEditorBlock {
         NativeEditorBlock(
             kind: kind,
             text: AttributedString(NativeEditorDocument.previewText(for: kind)),

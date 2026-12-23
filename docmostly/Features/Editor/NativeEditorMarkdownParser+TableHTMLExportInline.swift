@@ -72,7 +72,7 @@ extension NativeEditorMarkdownParser {
         case .highlight(let color, let colorName):
             htmlTableMarkedInlineTag("mark", body: body, attrs: [
                 ("data-color", color),
-                ("data-color-name", colorName)
+                ("data-highlight-color-name", colorName)
             ])
         case .textColor(let color):
             htmlTableMarkedInlineTag("span", body: body, attrs: [("style", "color: \(color)")])

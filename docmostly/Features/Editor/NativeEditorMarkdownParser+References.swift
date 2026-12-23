@@ -239,14 +239,14 @@ extension NativeEditorMarkdownParser {
         return openingStart..<closingRange.upperBound
     }
 
-    private static func referenceFenceOpening(from line: String) -> (marker: Character, length: Int)? {
+    static func referenceFenceOpening(from line: String) -> (marker: Character, length: Int)? {
         let line = line.trimmingCharacters(in: .whitespaces)
         guard let marker = line.first, marker == "`" || marker == "~" else { return nil }
         let length = line.prefix { $0 == marker }.count
         return length >= 3 ? (marker, length) : nil
     }
 
-    private static func isReferenceFenceClosingLine(
+    static func isReferenceFenceClosingLine(
         _ line: String,
         matching fence: (marker: Character, length: Int)
     ) -> Bool {

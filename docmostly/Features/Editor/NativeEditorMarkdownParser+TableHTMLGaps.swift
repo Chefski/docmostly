@@ -55,25 +55,9 @@ extension NativeEditorMarkdownParser {
     }
 
     private static func htmlTableHasMeaningfulInlineText(_ html: String) -> Bool {
-        let withoutTags = htmlTableRegexReplacing(pattern: #"<[^>]+>"#, in: html, with: "")
+        let withoutTags = htmlRegexReplacing(pattern: #"<[^>]+>"#, in: html, with: "")
         return unescapedInlineHTMLText(withoutTags)
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .isEmpty == false
-    }
-
-    private static func htmlTableRegexReplacing(
-        pattern: String,
-        in text: String,
-        with replacement: String
-    ) -> String {
-        guard let expression = try? NSRegularExpression(
-            pattern: pattern,
-            options: [.caseInsensitive, .dotMatchesLineSeparators]
-        ) else {
-            return text
-        }
-
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return expression.stringByReplacingMatches(in: text, range: range, withTemplate: replacement)
     }
 }

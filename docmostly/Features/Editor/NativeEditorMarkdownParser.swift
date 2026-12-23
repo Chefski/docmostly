@@ -17,6 +17,11 @@ enum NativeEditorMarkdownParser {
             in: removingLeadingYAMLFrontMatter(from: normalizingLineEndings(in: markdown))
         )
         let lines = markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let blocks = blocks(fromLines: lines)
+        return blocks.isEmpty ? [NativeEditorDocument.emptyBlock()] : blocks
+    }
+
+    static func blocks(fromLines lines: [String]) -> [NativeEditorBlock] {
         var blocks: [NativeEditorBlock] = []
         var index = lines.startIndex
 
@@ -53,8 +58,8 @@ enum NativeEditorMarkdownParser {
                 continue
             }
 
-            if let listItem = listItemBlock(in: lines, startingAt: index) {
-                blocks.append(listItem.block)
+            if let listItem = listItemBlocks(in: lines, startingAt: index) {
+                blocks.append(contentsOf: listItem.blocks)
                 index = listItem.endIndex
                 continue
             }
@@ -71,7 +76,7 @@ enum NativeEditorMarkdownParser {
             index = lines.index(after: index)
         }
 
-        return blocks.isEmpty ? [NativeEditorDocument.emptyBlock()] : blocks
+        return blocks
     }
 
     private static func paragraphBlock(
@@ -189,6 +194,8 @@ enum NativeEditorMarkdownParser {
         let line = lines[index].trimmingCharacters(in: .whitespaces)
         guard let openingFence = codeFenceOpening(from: line) else { return nil }
 
+        // A fence that is indented, for example under a list item, has its code indented by the same amount.
+        let indentation = lines[index].prefix { $0 == " " }.count
         var content: [String] = []
         var currentIndex = lines.index(after: index)
 
@@ -201,7 +208,8 @@ enum NativeEditorMarkdownParser {
                 )
             }
 
-            content.append(currentLine)
+            let codeIndentation = min(indentation, currentLine.prefix { $0 == " " }.count)
+            content.append(String(currentLine.dropFirst(codeIndentation)))
             currentIndex = lines.index(after: currentIndex)
         }
 
@@ -383,17 +391,17 @@ enum NativeEditorMarkdownParser {
         case .heading(let level):
             return "\(String(repeating: "#", count: max(level, 1))) \(text)"
         case .bulletListItem:
-            return listItemMarkdown(prefix: "\(indent)- ", continuationPrefix: "\(indent)  ", text: text)
+            return listItemMarkdown(from: block, prefix: "\(indent)- ", continuationPrefix: "\(indent)  ", text: text)
         case .orderedListItem(let ordinal):
             let prefix = "\(indent)\(ordinal). "
             let continuationPrefix = indent + String(repeating: " ", count: "\(ordinal). ".count)
-            return listItemMarkdown(prefix: prefix, continuationPrefix: continuationPrefix, text: text)
+            return listItemMarkdown(from: block, prefix: prefix, continuationPrefix: continuationPrefix, text: text)
         case .taskListItem(let isChecked):
             let prefix = "\(indent)- [\(isChecked ? "x" : " ")] "
             let continuationPrefix = indent + String(repeating: " ", count: "- [ ] ".count)
-            return listItemMarkdown(prefix: prefix, continuationPrefix: continuationPrefix, text: text)
+            return listItemMarkdown(from: block, prefix: prefix, continuationPrefix: continuationPrefix, text: text)
         case .blockquote:
-            return blockquoteMarkdown(from: text)
+            return blockquoteMarkdown(from: block, text: text)
         case .codeBlock(let language):
             return codeMarkdown(language: language, text: plainText)
         case .divider:

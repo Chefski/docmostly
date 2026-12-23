@@ -145,62 +145,15 @@ extension NativeEditorMarkdownParser {
         from html: String,
         dropsSinglePlainParagraph: Bool = true
     ) -> [ProseMirrorNode]? {
-        let structuralMatches = htmlTableStructuralContentMatches(from: html, excluding: [])
-        let structuralRanges = structuralMatches.map(\.range)
-        let calloutMatches = htmlTableCalloutContentMatches(from: html, excluding: structuralRanges)
-        let calloutRanges = calloutMatches.map(\.range)
-        let blockquoteMatches = htmlTableBlockquoteContentMatches(
-            from: html,
-            excluding: structuralRanges + calloutRanges
-        )
-        let blockquoteRanges = blockquoteMatches.map(\.range)
-        let listMatches = htmlTableListContentMatches(
-            from: html,
-            excluding: structuralRanges + calloutRanges + blockquoteRanges
-        )
-        let containerRanges = structuralRanges + calloutRanges + blockquoteRanges + listMatches.map(\.range)
-        let textBlockMatches = htmlRegexMatches(pattern: #"<(p|h[1-6])\b([^>]*)>(.*?)</\1>"#, in: html)
-            .compactMap { match -> HTMLTableContentMatch? in
-                guard htmlTableRange(match.range, isNestedIn: containerRanges) == false else {
-                    return nil
-                }
-                guard let tagName = htmlRegexString(match: match, captureIndex: 1, in: html),
-                      let attributeText = htmlRegexString(match: match, captureIndex: 2, in: html),
-                      let body = htmlRegexString(match: match, captureIndex: 3, in: html) else {
-                    return nil
-                }
+        guard html.utf8.contains(UInt8(ascii: "<")) else { return nil }
 
-                return HTMLTableContentMatch(
-                    range: match.range,
-                    node: htmlTableContentNode(tagName: tagName, attributeText: attributeText, body: body)
-                )
-            }
-        let codeBlockMatches = htmlRegexMatches(
-            pattern: #"<pre\b([^>]*)>\s*<code\b([^>]*)>(.*?)</code>\s*</pre>"#,
-            in: html
-        )
-        .compactMap { match -> HTMLTableContentMatch? in
-            guard htmlTableRange(match.range, isNestedIn: containerRanges) == false else {
-                return nil
-            }
-            guard let preAttributeText = htmlRegexString(match: match, captureIndex: 1, in: html),
-                  let codeAttributeText = htmlRegexString(match: match, captureIndex: 2, in: html),
-                  let body = htmlRegexString(match: match, captureIndex: 3, in: html) else {
-                return nil
-            }
-
-            return HTMLTableContentMatch(
-                range: match.range,
-                node: htmlTableCodeBlockNode(
-                    preAttributeText: preAttributeText,
-                    codeAttributeText: codeAttributeText,
-                    body: body
-                )
-            )
-        }
-        let mediaMatches = htmlTableMediaContentMatches(from: html, excluding: containerRanges)
-        let preservedMatches = textBlockMatches + codeBlockMatches + mediaMatches +
-            listMatches + blockquoteMatches + calloutMatches + structuralMatches
+        let containerMatches = htmlTableContainerContentMatches(from: html)
+        let containerRanges = containerMatches.map(\.range)
+        let preservedMatches = containerMatches +
+            htmlTableTextBlockContentMatches(from: html, excluding: containerRanges) +
+            htmlTableCodeBlockContentMatches(from: html, excluding: containerRanges) +
+            htmlTableDividerContentMatches(from: html, excluding: containerRanges) +
+            htmlTableMediaContentMatches(from: html, excluding: containerRanges)
         let inlineGapMatches = htmlTableInlineGapContentMatches(from: html, between: preservedMatches)
         let nodes = (preservedMatches + inlineGapMatches)
             .sorted { $0.range.location < $1.range.location }
@@ -216,64 +169,100 @@ extension NativeEditorMarkdownParser {
         return nodes
     }
 
-    private static func htmlTableCalloutContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlTableTypedDivContainers(from: html, dataType: "callout")
-            .compactMap { container -> HTMLTableContentMatch? in
-                guard htmlTableRange(container.range, isNestedIn: excludedRanges) == false else {
-                    return nil
-                }
-
-                return HTMLTableContentMatch(
-                    range: container.range,
-                    node: htmlTableCalloutNode(attrs: container.attrs, body: container.body)
-                )
-            }
+    /// The outermost elements that hold other blocks or stand for one. Plain wrappers are looked through.
+    private static func htmlTableContainerContentMatches(from html: String) -> [HTMLTableContentMatch] {
+        var end = 0
+        return htmlElements(named: "div|details|blockquote|ul|ol|table", in: html).compactMap { element in
+            guard element.range.location >= end, let node = htmlTableContainerNode(from: element) else { return nil }
+            end = NSMaxRange(element.range)
+            return HTMLTableContentMatch(range: element.range, node: node)
+        }
     }
 
-    private static func htmlTableListContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlRegexMatches(pattern: #"<(ul|ol)\b([^>]*)>(.*?)</\1>"#, in: html)
-            .compactMap { match -> HTMLTableContentMatch? in
-                guard htmlTableRange(match.range, isNestedIn: excludedRanges) == false else {
-                    return nil
-                }
-                guard let tagName = htmlRegexString(match: match, captureIndex: 1, in: html),
-                      let attributeText = htmlRegexString(match: match, captureIndex: 2, in: html),
-                      let body = htmlRegexString(match: match, captureIndex: 3, in: html) else {
-                    return nil
-                }
-
-                return HTMLTableContentMatch(
-                    range: match.range,
-                    node: htmlTableListNode(tagName: tagName, attributeText: attributeText, body: body)
-                )
-            }
+    private static func htmlTableContainerNode(from element: HTMLElement) -> ProseMirrorNode? {
+        switch element.tagName {
+        case "details":
+            htmlTableDetailsNode(attrs: element.attrs, body: element.body)
+        case "blockquote":
+            htmlTableBlockquoteNode(attrs: element.attrs, body: element.body)
+        case "ul", "ol":
+            htmlTableListNode(tagName: element.tagName, attrs: element.attrs, body: element.body)
+        case "table":
+            htmlTableNode(from: element.body)
+        default:
+            htmlTableDivNode(attrs: element.attrs, body: element.body)
+        }
     }
 
-    private static func htmlTableBlockquoteContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlRegexMatches(pattern: #"<blockquote\b([^>]*)>(.*?)</blockquote>"#, in: html)
-            .compactMap { match -> HTMLTableContentMatch? in
-                guard htmlTableRange(match.range, isNestedIn: excludedRanges) == false else {
-                    return nil
-                }
-                guard let attributeText = htmlRegexString(match: match, captureIndex: 1, in: html),
-                      let body = htmlRegexString(match: match, captureIndex: 2, in: html) else {
-                    return nil
-                }
+    private static func htmlTableDivNode(attrs: [String: String], body: String) -> ProseMirrorNode? {
+        guard let dataType = nonEmptyHTMLTableAttribute(attrs["data-type"]) else { return nil }
+        if dataType.localizedCaseInsensitiveCompare("callout") == .orderedSame {
+            return htmlTableCalloutNode(attrs: attrs, body: body)
+        }
 
-                return HTMLTableContentMatch(
-                    range: match.range,
-                    node: htmlTableBlockquoteNode(attributeText: attributeText, body: body)
-                )
+        return htmlTableStructuralDivNode(dataType: dataType, attrs: attrs, body: body) ??
+            htmlTableMediaDivNode(dataType: dataType, attrs: attrs, body: body) ??
+            unsupportedDocmostHTMLNode(type: dataType, attrs: attrs, body: body)
+    }
+
+    private static func htmlTableNode(from html: String) -> ProseMirrorNode? {
+        let rows = htmlTableRows(from: html)
+        return rows.isEmpty ? nil : NativeEditorTableNodeFactory.node(from: NativeEditorTable(rows: rows))
+    }
+
+    private static func htmlTableTextBlockContentMatches(
+        from html: String,
+        excluding containerRanges: [NSRange]
+    ) -> [HTMLTableContentMatch] {
+        htmlRegexMatches(pattern: #"<(p|h[1-6])\b([^>]*)>(.*?)</\1>"#, in: html).compactMap { match in
+            guard htmlTableRange(match.range, isNestedIn: containerRanges) == false,
+                  let tagName = htmlRegexString(match: match, captureIndex: 1, in: html),
+                  let attributeText = htmlRegexString(match: match, captureIndex: 2, in: html),
+                  let body = htmlRegexString(match: match, captureIndex: 3, in: html) else {
+                return nil
             }
+
+            return HTMLTableContentMatch(
+                range: match.range,
+                node: htmlTableContentNode(tagName: tagName, attributeText: attributeText, body: body)
+            )
+        }
+    }
+
+    private static func htmlTableCodeBlockContentMatches(
+        from html: String,
+        excluding containerRanges: [NSRange]
+    ) -> [HTMLTableContentMatch] {
+        htmlRegexMatches(
+            pattern: #"<pre\b([^>]*)>\s*<code\b([^>]*)>(.*?)</code>\s*</pre>"#,
+            in: html
+        )
+        .compactMap { match in
+            guard htmlTableRange(match.range, isNestedIn: containerRanges) == false,
+                  let preAttributeText = htmlRegexString(match: match, captureIndex: 1, in: html),
+                  let codeAttributeText = htmlRegexString(match: match, captureIndex: 2, in: html),
+                  let body = htmlRegexString(match: match, captureIndex: 3, in: html) else {
+                return nil
+            }
+
+            return HTMLTableContentMatch(
+                range: match.range,
+                node: htmlTableCodeBlockNode(
+                    preAttributeText: preAttributeText,
+                    codeAttributeText: codeAttributeText,
+                    body: body
+                )
+            )
+        }
+    }
+
+    private static func htmlTableDividerContentMatches(
+        from html: String,
+        excluding containerRanges: [NSRange]
+    ) -> [HTMLTableContentMatch] {
+        htmlRegexMatches(pattern: #"<hr\b[^>]*>"#, in: html)
+            .filter { htmlTableRange($0.range, isNestedIn: containerRanges) == false }
+            .map { HTMLTableContentMatch(range: $0.range, node: ProseMirrorNode(type: "horizontalRule")) }
     }
 
     static func htmlTableRange(_ range: NSRange, isNestedIn ranges: [NSRange]) -> Bool {
@@ -305,9 +294,8 @@ extension NativeEditorMarkdownParser {
         )
     }
 
-    private static func htmlTableBlockquoteNode(attributeText: String, body: String) -> ProseMirrorNode {
-        let attrs = docmostInlineHTMLAttributes(from: "<blockquote\(attributeText)>")
-        return ProseMirrorNode(
+    static func htmlTableBlockquoteNode(attrs: [String: String], body: String) -> ProseMirrorNode {
+        ProseMirrorNode(
             type: "blockquote",
             attrs: htmlTableBlockquoteAttrs(from: attrs),
             content: htmlTableContainerContent(from: body)
@@ -341,7 +329,7 @@ extension NativeEditorMarkdownParser {
         )
     }
 
-    private static func htmlTableContainerContent(from html: String) -> [ProseMirrorNode] {
+    static func htmlTableContainerContent(from html: String) -> [ProseMirrorNode] {
         if let preservedContent = htmlTablePreservedContent(from: html, dropsSinglePlainParagraph: false) {
             return preservedContent
         }
@@ -364,10 +352,9 @@ extension NativeEditorMarkdownParser {
 
     private static func htmlTableListNode(
         tagName: String,
-        attributeText: String,
+        attrs: [String: String],
         body: String
     ) -> ProseMirrorNode {
-        let attrs = docmostInlineHTMLAttributes(from: "<\(tagName)\(attributeText)>")
         let isOrderedList = htmlTagNameMatches(tagName, "ol")
         let isTaskList = isOrderedList == false &&
             attrs["data-type"]?.compare("taskList", options: .caseInsensitive) == .orderedSame
@@ -386,39 +373,25 @@ extension NativeEditorMarkdownParser {
     }
 
     private static func htmlTableListItems(from html: String, itemType: String) -> [ProseMirrorNode] {
-        htmlRegexMatches(pattern: #"<li\b([^>]*)>(.*?)</li>"#, in: html).compactMap { match in
-            guard let attributeText = htmlRegexString(match: match, captureIndex: 1, in: html),
-                  let body = htmlRegexString(match: match, captureIndex: 2, in: html) else {
-                return nil
-            }
-
-            return htmlTableListItemNode(itemType: itemType, attributeText: attributeText, body: body)
+        outermostHTMLElements(named: "li", in: html).map { item in
+            htmlTableListItemNode(itemType: itemType, attrs: item.attrs, body: item.body)
         }
     }
 
     private static func htmlTableListItemNode(
         itemType: String,
-        attributeText: String,
+        attrs: [String: String],
         body: String
     ) -> ProseMirrorNode {
-        var attrs = [String: ProseMirrorJSONValue]()
+        var nodeAttrs: [String: ProseMirrorJSONValue]?
         if itemType == "taskItem" {
-            attrs["checked"] = .bool(htmlTableTaskItemIsChecked(attributeText: attributeText, body: body))
+            nodeAttrs = ["checked": .bool(htmlTableTaskItemIsChecked(attrs: attrs, body: body))]
         }
 
-        return ProseMirrorNode(
-            type: itemType,
-            attrs: attrs.isEmpty ? nil : attrs,
-            content: htmlTableListItemContent(from: body)
-        )
+        return ProseMirrorNode(type: itemType, attrs: nodeAttrs, content: htmlTableContainerContent(from: body))
     }
 
-    private static func htmlTableListItemContent(from html: String) -> [ProseMirrorNode] {
-        htmlTableContainerContent(from: html)
-    }
-
-    private static func htmlTableTaskItemIsChecked(attributeText: String, body: String) -> Bool {
-        let attrs = docmostInlineHTMLAttributes(from: "<li\(attributeText)>")
+    private static func htmlTableTaskItemIsChecked(attrs: [String: String], body: String) -> Bool {
         if let value = attrs["data-checked"] ?? attrs["checked"] ?? attrs["aria-checked"] {
             return htmlTableBooleanAttributeIsTruthy(value)
         }
@@ -535,43 +508,6 @@ extension NativeEditorMarkdownParser {
         }
 
         return nil
-    }
-
-    static func htmlRegexMatches(pattern: String, in text: String) -> [NSTextCheckingResult] {
-        guard let expression = try? NSRegularExpression(
-            pattern: pattern,
-            options: [.caseInsensitive, .dotMatchesLineSeparators]
-        ) else {
-            return []
-        }
-
-        return expression.matches(in: text, range: NSRange(text.startIndex..<text.endIndex, in: text))
-    }
-
-    static func htmlRegexString(
-        match: NSTextCheckingResult,
-        captureIndex: Int,
-        in text: String
-    ) -> String? {
-        let range = match.range(at: captureIndex)
-        guard range.location != NSNotFound,
-              let textRange = Range(range, in: text) else {
-            return nil
-        }
-
-        return String(text[textRange])
-    }
-
-    private static func htmlRegexReplacing(pattern: String, in text: String, with replacement: String) -> String {
-        guard let expression = try? NSRegularExpression(
-            pattern: pattern,
-            options: [.caseInsensitive, .dotMatchesLineSeparators]
-        ) else {
-            return text
-        }
-
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return expression.stringByReplacingMatches(in: text, range: range, withTemplate: replacement)
     }
 
     static func nonEmptyHTMLTableAttribute(_ value: String?) -> String? {

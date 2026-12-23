@@ -2,10 +2,12 @@ import Foundation
 import SwiftUI
 
 extension NativeEditorMarkdownParser {
-    static func listItemBlock(
+    /// The item, followed by any code, image or other block inside it. The editor shows only the text of a list item,
+    /// so those become blocks of their own instead of being hidden.
+    static func listItemBlocks(
         in lines: [String],
         startingAt index: Array<String>.Index
-    ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
+    ) -> (blocks: [NativeEditorBlock], endIndex: Array<String>.Index)? {
         let line = lines[index]
         let trimmedLine = listLineKeepingBareMarker(line.trimmingCharacters(in: .whitespaces))
         guard
@@ -19,22 +21,68 @@ extension NativeEditorMarkdownParser {
         var text = inlineText(from: rule.text)
         var currentIndex = lines.index(after: index)
 
+        var nestedBlocks: [NativeEditorBlock] = []
         while currentIndex < lines.endIndex,
               let continuationText = listContinuationText(from: lines[currentIndex], contentColumn: contentColumn) {
+            if let nested = nestedListItemBlocks(in: lines, startingAt: currentIndex, contentColumn: contentColumn) {
+                nestedBlocks = nested.blocks
+                currentIndex = nested.endIndex
+                break
+            }
             text += AttributedString("\n")
             text += inlineText(from: continuationText)
             currentIndex = lines.index(after: currentIndex)
         }
 
-        return (
-            NativeEditorBlock(
-                kind: rule.kind,
-                text: text,
-                alignment: .left,
-                indentLevel: listIndentLevel(fromLeadingColumns: leadingColumns(in: line))
-            ),
-            currentIndex
+        // The blank line before a nested block is not part of the text.
+        while nestedBlocks.isEmpty == false, text.characters.last?.isNewline == true {
+            text.characters.removeLast()
+        }
+        let item = NativeEditorBlock(
+            kind: rule.kind,
+            text: text,
+            alignment: .left,
+            indentLevel: listIndentLevel(fromLeadingColumns: leadingColumns(in: line))
         )
+        return ([item] + nestedBlocks, currentIndex)
+    }
+
+    /// Reads the rest of an item from a line that starts something other than text.
+    private static func nestedListItemBlocks(
+        in lines: [String],
+        startingAt index: Array<String>.Index,
+        contentColumn: Int
+    ) -> (blocks: [NativeEditorBlock], endIndex: Array<String>.Index)? {
+        guard startsNestedListItemBlock(textAfterDroppingColumns(contentColumn, from: lines[index])) else { return nil }
+
+        var nestedLines: [String] = []
+        var fence: (marker: Character, length: Int)?
+        var currentIndex = index
+        while currentIndex < lines.endIndex {
+            let line = lines[currentIndex]
+            let nestedLine = textAfterDroppingColumns(contentColumn, from: line)
+            if let openFence = fence {
+                // Code may hold blank lines and lines that look like list items.
+                guard leadingColumns(in: line) >= contentColumn || line.allSatisfy(\.isWhitespace) else { break }
+                if isReferenceFenceClosingLine(nestedLine, matching: openFence) {
+                    fence = nil
+                }
+            } else {
+                guard listContinuationText(from: line, contentColumn: contentColumn) != nil else { break }
+                fence = referenceFenceOpening(from: nestedLine)
+            }
+            nestedLines.append(nestedLine)
+            currentIndex = lines.index(after: currentIndex)
+        }
+
+        return (blocks(fromLines: nestedLines), currentIndex)
+    }
+
+    private static func startsNestedListItemBlock(_ text: String) -> Bool {
+        let text = text.lowercased()
+        let markdownPrefixes = ["```", "~~~", ":::", "$$", "|", "!["]
+        let htmlPrefixes = ["<div", "<details", "<blockquote", "<table", "<img", "<video", "<audio"]
+        return (markdownPrefixes + htmlPrefixes).contains { text.hasPrefix($0) }
     }
 
     /// An empty item is only its marker. Trimming takes the space that makes it one, so put it back.
@@ -43,7 +91,21 @@ extension NativeEditorMarkdownParser {
         return listMarkerWidth(from: paddedLine) == paddedLine.count ? paddedLine : trimmedLine
     }
 
-    static func listItemMarkdown(prefix: String, continuationPrefix: String, text: String) -> String {
+    static func listItemMarkdown(
+        from block: NativeEditorBlock,
+        prefix: String,
+        continuationPrefix: String,
+        text: String
+    ) -> String {
+        let additionalLines = additionalListItemMarkdown(from: block).flatMap { markdown in
+            [""] + markdown.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        }
+        return ([listItemMarkdown(prefix: prefix, continuationPrefix: continuationPrefix, text: text)] +
+            additionalLines.map { continuationPrefix + $0 })
+            .joined(separator: "\n")
+    }
+
+    private static func listItemMarkdown(prefix: String, continuationPrefix: String, text: String) -> String {
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
 
         return lines.enumerated().map { item in

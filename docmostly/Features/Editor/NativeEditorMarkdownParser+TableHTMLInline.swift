@@ -29,22 +29,22 @@ extension NativeEditorMarkdownParser {
     private static func htmlTableInlineHTML(from html: String) -> String {
         guard html.utf8.contains(UInt8(ascii: "<")) else { return html }
 
-        let paragraphSeparated = htmlTableInlineRegexReplacing(
+        let paragraphSeparated = htmlRegexReplacing(
             pattern: #"</p>\s*<p\b[^>]*>"#,
             in: html,
             with: "\n"
         )
-        let hardBreakSeparated = htmlTableInlineRegexReplacing(
+        let hardBreakSeparated = htmlRegexReplacing(
             pattern: #"<br\s*/?>"#,
             in: paragraphSeparated,
             with: "\n"
         )
-        let withoutOpeningParagraphs = htmlTableInlineRegexReplacing(
+        let withoutOpeningParagraphs = htmlRegexReplacing(
             pattern: #"<p\b[^>]*>"#,
             in: hardBreakSeparated,
             with: ""
         )
-        return htmlTableInlineRegexReplacing(pattern: #"</p>"#, in: withoutOpeningParagraphs, with: "")
+        return htmlRegexReplacing(pattern: #"</p>"#, in: withoutOpeningParagraphs, with: "")
     }
 
     private struct HTMLTableInlineElement {
@@ -283,24 +283,8 @@ extension NativeEditorMarkdownParser {
             return
         }
 
-        let withoutTags = htmlTableInlineRegexReplacing(pattern: #"<[^>]+>"#, in: html, with: "")
+        let withoutTags = htmlRegexReplacing(pattern: #"<[^>]+>"#, in: html, with: "")
         output += AttributedString(unescapedInlineHTMLText(withoutTags))
-    }
-
-    private static func htmlTableInlineRegexReplacing(
-        pattern: String,
-        in text: String,
-        with replacement: String
-    ) -> String {
-        guard let expression = try? NSRegularExpression(
-            pattern: pattern,
-            options: [.caseInsensitive, .dotMatchesLineSeparators]
-        ) else {
-            return text
-        }
-
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return expression.stringByReplacingMatches(in: text, range: range, withTemplate: replacement)
     }
 }
 

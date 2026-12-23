@@ -2,93 +2,18 @@ import Foundation
 import SwiftUI
 
 extension NativeEditorMarkdownParser {
-    static func htmlTableStructuralContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        let containerMatches = htmlTableContainerStructuralContentMatches(from: html, excluding: excludedRanges)
-        let containerRanges = excludedRanges + containerMatches.map(\.range)
-        let divMatches = htmlRegexMatches(pattern: #"<div\b([^>]*)>(.*?)</div>"#, in: html)
-            .compactMap { match -> HTMLTableContentMatch? in
-                guard htmlTableRange(match.range, isContainedIn: containerRanges) == false,
-                      let attributeText = htmlRegexString(match: match, captureIndex: 1, in: html),
-                      let body = htmlRegexString(match: match, captureIndex: 2, in: html) else {
-                    return nil
-                }
+    static func htmlTableStructuralDivNode(
+        dataType: String,
+        attrs: [String: String],
+        body: String
+    ) -> ProseMirrorNode? {
+        if dataType.localizedCaseInsensitiveCompare("columns") == .orderedSame {
+            return htmlTableColumnsNode(attrs: attrs, body: body)
+        }
 
-                let attrs = docmostInlineHTMLAttributes(from: "<div\(attributeText)>")
-                guard let type = htmlTableStructuralDivType(from: attrs["data-type"]) else { return nil }
-
-                return HTMLTableContentMatch(
-                    range: match.range,
-                    node: htmlTableStructuralNode(type: type, attrs: attrs, body: body)
-                )
-            }
-
-        return containerMatches + divMatches
-    }
-
-    private static func htmlTableContainerStructuralContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlTableDetailsContentMatches(from: html, excluding: excludedRanges) +
-            htmlTableColumnsContentMatches(from: html, excluding: excludedRanges) +
-            htmlTableTransclusionSourceContentMatches(from: html, excluding: excludedRanges)
-    }
-
-    private static func htmlTableDetailsContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlRegexMatches(pattern: #"<details\b([^>]*)>(.*?)</details>"#, in: html)
-            .compactMap { match -> HTMLTableContentMatch? in
-                guard htmlTableRange(match.range, isNestedIn: excludedRanges) == false,
-                      let attributeText = htmlRegexString(match: match, captureIndex: 1, in: html),
-                      let body = htmlRegexString(match: match, captureIndex: 2, in: html) else {
-                    return nil
-                }
-
-                let attrs = docmostInlineHTMLAttributes(from: "<details\(attributeText)>")
-                return HTMLTableContentMatch(
-                    range: match.range,
-                    node: htmlTableDetailsNode(attrs: attrs, body: body)
-                )
-            }
-    }
-
-    private static func htmlTableColumnsContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlTableTypedDivContainers(from: html, dataType: "columns")
-            .compactMap { container -> HTMLTableContentMatch? in
-                guard htmlTableRange(container.range, isNestedIn: excludedRanges) == false else {
-                    return nil
-                }
-
-                return HTMLTableContentMatch(
-                    range: container.range,
-                    node: htmlTableColumnsNode(attrs: container.attrs, body: container.body)
-                )
-            }
-    }
-
-    private static func htmlTableTransclusionSourceContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlTableTypedDivContainers(from: html, dataType: "transclusionSource")
-            .compactMap { container -> HTMLTableContentMatch? in
-                guard htmlTableRange(container.range, isNestedIn: excludedRanges) == false else {
-                    return nil
-                }
-
-                return HTMLTableContentMatch(
-                    range: container.range,
-                    node: htmlTableTransclusionSourceNode(attrs: container.attrs, body: container.body)
-                )
-            }
+        return htmlTableStructuralDivType(from: dataType).map { type in
+            htmlTableStructuralNode(type: type, attrs: attrs, body: body)
+        }
     }
 
     private static func htmlTableStructuralNode(
@@ -117,8 +42,7 @@ extension NativeEditorMarkdownParser {
         }
     }
 
-    private static func htmlTableDetailsNode(attrs: [String: String], body: String) -> ProseMirrorNode {
-        let summary = htmlTableDetailsSummary(from: body)
+    static func htmlTableDetailsNode(attrs: [String: String], body: String) -> ProseMirrorNode {
         let detailsContent = htmlTableDetailsContentNodes(from: body)
 
         return ProseMirrorNode(
@@ -127,7 +51,7 @@ extension NativeEditorMarkdownParser {
             content: [
                 ProseMirrorNode(
                     type: "detailsSummary",
-                    content: NativeEditorDocument.inlineNodes(from: inlineText(from: summary))
+                    content: htmlTableDetailsSummaryNodes(from: body)
                 ),
                 ProseMirrorNode(
                     type: "detailsContent",
@@ -138,7 +62,9 @@ extension NativeEditorMarkdownParser {
     }
 
     private static func htmlTableColumnsNode(attrs: [String: String], body: String) -> ProseMirrorNode {
-        let columns = htmlTableTypedDivContainers(from: body, dataType: "column")
+        let columns = htmlElements(named: "div", in: body).filter { element in
+            element.attrs["data-type"]?.localizedCaseInsensitiveCompare("column") == .orderedSame
+        }
         return ProseMirrorNode(
             type: "columns",
             attrs: [
@@ -149,7 +75,7 @@ extension NativeEditorMarkdownParser {
         )
     }
 
-    private static func htmlTableColumnNode(from container: HTMLTableDivContainer) -> ProseMirrorNode {
+    private static func htmlTableColumnNode(from container: HTMLElement) -> ProseMirrorNode {
         let content = htmlTableColumnContent(from: container.body)
         return ProseMirrorNode(
             type: "column",
@@ -217,12 +143,6 @@ extension NativeEditorMarkdownParser {
         )
     }
 
-    private static func htmlTableRange(_ range: NSRange, isContainedIn ranges: [NSRange]) -> Bool {
-        ranges.contains { container in
-            range.location >= container.location && NSMaxRange(range) <= NSMaxRange(container)
-        }
-    }
-
     private static func htmlTableStructuralDivType(from dataType: String?) -> String? {
         guard let dataType else { return nil }
         for supportedType in [
@@ -239,22 +159,26 @@ extension NativeEditorMarkdownParser {
         return nil
     }
 
-    private static func htmlTableDetailsSummary(from html: String) -> String {
-        guard let match = htmlRegexMatches(pattern: #"<summary\b[^>]*>(.*?)</summary>"#, in: html).first,
-              let body = htmlRegexString(match: match, captureIndex: 1, in: html) else {
-            return "Details"
-        }
-
-        let summary = htmlTableStructuralText(from: body)
-        return summary.isEmpty ? "Details" : summary
+    static func htmlTableDetailsSummaryNodes(from html: String) -> [ProseMirrorNode] {
+        let summary = outermostHTMLElements(named: "summary", in: html).first?.body
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let nodes = NativeEditorDocument.inlineNodes(from: htmlTableInlineAttributedText(from: summary))
+        return nodes.isEmpty ? [ProseMirrorNode(type: "text", text: "Details")] : nodes
     }
 
     private static func htmlTableDetailsContentNodes(from html: String) -> [ProseMirrorNode] {
-        guard let detailsContent = htmlTableTypedDivContainers(from: html, dataType: "detailsContent").first else {
-            return []
+        let elements = outermostHTMLElements(named: "div|summary", in: html)
+        let content = elements.first { element in
+            element.attrs["data-type"]?.localizedCaseInsensitiveCompare("detailsContent") == .orderedSame
+        }
+        if let content {
+            return containerContentNodes(from: containerBodyLines(from: content.body))
         }
 
-        return containerContentNodes(from: containerBodyLines(from: detailsContent.body))
+        // Details that Docmost did not write have their content right after the summary.
+        let summaryEnd = elements.first { $0.tagName == "summary" }.map { NSMaxRange($0.range) } ?? 0
+        let contentRange = NSRange(location: summaryEnd, length: html.utf16.count - summaryEnd)
+        return Range(contentRange, in: html).map { htmlTableContainerContent(from: String(html[$0])) } ?? []
     }
 
     private static func htmlTableDetailsIsOpen(attrs: [String: String]) -> Bool {
@@ -275,18 +199,18 @@ extension NativeEditorMarkdownParser {
     }
 
     private static func htmlTableStructuralText(from html: String) -> String {
-        let lineBreaks = htmlTableStructuralHTMLReplacing(pattern: #"<br\s*/?>"#, in: html, with: "\n")
-        let withoutOpeningParagraphs = htmlTableStructuralHTMLReplacing(
+        let lineBreaks = htmlRegexReplacing(pattern: #"<br\s*/?>"#, in: html, with: "\n")
+        let withoutOpeningParagraphs = htmlRegexReplacing(
             pattern: #"<p\b[^>]*>"#,
             in: lineBreaks,
             with: ""
         )
-        let withoutClosingParagraphs = htmlTableStructuralHTMLReplacing(
+        let withoutClosingParagraphs = htmlRegexReplacing(
             pattern: #"</p>"#,
             in: withoutOpeningParagraphs,
             with: "\n"
         )
-        let withoutTags = htmlTableStructuralHTMLReplacing(
+        let withoutTags = htmlRegexReplacing(
             pattern: #"<[^>]+>"#,
             in: withoutClosingParagraphs,
             with: ""
@@ -294,115 +218,4 @@ extension NativeEditorMarkdownParser {
 
         return unescapedInlineHTMLText(withoutTags).trimmingCharacters(in: .whitespacesAndNewlines)
     }
-
-    static func htmlTableTypedDivContainers(from html: String, dataType: String) -> [HTMLTableDivContainer] {
-        let tags = htmlRegexMatches(pattern: #"</?div\b[^>]*>"#, in: html)
-        var containers: [HTMLTableDivContainer] = []
-
-        for (index, tagMatch) in tags.enumerated() {
-            guard let tagText = htmlRegexString(match: tagMatch, captureIndex: 0, in: html),
-                  htmlTableDivTagIsClosing(tagText) == false,
-                  htmlTableDivTagIsSelfClosing(tagText) == false else {
-                continue
-            }
-
-            let attrs = docmostInlineHTMLAttributes(from: tagText)
-            guard attrs["data-type"]?.localizedCaseInsensitiveCompare(dataType) == .orderedSame,
-                  let container = htmlTableDivContainer(
-                    from: html,
-                    tags: tags,
-                    openingTagIndex: index,
-                    attrs: attrs
-                  ) else {
-                continue
-            }
-
-            containers.append(container)
-        }
-
-        return containers
-    }
-
-    private static func htmlTableDivContainer(
-        from html: String,
-        tags: [NSTextCheckingResult],
-        openingTagIndex: Int,
-        attrs: [String: String]
-    ) -> HTMLTableDivContainer? {
-        let openingTag = tags[openingTagIndex]
-        var depth = 0
-
-        for currentTag in tags[openingTagIndex...] {
-            guard let tagText = htmlRegexString(match: currentTag, captureIndex: 0, in: html) else {
-                continue
-            }
-
-            if htmlTableDivTagIsClosing(tagText) {
-                depth -= 1
-                if depth == 0 {
-                    guard let body = htmlTableHTMLBody(
-                        from: html,
-                        openingTag: openingTag,
-                        closingTag: currentTag
-                    ) else {
-                        return nil
-                    }
-
-                    return HTMLTableDivContainer(
-                        range: NSRange(
-                            location: openingTag.range.location,
-                            length: NSMaxRange(currentTag.range) - openingTag.range.location
-                        ),
-                        attrs: attrs,
-                        body: body
-                    )
-                }
-            } else if htmlTableDivTagIsSelfClosing(tagText) == false {
-                depth += 1
-            }
-        }
-
-        return nil
-    }
-
-    private static func htmlTableHTMLBody(
-        from html: String,
-        openingTag: NSTextCheckingResult,
-        closingTag: NSTextCheckingResult
-    ) -> String? {
-        guard let bodyStart = Range(openingTag.range, in: html)?.upperBound,
-              let bodyEnd = Range(closingTag.range, in: html)?.lowerBound,
-              bodyStart <= bodyEnd else {
-            return nil
-        }
-
-        return String(html[bodyStart..<bodyEnd])
-    }
-
-    private static func htmlTableDivTagIsClosing(_ tagText: String) -> Bool {
-        tagText.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("</")
-    }
-
-    private static func htmlTableDivTagIsSelfClosing(_ tagText: String) -> Bool {
-        tagText.trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix("/>")
-    }
-
-    private static func htmlTableStructuralHTMLReplacing(pattern: String, in text: String, with replacement: String)
-        -> String {
-        guard let expression = try? NSRegularExpression(
-            pattern: pattern,
-            options: [.caseInsensitive, .dotMatchesLineSeparators]
-        ) else {
-            return text
-        }
-
-        let range = NSRange(text.startIndex..<text.endIndex, in: text)
-        return expression.stringByReplacingMatches(in: text, range: range, withTemplate: replacement)
-    }
-}
-
-struct HTMLTableDivContainer {
-    var range: NSRange
-    var attrs: [String: String]
-    var body: String
 }

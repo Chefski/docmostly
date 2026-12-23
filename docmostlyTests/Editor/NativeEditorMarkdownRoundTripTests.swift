@@ -126,6 +126,142 @@ struct NativeEditorMarkdownRoundTripTests {
         #expect(blocks[0].text.runs.contains { $0.inlinePresentationIntent == .stronglyEmphasized })
     }
 
+    @Test(arguments: ["info", "note"])
+    func calloutKeepsMarksAndStructure(style: String) {
+        expectRoundTrip(node("callout", attrs: ["type": .string(style)], [
+            paragraph([text("See "), link("docs", to: "https://example.com"), text(" and *literal* stars")]),
+            node("bulletList", [
+                node("listItem", [paragraph([text("one")]), node("bulletList", [
+                    node("listItem", [paragraph([text("nested", "bold")])])
+                ])]),
+                node("listItem", [paragraph([text("two")])])
+            ]),
+            node("horizontalRule"),
+            node("callout", attrs: ["type": .string("warning")], [paragraph([text("inner")])])
+        ]))
+    }
+
+    @Test func plainCalloutKeepsTheShortForm() {
+        let callout = node("callout", attrs: ["type": .string("info")], [paragraph([text("Check the plan")])])
+        let document = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [callout]))
+
+        #expect(NativeEditorMarkdownParser.markdown(from: document.blocks) == ":::info\nCheck the plan\n:::")
+        expectRoundTrip(callout)
+    }
+
+    @Test func calloutTextWithMarkdownCharactersStaysLiteral() {
+        expectRoundTrip(node("callout", attrs: ["type": .string("info")], [
+            paragraph([text("2 * 3 * 4 and **not bold** or `code`")])
+        ]))
+    }
+
+    @Test(arguments: [true, false])
+    func detailsKeepSummaryBodyAndState(isOpen: Bool) {
+        expectRoundTrip(node("details", attrs: ["open": .bool(isOpen)], [
+            node("detailsSummary", [text("Release "), text("notes", "italic")]),
+            node("detailsContent", [
+                paragraph([text("First")]),
+                node("codeBlock", attrs: ["language": .string("swift")], [text("let a_b = 1 < 2")]),
+                node("details", attrs: ["open": .bool(false)], [
+                    node("detailsSummary", [text("Inner")]),
+                    node("detailsContent", [paragraph([text("Deep")])])
+                ])
+            ])
+        ]))
+        expectRoundTrip(node("details", attrs: ["open": .bool(isOpen)], [
+            node("detailsSummary", [text("Plain")]),
+            node("detailsContent", [paragraph([text("Body")])])
+        ]))
+    }
+
+    @Test func columnsAndSyncedBlocksKeepTheirContent() {
+        expectRoundTrip(node("columns", attrs: ["layout": .string("two_equal"), "widthMode": .string("normal")], [
+            node("column", attrs: ["width": .int(1)], [paragraph([text("Bold", "bold"), text(" plan")])]),
+            node("column", attrs: ["width": .int(1)], [
+                node("taskList", [node("taskItem", attrs: ["checked": .bool(true)], [paragraph([text("Done")])])])
+            ])
+        ]))
+        expectRoundTrip(node("transclusionSource", attrs: ["id": .string("synced")], [
+            paragraph([text("See "), link("docs", to: "https://example.com")])
+        ]))
+    }
+
+    @Test func tableInsideACalloutStaysATable() {
+        expectRoundTrip(node("callout", attrs: ["type": .string("info")], [
+            node("table", [
+                node("tableRow", [node("tableHeader", [node("paragraph", [text("Name")])])]),
+                node("tableRow", [node("tableCell", [node("paragraph", [text("Ada", "bold")])])])
+            ])
+        ]))
+    }
+
+    @Test func everyParagraphOfAQuoteIsCopied() throws {
+        let quote = node("blockquote", [
+            paragraph([text("First")]), paragraph([text("Second "), text("bold", "bold")])
+        ])
+        var document = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [quote]))
+        document.blocks[0].text = AttributedString("Edited first")
+
+        let markdown = NativeEditorMarkdownParser.markdown(from: document.blocks)
+        #expect(markdown == "> Edited first\n> \n> Second **bold**")
+
+        let imported = NativeEditorMarkdownParser.blocks(from: markdown)
+        #expect(imported.map(\.kind) == [.blockquote])
+        #expect(imported.first.map { String($0.text.characters) } == "Edited first\n\nSecond bold")
+    }
+
+    @Test func quoteWithOtherBlocksKeepsThem() {
+        expectRoundTrip(node("blockquote", [
+            paragraph([text("Steps")]),
+            node("orderedList", [node("listItem", [paragraph([text("one")])])])
+        ]))
+    }
+
+    @Test func everythingInAListItemIsCopiedAndStaysVisible() {
+        let list = node("bulletList", [
+            node("listItem", [
+                paragraph([text("Install")]),
+                paragraph([text("Read this first")]),
+                node("codeBlock", attrs: ["language": .string("sh")], [text("npm i a_b\n\n- not a list")]),
+                node("bulletList", [node("listItem", [paragraph([text("nested")])])])
+            ]),
+            node("listItem", [paragraph([text("Run")])])
+        ])
+        let document = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [list]))
+
+        let markdown = NativeEditorMarkdownParser.markdown(from: document.blocks)
+        let imported = NativeEditorMarkdownParser.blocks(from: markdown)
+
+        #expect(imported.map(\.kind) == [
+            .bulletListItem, .codeBlock(language: "sh"), .bulletListItem, .bulletListItem
+        ])
+        #expect(imported.map { String($0.text.characters) } == [
+            "Install\n\nRead this first", "npm i a_b\n\n- not a list", "nested", "Run"
+        ])
+        #expect(imported.map(\.indentLevel) == [0, 0, 1, 0])
+    }
+
+    private func expectRoundTrip(_ node: ProseMirrorNode, sourceLocation: SourceLocation = #_sourceLocation) {
+        let document = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [node]))
+        expectSameContent(
+            document,
+            afterPasting: NativeEditorMarkdownParser.markdown(from: document.blocks),
+            sourceLocation: sourceLocation
+        )
+    }
+
+    private func paragraph(_ content: [ProseMirrorNode]) -> ProseMirrorNode {
+        node("paragraph", attrs: ["id": .string("p")], content)
+    }
+
+    private func link(_ value: String, to href: String) -> ProseMirrorNode {
+        ProseMirrorNode(
+            type: "text",
+            marks: [ProseMirrorMark(type: "link", attrs: ["href": .string(href)])],
+            text: value
+        )
+    }
+
     private func expectSameContent(
         _ document: NativeEditorDocument,
         afterPasting markdown: String,
@@ -160,7 +296,9 @@ private extension ProseMirrorNode {
     /// Pasting assigns new node ids, so they are not part of the comparison.
     var withoutNodeIDs: ProseMirrorNode {
         var node = self
-        node.attrs?.removeValue(forKey: "id")
+        if node.type != "transclusionSource" {
+            node.attrs?.removeValue(forKey: "id")
+        }
         if node.attrs?.isEmpty == true {
             node.attrs = nil
         }
