@@ -15,7 +15,7 @@ struct LoginView: View {
                         .disabled(viewModel.isLoggingIn || viewModel.isValidatingWorkspace)
                 }
             }
-            .task {
+            .task(id: appState.logoutErrorMessage) {
                 viewModel.sync(appState: appState)
             }
         }

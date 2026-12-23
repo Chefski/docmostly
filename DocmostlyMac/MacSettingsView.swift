@@ -173,6 +173,7 @@ private struct MacSettingsDetailView: View {
 
 private struct MacWorkspaceSettingsPane: View {
     @Environment(AppState.self) private var appState
+    @State private var cacheMessage: (text: String, isError: Bool)?
 
     var body: some View {
         Form {
@@ -187,10 +188,10 @@ private struct MacWorkspaceSettingsPane: View {
             }
 
             Section("Local Data") {
-                Button("Clear Offline Cache", systemImage: "trash", role: .destructive) {
-                    Task {
-                        await appState.clearCache()
-                    }
+                Button("Clear Offline Cache", systemImage: "trash", role: .destructive, action: clearCache)
+
+                if let cacheMessage {
+                    SettingsStatusMessageView(message: cacheMessage.text, isError: cacheMessage.isError)
                 }
             }
         }
@@ -199,6 +200,17 @@ private struct MacWorkspaceSettingsPane: View {
 
     private var serverValue: String {
         appState.serverURLString.isEmpty ? "Not configured" : appState.serverURLString
+    }
+
+    private func clearCache() {
+        Task {
+            do {
+                try await appState.clearCache()
+                cacheMessage = ("Offline cache cleared.", isError: false)
+            } catch {
+                cacheMessage = ("Could not clear the offline cache: \(error.localizedDescription)", isError: true)
+            }
+        }
     }
 }
 

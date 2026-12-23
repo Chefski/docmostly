@@ -87,9 +87,14 @@ struct AuthServiceCookieTests {
         ])
         let client = DocmostAPIClient(baseURL: baseURL, loader: loader, cookieJar: jar)
         let service = AuthService(sessionStore: store, cookieJar: jar)
+        let sessionCookies = await jar.allCookies()
 
-        try await service.logout(client: client)
+        try await service.clearSession()
+        await service.revokeSession(cookies: sessionCookies, client: client)
 
+        let request = try #require(await loader.dataRequests.first)
+        #expect(request.url?.path == "/api/auth/logout")
+        #expect(request.value(forHTTPHeaderField: "Cookie") == "authToken=secret")
         let cookies = await jar.allCookies()
         let storedSession = try await store.load()
         #expect(cookies.isEmpty)

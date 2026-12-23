@@ -14,7 +14,7 @@ extension AppState {
         baseTitle: String? = nil,
         baseDocument: ProseMirrorDocument? = nil
     ) async throws -> DocmostEditablePage {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed(
                 "Offline document edits require the local collaborative document store."
             )
@@ -51,6 +51,7 @@ extension AppState {
         documentSnapshot: ProseMirrorDocument,
         baseTitle: String
     ) async throws -> CollaborativePagePersistenceResult {
+        let sessionClient = sessionClient
         let reconciliationMarker: OfflineMutationRecord?
         if cacheScope != nil, offlineQueue != nil || offlineQueueRepository != nil {
             reconciliationMarker = try await queuePageMetadataUpdate(
@@ -61,7 +62,7 @@ extension AppState {
         } else {
             reconciliationMarker = nil
         }
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await persistCRDTPageLocally(
                 pageId: pageId,
                 title: title,
@@ -72,19 +73,22 @@ extension AppState {
 
         let page: DocmostEditablePage
         do {
-            page = try await apiClient.send(.updatePage(
+            page = try await apiClient.sendChange(queuedAs: .updatePageMetadata(
                 pageId: pageId,
-                title: title
-            ))
+                title: title,
+                baseTitle: baseTitle
+            )) {
+                try await $0.send(.updatePage(pageId: pageId, title: title))
+            }
         } catch {
             guard canQueueOfflineMutation(after: error) else {
-                if let reconciliationMarker {
+                // A marker whose session ended stays queued until that account signs in again.
+                if let reconciliationMarker, apiClient.isCurrent {
                     try await removeQueuedOfflineMutation(reconciliationMarker)
                 }
                 throw error
             }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return try await persistCRDTPageLocally(
                 pageId: pageId,
                 title: title,

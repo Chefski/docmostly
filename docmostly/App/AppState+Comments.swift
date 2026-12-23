@@ -2,21 +2,24 @@ import Foundation
 
 extension AppState {
     func loadComments(pageId: String) async throws -> [DocmostComment] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return pageCommentsByID[pageId] ?? []
         }
 
         do {
-            let response: PaginatedResponse<DocmostComment> = try await apiClient.send(.comments(pageId: pageId))
-            pageCommentsByID[pageId] = response.items
+            let comments: [DocmostComment] = try await apiClient.sendAllPages {
+                .comments(pageId: pageId, cursor: $0)
+            }
+            pageCommentsByID[pageId] = comments
             isOffline = false
             scheduleOfflineQueueReconciliation()
-            return response.items
+            return comments
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
-            return pageCommentsByID[pageId] ?? []
+            recordRequestFailure(error)
+            // Without the offline badge, an empty list would claim that the page has no comments.
+            guard let comments = pageCommentsByID[pageId] ?? (isOffline ? [] : nil) else { throw error }
+            return comments
         }
     }
 

@@ -38,12 +38,15 @@ actor AuthService {
         return currentUser
     }
 
-    func logout(client: DocmostAPIClient?) async throws {
-        if let client {
-            try? await client.sendVoid(.logout)
-        }
-
+    /// Removes the session from this device.
+    func clearSession() async throws {
         await cookieJar.clear()
         try await sessionStore.clear()
+    }
+
+    /// Tells the server to end a session this device has already forgotten. `cookies` are the ones it used.
+    func revokeSession(cookies: [StoredHTTPCookie], client: DocmostAPIClient) async {
+        guard cookies.isEmpty == false else { return }
+        try? await client.using(cookies: cookies).sendVoid(.logout)
     }
 }

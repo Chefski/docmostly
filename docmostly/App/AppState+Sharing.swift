@@ -5,32 +5,53 @@ extension AppState {
         pageId: String,
         fallbackLinks: [DocmostAttachmentLink]
     ) async -> [DocmostAttachmentLink] {
-        guard fallbackLinks.isEmpty == false else { return [] }
-        guard let apiClient else { return fallbackLinks }
-
-        var enrichedLinks: [DocmostAttachmentLink] = []
-        var didLoadMetadata = false
-        for link in fallbackLinks {
-            do {
-                let attachment: DocmostAttachment = try await apiClient.send(.attachmentInfo(attachmentId: link.id))
-                enrichedLinks.append(DocmostAttachmentLink(attachment: attachment))
-                didLoadMetadata = true
-            } catch {
-                enrichedLinks.append(link)
-            }
+        let incompleteLinks = fallbackLinks.filter { $0.createdAt == nil }
+        guard incompleteLinks.isEmpty == false, let apiClient, let session = sessionClient else {
+            return fallbackLinks
         }
 
-        if didLoadMetadata {
-            isOffline = false
+        let attachments = await Self.loadAttachments(ids: incompleteLinks.map(\.id), using: apiClient)
+        guard attachments.isEmpty == false, session.isCurrent else { return fallbackLinks }
+
+        isOffline = false
+        let links = fallbackLinks.map { link in
+            attachments[link.id].map(DocmostAttachmentLink.init(attachment:)) ?? link
         }
         if let cacheScope {
-            scheduleCacheWrite(.saveAttachmentLinks(pageId: pageId, links: enrichedLinks, scope: cacheScope))
+            scheduleCacheWrite(.saveAttachmentLinks(pageId: pageId, links: links, scope: cacheScope))
         }
-        return enrichedLinks
+        return links
+    }
+
+    /// Loads attachment details a few at a time. Attachments that fail to load are left out.
+    private static func loadAttachments(
+        ids: [String],
+        using apiClient: DocmostAPIClient
+    ) async -> [String: DocmostAttachment] {
+        let maximumConcurrentRequests = 6
+        return await withTaskGroup(of: (String, DocmostAttachment?).self) { group in
+            var remainingIDs = ids[...]
+            func addNextRequest() {
+                guard let id = remainingIDs.popFirst() else { return }
+                group.addTask {
+                    (id, try? await apiClient.send(.attachmentInfo(attachmentId: id)))
+                }
+            }
+
+            for _ in 0..<maximumConcurrentRequests {
+                addNextRequest()
+            }
+            var attachments: [String: DocmostAttachment] = [:]
+            for await (id, attachment) in group {
+                attachments[id] = attachment
+                addNextRequest()
+            }
+            return attachments
+        }
     }
 
     func loadPageShare(pageId: String) async throws -> DocmostPageShare? {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Public sharing requires a network connection.")
         }
 
@@ -50,7 +71,7 @@ extension AppState {
     }
 
     func createPageShare(pageId: String) async throws -> DocmostPageShare {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Creating public shares requires a network connection.")
         }
 
@@ -64,7 +85,7 @@ extension AppState {
         includeSubPages: Bool? = nil,
         searchIndexing: Bool? = nil
     ) async throws -> DocmostPageShare {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Updating public shares requires a network connection.")
         }
 
@@ -78,7 +99,7 @@ extension AppState {
     }
 
     func deletePageShare(shareId: String) async throws {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Deleting public shares requires a network connection.")
         }
 
@@ -87,7 +108,7 @@ extension AppState {
     }
 
     func loadPageRestrictionInfo(pageId: String) async throws -> DocmostPageRestrictionInfo? {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Page restrictions require a network connection.")
         }
 
@@ -102,14 +123,14 @@ extension AppState {
     }
 
     func loadPagePermissionMembers(pageId: String) async throws -> [DocmostPagePermissionMember] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Page permissions require a network connection.")
         }
 
-        let response: PaginatedResponse<DocmostPagePermissionMember> = try await apiClient.send(
-            .pagePermissions(pageId: pageId)
-        )
+        let members: [DocmostPagePermissionMember] = try await apiClient.sendAllPages {
+            .pagePermissions(pageId: pageId, cursor: $0, limit: 100)
+        }
         isOffline = false
-        return response.items
+        return members
     }
 }

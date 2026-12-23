@@ -27,65 +27,93 @@ extension AppState {
             }
 
             let serverURL = try ServerURLValidator.normalizedURL(from: serverURLString)
-            apiClient = DocmostAPIClient(baseURL: serverURL, cookieJar: cookieJar)
+            apiClient = makeAPIClient(baseURL: serverURL)
             serverURLString = serverURL.absoluteString
 
             // A session that was rejected or logged out is never adopted again, even when offline.
             if settingsStore.loadSessionInvalidated() {
-                await purgeInvalidatedSession()
-                currentUser = nil
-                cacheScope = nil
-                phase = .unauthenticated
+                await invalidateSession()
                 return
             }
 
             restoredSession = try await authService.restoreSession()
             if let restoredSession {
-                apiClient = DocmostAPIClient(baseURL: restoredSession.serverBaseURL, cookieJar: cookieJar)
+                apiClient = makeAPIClient(baseURL: restoredSession.serverBaseURL)
                 serverURLString = restoredSession.serverBaseURL.absoluteString
+
+                if let cachedUser = restoredSession.currentUser,
+                   restoredSession.cookies.contains(where: { $0.isExpired == false }) {
+                    await showCachedContent(for: cachedUser)
+                    startSessionValidation(of: cachedUser)
+                    return
+                }
             }
 
-            guard let apiClient else {
+            guard let sessionClient, let apiClient else {
                 phase = .needsServer
                 return
             }
 
-            let user: CurrentUserResponse = try await apiClient.send(.currentUser)
-            // Refresh the stored user and any rotated cookies; a failure here must not block sign-in.
-            // This finishes before `.authenticated` so a logout cannot interleave with the save.
-            try? await authService.persistSession(for: apiClient, currentUser: user)
-            if settingsStore.loadSessionInvalidated() {
-                await purgeInvalidatedSession()
-                currentUser = nil
-                cacheScope = nil
-                phase = .unauthenticated
-                return
-            }
-            currentUser = user
-            updateCacheScope()
+            let user: CurrentUserResponse = try await sessionClient.send(.currentUser)
+            startSession(for: user)
             phase = .authenticated
+            // Refresh the stored user and any rotated cookies; a failure here must not block sign-in.
+            await persistSession(for: apiClient, user: user)
             await loadSpaces()
         } catch {
             // A stored session that only failed to reach the server stays signed in on the offline cache.
             if Self.isConnectivityFailure(error),
                let cachedUser = restoredSession?.currentUser {
-                currentUser = cachedUser
-                updateCacheScope()
-                phase = .authenticated
-                isOffline = true
                 // The server was just unreachable, so read the cache instead of repeating the failed request.
-                await loadCachedSpaces()
+                await showCachedContent(for: cachedUser)
+                isOffline = true
                 return
             }
 
             if canUseOfflineCache(after: error) == false {
                 // The server rejected the session (401/403), so it must not be re-adopted on a later offline launch.
-                settingsStore.saveSessionInvalidated(true)
-                await purgeInvalidatedSession()
+                await invalidateSession()
             }
-            currentUser = nil
-            cacheScope = nil
             phase = serverURLString.isEmpty ? .needsServer : .unauthenticated
+        }
+    }
+
+    private func showCachedContent(for cachedUser: CurrentUserResponse) async {
+        startSession(for: cachedUser)
+        await loadCachedSpaces()
+        phase = .authenticated
+    }
+
+    /// Checks the restored session with the server and refreshes the spaces while the cached content is on screen.
+    private func startSessionValidation(of cachedUser: CurrentUserResponse) {
+        sessionValidationTask = Task { [weak self] in
+            guard let self else { return }
+            async let spacesLoad: Bool = loadSpaces()
+            await validateSession(of: cachedUser)
+            _ = await spacesLoad
+        }
+    }
+
+    /// Signs out if the server no longer accepts the restored session. Any other failure keeps it usable offline.
+    private func validateSession(of cachedUser: CurrentUserResponse) async {
+        guard let sessionClient, let apiClient else { return }
+
+        do {
+            let user: CurrentUserResponse = try await sessionClient.send(.currentUser)
+            guard user.user.id == cachedUser.user.id else {
+                await invalidateSession()
+                return
+            }
+            currentUser = user
+            isOffline = false
+            await persistSession(for: apiClient, user: user)
+        } catch {
+            guard sessionClient.isCurrent else { return }
+            if case APIError.httpStatus(403, _) = error {
+                await invalidateSession()
+            } else {
+                recordRequestFailure(error)
+            }
         }
     }
 
@@ -104,15 +132,5 @@ extension AppState {
             return true
         }
         return false
-    }
-
-    /// Best-effort removal of the persisted session; the invalidation marker is only dropped once the clear succeeded.
-    private func purgeInvalidatedSession() async {
-        do {
-            try await authService.logout(client: nil)
-            settingsStore.saveSessionInvalidated(false)
-        } catch {
-            // The marker stays set so the next launch retries the clear instead of restoring the session.
-        }
     }
 }
