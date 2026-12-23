@@ -39,6 +39,7 @@ extension NativeEditorMarkdownParser {
 
     private static func editableHTMLMatch(from line: String) -> EditableHTMLMatch? {
         let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedLine.first == "<" else { return nil }
         let matches = htmlRegexMatches(pattern: #"^<(p|h[1-6])\b([^>]*)>(.*?)</\1>\s*$"#, in: trimmedLine)
         guard let match = matches.first,
               match.range == NSRange(trimmedLine.startIndex..<trimmedLine.endIndex, in: trimmedLine),

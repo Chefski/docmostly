@@ -6,6 +6,12 @@ extension NativeEditorMarkdownParser {
         in lines: [String],
         startingAt index: Array<String>.Index
     ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
+        // Everything below starts with a tag, `:::` or `$$`.
+        guard let firstCharacter = lines[index].first(where: { $0.isWhitespace == false }),
+              "<:$".contains(firstCharacter) else {
+            return nil
+        }
+
         if let mathBlock = mathFenceBlock(in: lines, startingAt: index) {
             return mathBlock
         }
@@ -46,7 +52,8 @@ extension NativeEditorMarkdownParser {
     }
 
     static func singleLineRichBlock(from line: String) -> NativeEditorBlock? {
-        editableHTMLBlock(from: line) ??
+        guard let firstCharacter = line.first, "<$![".contains(firstCharacter) else { return nil }
+        return editableHTMLBlock(from: line) ??
             singleLineMathFenceBlock(from: line) ??
             pageBreakHTMLBlock(from: line) ??
             imageMarkdownBlock(from: line) ??

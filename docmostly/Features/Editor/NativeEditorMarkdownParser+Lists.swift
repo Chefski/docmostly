@@ -6,10 +6,15 @@ extension NativeEditorMarkdownParser {
     /// so those become blocks of their own instead of being hidden.
     static func listItemBlocks(
         in lines: [String],
-        startingAt index: Array<String>.Index
+        startingAt index: Array<String>.Index,
+        isInsideParagraph: Bool
     ) -> (blocks: [NativeEditorBlock], endIndex: Array<String>.Index)? {
         let line = lines[index]
-        let trimmedLine = listLineKeepingBareMarker(line.trimmingCharacters(in: .whitespaces))
+        var trimmedLine = line.trimmingCharacters(in: .whitespaces)
+        // An empty item cannot interrupt a paragraph, but a line such as `- [ ]` is a list item either way.
+        if isInsideParagraph == false || inputRule(from: trimmedLine).map({ isListItem($0.kind) }) == true {
+            trimmedLine = listLineKeepingBareMarker(trimmedLine)
+        }
         guard
             let rule = inputRule(from: trimmedLine),
             isListItem(rule.kind),

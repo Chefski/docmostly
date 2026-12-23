@@ -1,12 +1,25 @@
 import Foundation
 
 extension NativeEditorMarkdownParser {
+    /// A long table runs the same few patterns for every cell, and compiling them took half of its import.
+    private static var htmlRegexes: [String: NSRegularExpression] = [:]
+
     private static func htmlRegex(_ pattern: String) -> NSRegularExpression? {
-        try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive, .dotMatchesLineSeparators])
+        if let expression = htmlRegexes[pattern] {
+            return expression
+        }
+
+        let expression = try? NSRegularExpression(
+            pattern: pattern,
+            options: [.caseInsensitive, .dotMatchesLineSeparators]
+        )
+        htmlRegexes[pattern] = expression
+        return expression
     }
 
     static func htmlRegexMatches(pattern: String, in text: String) -> [NSTextCheckingResult] {
-        guard let expression = htmlRegex(pattern) else { return [] }
+        // Every pattern starts with a tag.
+        guard text.utf8.contains(UInt8(ascii: "<")), let expression = htmlRegex(pattern) else { return [] }
         return expression.matches(in: text, range: NSRange(text.startIndex..<text.endIndex, in: text))
     }
 
@@ -25,7 +38,7 @@ extension NativeEditorMarkdownParser {
     }
 
     static func htmlRegexReplacing(pattern: String, in text: String, with replacement: String) -> String {
-        guard let expression = htmlRegex(pattern) else { return text }
+        guard text.utf8.contains(UInt8(ascii: "<")), let expression = htmlRegex(pattern) else { return text }
         let range = NSRange(text.startIndex..<text.endIndex, in: text)
         return expression.stringByReplacingMatches(in: text, range: range, withTemplate: replacement)
     }

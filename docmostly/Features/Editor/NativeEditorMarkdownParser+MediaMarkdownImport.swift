@@ -2,16 +2,12 @@ import Foundation
 import SwiftUI
 
 extension NativeEditorMarkdownParser {
-    static func appendImageMarkdownBlocksWithTrailingText(
+    static func imageMarkdownBlocksWithTrailingText(
         in lines: [String],
-        startingAt index: inout Array<String>.Index,
-        to importedBlocks: inout [NativeEditorBlock]
-    ) -> Bool {
+        startingAt index: Array<String>.Index
+    ) -> (blocks: [NativeEditorBlock], endIndex: Array<String>.Index)? {
         let line = lines[index].trimmingCharacters(in: .whitespaces)
-        guard let blocks = imageMarkdownBlocksWithTrailingText(from: line) else { return false }
-        importedBlocks.append(contentsOf: blocks)
-        index = lines.index(after: index)
-        return true
+        return imageMarkdownBlocksWithTrailingText(from: line).map { ($0, lines.index(after: index)) }
     }
 
     private static func imageMarkdownBlocksWithTrailingText(from line: String) -> [NativeEditorBlock]? {

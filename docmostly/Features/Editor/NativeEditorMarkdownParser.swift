@@ -23,85 +23,72 @@ enum NativeEditorMarkdownParser {
 
     static func blocks(fromLines lines: [String]) -> [NativeEditorBlock] {
         var blocks: [NativeEditorBlock] = []
+        var paragraphLines: [String] = []
         var index = lines.startIndex
 
+        // Lines that start no other block collect into a paragraph, so each line is only parsed once.
+        func finishParagraph() {
+            guard paragraphLines.isEmpty == false else { return }
+            blocks.append(NativeEditorBlock(
+                kind: .paragraph,
+                text: multilineParagraphText(from: paragraphLines),
+                alignment: .left
+            ))
+            paragraphLines = []
+        }
+
         while index < lines.endIndex {
-            if let fencedCode = fencedCodeBlock(in: lines, startingAt: index) {
-                blocks.append(fencedCode.block)
-                index = fencedCode.endIndex
+            let isInsideParagraph = paragraphLines.isEmpty == false
+            if let match = blockMatch(in: lines, startingAt: index, isInsideParagraph: isInsideParagraph) {
+                finishParagraph()
+                blocks.append(contentsOf: match.blocks)
+                index = match.endIndex
                 continue
             }
 
-            if let commonMarkBlock = commonMarkBlock(in: lines, startingAt: index) {
-                blocks.append(commonMarkBlock.block)
-                index = commonMarkBlock.endIndex
-                continue
-            }
-
-            if appendImageMarkdownBlocksWithTrailingText(in: lines, startingAt: &index, to: &blocks) { continue }
-
-            if let richBlock = richBlock(in: lines, startingAt: index) {
-                blocks.append(richBlock.block)
-                index = richBlock.endIndex
-                continue
-            }
-
-            if let tables = tableBlocks(in: lines, startingAt: index) {
-                blocks.append(contentsOf: tables.blocks)
-                index = tables.endIndex
-                continue
-            }
-
-            if let blockquote = blockquoteBlock(in: lines, startingAt: index) {
-                blocks.append(blockquote.block)
-                index = blockquote.endIndex
-                continue
-            }
-
-            if let listItem = listItemBlocks(in: lines, startingAt: index) {
-                blocks.append(contentsOf: listItem.blocks)
-                index = listItem.endIndex
-                continue
-            }
-
-            if let paragraph = paragraphBlock(in: lines, startingAt: index) {
-                blocks.append(paragraph.block)
-                index = paragraph.endIndex
-                continue
-            }
-
-            if let block = block(from: lines[index]) {
-                blocks.append(block)
+            let trimmedLine = lines[index].trimmingCharacters(in: .whitespaces)
+            if trimmedLine.isEmpty {
+                finishParagraph()
+            } else {
+                paragraphLines.append(trimmedLine)
             }
             index = lines.index(after: index)
         }
 
+        finishParagraph()
         return blocks
     }
 
-    private static func paragraphBlock(
+    /// The blocks that start at a line, or `nil` for the text of a paragraph.
+    private static func blockMatch(
         in lines: [String],
-        startingAt index: Array<String>.Index
-    ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
-        var paragraphLines: [String] = []
-        var currentIndex = index
-
-        while currentIndex < lines.endIndex,
-              let text = paragraphLineText(in: lines, startingAt: currentIndex) {
-            paragraphLines.append(text)
-            currentIndex = lines.index(after: currentIndex)
+        startingAt index: Array<String>.Index,
+        isInsideParagraph: Bool
+    ) -> (blocks: [NativeEditorBlock], endIndex: Array<String>.Index)? {
+        if let fencedCode = fencedCodeBlock(in: lines, startingAt: index) {
+            return ([fencedCode.block], fencedCode.endIndex)
+        }
+        // Indented code and underlined headings cannot interrupt a paragraph.
+        if isInsideParagraph == false, let commonMarkBlock = commonMarkBlock(in: lines, startingAt: index) {
+            return ([commonMarkBlock.block], commonMarkBlock.endIndex)
+        }
+        if let imageBlocks = imageMarkdownBlocksWithTrailingText(in: lines, startingAt: index) {
+            return imageBlocks
+        }
+        if let richBlock = richBlock(in: lines, startingAt: index) {
+            return ([richBlock.block], richBlock.endIndex)
+        }
+        if let tables = tableBlocks(in: lines, startingAt: index) {
+            return tables
+        }
+        if let blockquote = blockquoteBlock(in: lines, startingAt: index) {
+            return ([blockquote.block], blockquote.endIndex)
+        }
+        if let listItem = listItemBlocks(in: lines, startingAt: index, isInsideParagraph: isInsideParagraph) {
+            return listItem
         }
 
-        guard paragraphLines.count > 1 else { return nil }
-
-        return (
-            NativeEditorBlock(
-                kind: .paragraph,
-                text: multilineParagraphText(from: paragraphLines),
-                alignment: .left
-            ),
-            currentIndex
-        )
+        return singleLineBlock(from: lines[index]).map { ([$0], lines.index(after: index)) }
     }
 
     static func multilineParagraphText(from lines: [String]) -> AttributedString {
@@ -112,24 +99,6 @@ enum NativeEditorMarkdownParser {
 
             result += inlineText(from: item.element)
         }
-    }
-
-    private static func paragraphLineText(
-        in lines: [String],
-        startingAt index: Array<String>.Index
-    ) -> String? {
-        guard
-            fencedCodeBlock(in: lines, startingAt: index) == nil,
-            richBlock(in: lines, startingAt: index) == nil,
-            tableBlocks(in: lines, startingAt: index) == nil,
-            editableHTMLBlock(from: lines[index]) == nil,
-            let block = block(from: lines[index]),
-            block.kind == .paragraph
-        else {
-            return nil
-        }
-
-        return lines[index].trimmingCharacters(in: .whitespaces)
     }
 
     static func inputRule(from text: String) -> NativeEditorMarkdownInputRule? {
@@ -156,8 +125,8 @@ enum NativeEditorMarkdownParser {
         return lineInputRule(from: text)
     }
 
-    private static func block(from line: String) -> NativeEditorBlock? {
-        let indentLevel = listIndentLevel(from: line)
+    /// A heading, divider or other block of one line. Lists are read by `listItemBlocks`.
+    private static func singleLineBlock(from line: String) -> NativeEditorBlock? {
         let trimmedLine = line.trimmingCharacters(in: .whitespaces)
         guard trimmedLine.isEmpty == false else { return nil }
 
@@ -169,16 +138,8 @@ enum NativeEditorMarkdownParser {
             return NativeEditorBlock(kind: .divider, text: AttributedString("Divider"), alignment: .left)
         }
 
-        if let rule = inputRule(from: blockLineKeepingBareMarker(trimmedLine)) {
-            return NativeEditorBlock(
-                kind: rule.kind,
-                text: inlineText(from: rule.text),
-                alignment: .left,
-                indentLevel: rule.kind.isListItem ? indentLevel : 0
-            )
-        }
-
-        return NativeEditorBlock(kind: .paragraph, text: inlineText(from: trimmedLine), alignment: .left)
+        guard let rule = inputRule(from: blockLineKeepingBareMarker(trimmedLine)) else { return nil }
+        return NativeEditorBlock(kind: rule.kind, text: inlineText(from: rule.text), alignment: .left)
     }
 
     /// An empty heading or quote is only its marker. Trimming takes the space that makes it one, so put it back.
@@ -442,33 +403,5 @@ enum NativeEditorMarkdownParser {
 
     private static func isDivider(_ text: String) -> Bool {
         text == "---" || text == "***" || text == "___"
-    }
-
-    private static func listIndentLevel(from line: String) -> Int {
-        var columns = 0
-
-        for character in line {
-            switch character {
-            case " ":
-                columns += 1
-            case "\t":
-                columns += 2
-            default:
-                return min(columns / 2, 8)
-            }
-        }
-
-        return min(columns / 2, 8)
-    }
-}
-
-private extension NativeEditorBlockKind {
-    var isListItem: Bool {
-        switch self {
-        case .bulletListItem, .orderedListItem, .taskListItem:
-            true
-        default:
-            false
-        }
     }
 }
