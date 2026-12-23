@@ -2,15 +2,12 @@ import Foundation
 
 nonisolated extension NativeEditorDocument {
     static func table(from node: ProseMirrorNode) -> NativeEditorTable {
-        let rows = (node.content ?? [])
-            .filter { $0.type == "tableRow" }
-            .prefix(NativeEditorTable.maximumRowCount)
-            .map { row in
-            let cells = tableCells(from: row)
-            return NativeEditorTableRow(cells: cells)
-        }
+        let rows = (node.content ?? []).filter { $0.type == "tableRow" }
 
-        return NativeEditorTable(rows: rows)
+        return NativeEditorTable(
+            rows: rows.prefix(NativeEditorTable.maximumRowCount).map(tableRow(from:)),
+            undisplayedRows: Array(rows.dropFirst(NativeEditorTable.maximumRowCount))
+        )
     }
 
     static func mediaBlock(from node: ProseMirrorNode) -> NativeEditorMediaBlock {
@@ -160,12 +157,18 @@ nonisolated extension NativeEditorDocument {
         )
     }
 
-    private static func tableCells(from row: ProseMirrorNode) -> [NativeEditorTableCell] {
+    private static func tableRow(from row: ProseMirrorNode) -> NativeEditorTableRow {
         let cellTypes = ["tableCell", "tableHeader"]
+        let cells = (row.content ?? []).filter { cellTypes.contains($0.type) }
 
-        return (row.content ?? [])
-            .filter { cellTypes.contains($0.type) }
-            .prefix(NativeEditorTable.maximumColumnCount)
+        return NativeEditorTableRow(
+            cells: tableCells(from: cells.prefix(NativeEditorTable.maximumColumnCount)),
+            undisplayedCells: Array(cells.dropFirst(NativeEditorTable.maximumColumnCount))
+        )
+    }
+
+    private static func tableCells(from cells: ArraySlice<ProseMirrorNode>) -> [NativeEditorTableCell] {
+        cells
             .map { cell in
                 let columnWidths = tableColumnWidths(from: cell.attrs)
                 let cellContent = cell.content ?? []

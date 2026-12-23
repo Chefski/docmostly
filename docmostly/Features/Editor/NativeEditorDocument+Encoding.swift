@@ -139,6 +139,7 @@ nonisolated extension NativeEditorDocument {
         let baseIndentLevel = baseBlock.indentLevel
         let baseKind = listKind(for: baseBlock.kind) ?? .bullet
         var itemNodes: [ProseMirrorNode] = []
+        var nestedListCount = 0
         var currentIndex = index
 
         while currentIndex < blocks.endIndex {
@@ -149,13 +150,15 @@ nonisolated extension NativeEditorDocument {
 
             if block.indentLevel > baseIndentLevel {
                 let nested = encodedList(from: blocks, startingAt: currentIndex)
-                append(nested.node, toLastItemIn: &itemNodes)
+                append(nested.node, afterNestedLists: nestedListCount, toLastItemIn: &itemNodes)
+                nestedListCount += 1
                 currentIndex = nested.endIndex
                 continue
             }
 
             guard currentKind == baseKind else { break }
             itemNodes.append(listItemNode(for: block))
+            nestedListCount = 0
             currentIndex = blocks.index(after: currentIndex)
         }
 
@@ -167,11 +170,18 @@ nonisolated extension NativeEditorDocument {
         return (node, currentIndex)
     }
 
-    private static func append(_ nestedList: ProseMirrorNode, toLastItemIn itemNodes: inout [ProseMirrorNode]) {
+    /// An item can hold several lists, such as bullets followed by numbers. Each one takes the place of the matching
+    /// list in the preserved content, or goes to the end when there is none.
+    private static func append(
+        _ nestedList: ProseMirrorNode,
+        afterNestedLists nestedListCount: Int,
+        toLastItemIn itemNodes: inout [ProseMirrorNode]
+    ) {
         guard var lastItem = itemNodes.popLast() else { return }
         var content = lastItem.content ?? []
-        if let nestedIndex = content.firstIndex(where: \.isListContainer) {
-            content[nestedIndex] = nestedList
+        let nestedIndexes = content.indices.filter { content[$0].isListContainer }
+        if nestedIndexes.indices.contains(nestedListCount) {
+            content[nestedIndexes[nestedListCount]] = nestedList
         } else {
             content.append(nestedList)
         }

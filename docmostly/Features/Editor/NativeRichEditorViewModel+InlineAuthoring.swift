@@ -1,10 +1,6 @@
 import SwiftUI
 
 extension NativeRichEditorViewModel {
-    var activeSelectedPlainText: String? {
-        activeInlineCommentContext?.selectedText
-    }
-
     var activeInlineCommentContext: NativeEditorInlineCommentContext? {
         guard let index = activeBlockIndex else { return nil }
 

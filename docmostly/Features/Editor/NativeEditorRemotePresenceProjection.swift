@@ -40,6 +40,13 @@ nonisolated struct NativeEditorRemotePresenceProjection: Equatable, Sendable {
     private let revealRouteByCollaboratorID: [String: NativeEditorRemotePresenceRoute]
 
     init(document: NativeEditorDocument, cursors: [NativeEditorResolvedRemoteCursor]) {
+        // Mapping the routes encodes the whole document, and this runs on every document change.
+        guard cursors.isEmpty == false else {
+            segmentsByRoute = [:]
+            revealRouteByCollaboratorID = [:]
+            return
+        }
+
         let routes = Self.textBlockRoutes(in: document)
         var nextSegments: [NativeEditorRemotePresenceRoute: [NativeEditorRemotePresenceSegment]] = [:]
         var nextRevealRoutes: [String: NativeEditorRemotePresenceRoute] = [:]
@@ -101,6 +108,23 @@ nonisolated struct NativeEditorRemotePresenceProjection: Equatable, Sendable {
         return route.scope.first?.containerBlockIndex ?? route.blockIndex
     }
 
+    /// The position of a root block's text among the text blocks that the collaboration runtime counts, or nil when the
+    /// block has no text of its own there.
+    ///
+    /// The runtime counts every paragraph, heading, and code block in document order, including nested ones, so this
+    /// differs from the block's index as soon as a divider, table, or callout comes before it.
+    static func textBlockIndex(forRootBlockAt blockIndex: Int, in document: NativeEditorDocument) -> Int? {
+        guard document.blocks.indices.contains(blockIndex) else { return nil }
+
+        // Encoding the document is slow on a long page, and pointless while every block is a single text block.
+        if document.blocks[...blockIndex].allSatisfy(\.isSingleRuntimeTextBlock) {
+            return blockIndex
+        }
+
+        let route = NativeEditorRemotePresenceRoute(scope: [], blockIndex: blockIndex)
+        return textBlockRoutes(in: document).first { $0.value.route == route }?.key
+    }
+
     private static func textBlockRoutes(in document: NativeEditorDocument) -> [Int: TextBlockRoute] {
         var builder = RouteBuilder()
         builder.mapBody(
@@ -136,7 +160,7 @@ nonisolated private extension NativeEditorRemotePresenceProjection {
             var localBlockIndex = 0
 
             for node in nodes {
-                let representedBlockCount = NativeEditorDocument.blocks(from: node).count
+                let representedBlockCount = NativeEditorDocument.blockCount(from: node)
                 mapTopLevelNode(node, localBlockIndex: localBlockIndex, scope: scope)
                 localBlockIndex += representedBlockCount
             }
@@ -278,6 +302,21 @@ nonisolated private extension NativeEditorRemotePresenceProjection {
 
         private static func isTextBlock(_ node: ProseMirrorNode) -> Bool {
             node.type == "paragraph" || node.type == "heading" || node.type == "codeBlock"
+        }
+    }
+}
+
+nonisolated private extension NativeEditorBlock {
+    /// Whether the block encodes to exactly one paragraph, heading, or code block. List items and quotes can preserve
+    /// further children in `rawNode`.
+    var isSingleRuntimeTextBlock: Bool {
+        switch kind {
+        case .paragraph, .heading, .codeBlock:
+            true
+        case .bulletListItem, .orderedListItem, .taskListItem, .blockquote:
+            rawNode.map { ["listItem", "taskItem", "blockquote"].contains($0.type) == false } ?? true
+        default:
+            false
         }
     }
 }

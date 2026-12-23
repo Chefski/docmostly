@@ -5,6 +5,8 @@ nonisolated struct NativeEditorTable: Equatable, Hashable, Sendable {
     static let maximumColumnCount = 50
 
     var rows: [NativeEditorTableRow]
+    /// Rows beyond `maximumRowCount`, kept as they came so that saving an edit does not delete them.
+    var undisplayedRows: [ProseMirrorNode] = []
 
     var columnCount: Int {
         rows.map(\.cells.count).max() ?? 0
@@ -23,6 +25,8 @@ nonisolated struct NativeEditorTable: Equatable, Hashable, Sendable {
 
 nonisolated struct NativeEditorTableRow: Equatable, Hashable, Sendable {
     var cells: [NativeEditorTableCell]
+    /// Cells beyond `NativeEditorTable.maximumColumnCount`, kept as they came.
+    var undisplayedCells: [ProseMirrorNode] = []
 }
 
 nonisolated struct NativeEditorTableCell: Equatable, Hashable, Sendable {
