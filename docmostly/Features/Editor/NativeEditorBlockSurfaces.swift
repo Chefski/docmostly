@@ -115,7 +115,7 @@ struct NativeEditorCalloutBlockView: View {
                 .stroke(presentation.tint.opacity(0.28), lineWidth: 1)
         }
         .glassEffect(.regular.tint(presentation.tint.opacity(0.16)), in: .rect(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(presentation.title) callout")
     }
 }
@@ -392,6 +392,8 @@ struct NativeEditorMathBlockView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Math equation \(math.text)")
 
             if let actions {
                 NativeEditorMathBlockEditor(blockID: blockID, math: math, actions: actions)
@@ -399,8 +401,7 @@ struct NativeEditorMathBlockView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Math equation \(math.text)")
+        .accessibilityElement(children: .contain)
     }
 }
 
