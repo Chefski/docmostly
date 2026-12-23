@@ -28,7 +28,10 @@ extension View {
     func presentedBesidePage() -> some View {
         #if os(iOS) && compiler(>=6.4.4)
         if #available(iOS 27.0, *) {
-            presentationPlacement(.leading)
+            // As wide as the list, less the sheet's margins. By default it covers most of the page on iPhone Duo.
+            frame(idealWidth: MainShellLayout.contentWidth - 16)
+                .presentationSizing(.form.fitted(horizontal: true, vertical: false))
+                .presentationPlacement(.leading)
         } else {
             self
         }
