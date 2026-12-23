@@ -2,6 +2,7 @@ import Foundation
 
 extension NativeRichEditorViewModel {
     func resetEditingHistory() {
+        endTypingRun()
         undoStack.removeAll()
         redoStack.removeAll()
         lastKnownSnapshot = makeHistorySnapshot()
@@ -69,6 +70,7 @@ extension NativeRichEditorViewModel {
     func performUndoableEdit(_ edit: () -> Void) {
         guard canEdit else { return }
 
+        typingUndoGroup = nil
         let before = makeHistorySnapshot()
         batchDocumentChanges(edit)
         let after = makeHistorySnapshot()
@@ -105,6 +107,11 @@ extension NativeRichEditorViewModel {
         refreshSearchMatches()
     }
 
+    /// The next edit starts a new undo step.
+    func endTypingRun() {
+        typingUndoGroup = nil
+    }
+
     func makeHistorySnapshot() -> NativeEditorHistorySnapshot {
         NativeEditorHistorySnapshot(
             title: title,
@@ -138,13 +145,89 @@ extension NativeRichEditorViewModel {
             return
         }
 
-        appendUndoSnapshot(before)
+        let typedBlockID = Self.typedBlockID(from: before, to: after)
+        if continueTypingUndoGroup(in: typedBlockID) == false {
+            appendUndoSnapshot(Self.undoSnapshot(from: before, to: after, typedIn: typedBlockID))
+        }
         redoStack.removeAll()
         lastKnownSnapshot = after
         updateHistoryAvailability()
         isDirty = true
         queueCRDTLocalChange(before: before, after: after)
         recordLocalEditForAutosave()
+    }
+
+    /// Records typing in `blockID` and returns whether the newest undo step already covers it.
+    private func continueTypingUndoGroup(in blockID: UUID?) -> Bool {
+        guard let blockID else {
+            typingUndoGroup = nil
+            return false
+        }
+
+        let instant = now()
+        let continuesGroup = typingUndoGroup?.includes(editTo: blockID, at: instant) == true &&
+            undoStack.isEmpty == false
+        typingUndoGroup = NativeEditorTypingUndoGroup(blockID: blockID, lastEditAt: instant)
+        return continuesGroup
+    }
+
+    /// The active block, when its text is the only thing that changed.
+    private static func typedBlockID(
+        from before: NativeEditorHistorySnapshot,
+        to after: NativeEditorHistorySnapshot
+    ) -> UUID? {
+        guard
+            before.title == after.title,
+            before.document.blocks.count == after.document.blocks.count,
+            let index = after.document.blocks.firstIndex(where: { $0.id == after.activeBlockID })
+        else {
+            return nil
+        }
+
+        var expectedDocument = before.document
+        expectedDocument.blocks[index].text = after.document.blocks[index].text
+        return expectedDocument == after.document ? after.activeBlockID : nil
+    }
+
+    /// Undoing a run of typing returns to the block it was typed in, with the caret where the typing started.
+    private static func undoSnapshot(
+        from before: NativeEditorHistorySnapshot,
+        to after: NativeEditorHistorySnapshot,
+        typedIn blockID: UUID?
+    ) -> NativeEditorHistorySnapshot {
+        guard
+            let index = before.document.blocks.firstIndex(where: { $0.id == blockID }),
+            after.document.blocks.indices.contains(index),
+            let delta = NativeEditorTextDelta(
+                previousText: String(before.document.blocks[index].text.characters),
+                updatedText: String(after.document.blocks[index].text.characters)
+            )
+        else {
+            return before
+        }
+
+        // Comparing the texts cannot tell which "t" is new in "tthree". The caret can.
+        let typedBlock = after.document.blocks[index]
+        var caret = delta.replacedCharacterRange.upperBound
+        if delta.replacedCharacterRange.isEmpty,
+           let typedCaret = NativeEditorCharacterRange.characterRange(
+               for: typedBlock.selection,
+               in: typedBlock.text
+           )?.upperBound,
+           typedCaret >= delta.replacement.count {
+            caret = typedCaret - delta.replacement.count
+        }
+
+        var snapshot = before
+        snapshot.document.blocks[index].selection = NativeEditorCharacterRange.attributedSelection(
+            for: caret..<caret,
+            in: snapshot.document.blocks[index].text
+        )
+        snapshot.activeBlockID = after.activeBlockID
+        snapshot.selectedBlockID = after.selectedBlockID
+        snapshot.visibleBlockControlsID = after.visibleBlockControlsID
+        snapshot.isTitleFocused = after.isTitleFocused
+        return snapshot
     }
 
     private func appendUndoSnapshot(_ snapshot: NativeEditorHistorySnapshot) {
@@ -158,6 +241,8 @@ extension NativeRichEditorViewModel {
     }
 
     private func applyHistorySnapshot(_ snapshot: NativeEditorHistorySnapshot) {
+        endTypingRun()
+        textRestorationToken &+= 1
         isApplyingHistory = true
         title = snapshot.title
         document = snapshot.document
@@ -189,6 +274,7 @@ extension NativeRichEditorViewModel {
     private func restoreRetainedReadOnlyDraft() {
         guard isApplyingHistory == false else { return }
 
+        endTypingRun()
         let retainedSnapshot = retainedReadOnlyDraftSnapshot
         title = retainedSnapshot?.title ?? lastSavedTitle
         document = retainedSnapshot?.document ?? lastSavedDocument
