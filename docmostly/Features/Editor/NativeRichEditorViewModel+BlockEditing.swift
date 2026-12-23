@@ -346,6 +346,9 @@ extension NativeRichEditorViewModel {
                 document.blocks[0].kind = .paragraph
                 document.blocks[0].alignment = .left
                 document.blocks[0].indentLevel = 0
+                document.blocks[0].selection = AttributedTextSelection()
+                document.blocks[0].inlineContent = nil
+                document.blocks[0].rawNode = nil
             } else {
                 document.blocks.remove(at: index)
             }
