@@ -12,7 +12,8 @@ final class PageHistoryViewModel {
     private(set) var isRestoring = false
     private(set) var hasMoreVersions = false
     private(set) var nextCursor: String?
-    var errorMessage: String?
+    private(set) var listErrorMessage: String?
+    private(set) var selectionErrorMessage: String?
     var restoreErrorMessage: String?
     var pendingRestoreVersion: DocmostPageHistory?
 
@@ -24,6 +25,7 @@ final class PageHistoryViewModel {
         versions = []
         selectedVersion = nil
         selectedDocument = NativeEditorDocument()
+        selectionErrorMessage = nil
         nextCursor = nil
         hasMoreVersions = false
         await loadNextPage(pageID: pageID, appState: appState)
@@ -34,8 +36,7 @@ final class PageHistoryViewModel {
         guard versions.isEmpty || hasMoreVersions else { return }
 
         isLoadingList = true
-        errorMessage = nil
-        defer { isLoadingList = false }
+        listErrorMessage = nil
 
         do {
             let response = try await appState.loadPageHistory(pageId: pageID, cursor: nextCursor)
@@ -43,24 +44,34 @@ final class PageHistoryViewModel {
             versions.append(contentsOf: response.items.filter { existingIDs.contains($0.id) == false })
             nextCursor = response.meta.nextCursor
             hasMoreVersions = response.meta.hasNextPage
-
-            if selectedVersion == nil, let firstVersion = versions.first {
-                await selectVersion(firstVersion.id, appState: appState)
-            }
         } catch {
-            errorMessage = error.localizedDescription
+            isLoadingList = false
+            guard AppState.isCancellation(error) == false else { return }
+            listErrorMessage = error.localizedDescription
+            return
+        }
+
+        // The list is done before its first version loads, so the next page can load in the meantime.
+        isLoadingList = false
+        if selectedVersion == nil, let firstVersion = versions.first {
+            await selectVersion(firstVersion.id, appState: appState)
         }
     }
 
     func selectVersion(_ versionID: String, appState: AppState) async {
-        guard selectedVersion?.id != versionID else { return }
+        guard selectedVersion?.id != versionID || selectionErrorMessage != nil else { return }
         guard let summary = versions.first(where: { $0.id == versionID }) else { return }
 
         selectedVersion = summary
         selectedDocument = NativeEditorDocument(proseMirrorDocument: summary.content ?? ProseMirrorDocument())
         isLoadingSelection = true
-        errorMessage = nil
-        defer { isLoadingSelection = false }
+        selectionErrorMessage = nil
+        // A version that was selected in the meantime has its own spinner, content, and error.
+        defer {
+            if selectedVersion?.id == versionID {
+                isLoadingSelection = false
+            }
+        }
 
         do {
             let detail = try await appState.loadPageHistoryInfo(historyId: versionID)
@@ -71,7 +82,8 @@ final class PageHistoryViewModel {
                 versions[index] = detail
             }
         } catch {
-            errorMessage = error.localizedDescription
+            guard selectedVersion?.id == versionID, AppState.isCancellation(error) == false else { return }
+            selectionErrorMessage = error.localizedDescription
         }
     }
 

@@ -11,10 +11,11 @@ struct PageHistoryDetailView: View {
     var body: some View {
         if viewModel.isLoadingSelection {
             LoadingStateView(title: "Loading version")
-        } else if let errorMessage = viewModel.errorMessage {
-            ErrorStateView(title: "History unavailable", message: errorMessage) {
+        } else if let errorMessage = viewModel.selectionErrorMessage {
+            ErrorStateView(title: "Version unavailable", message: errorMessage) {
                 Task {
-                    await viewModel.loadInitial(pageID: pageID, appState: appState)
+                    guard let versionID = viewModel.selectedVersion?.id else { return }
+                    await viewModel.selectVersion(versionID, appState: appState)
                 }
             }
         } else if let selectedVersion = viewModel.selectedVersion {
@@ -31,7 +32,7 @@ struct PageHistoryDetailView: View {
                         ErrorStateView(title: "Restore failed", message: restoreErrorMessage, retry: nil)
                     }
 
-                    VStack(alignment: .leading, spacing: 12) {
+                    LazyVStack(alignment: .leading, spacing: 12) {
                         ForEach(viewModel.selectedDocument.blocks, id: \.id) { block in
                             NativeEditorRichBlockPreviewView(
                                 block: block,
