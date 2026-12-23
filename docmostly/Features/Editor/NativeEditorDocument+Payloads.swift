@@ -202,7 +202,8 @@ nonisolated extension NativeEditorDocument {
         return NativeEditorTextAlignment(attrs: attrs)
     }
 
-    private static func preservedTableCellContent(
+    /// The nodes a cell has to keep because its inline content alone would not save them exactly.
+    static func preservedTableCellContent(
         from content: [ProseMirrorNode],
         inlineContent: [NativeEditorInlineContent]
     ) -> [ProseMirrorNode]? {
@@ -218,8 +219,12 @@ nonisolated extension NativeEditorDocument {
 
             return false
         }
+        // Marks can carry attributes that the editor does not model, such as the target of a link.
+        let hasUnmodeledDetails = inlineNodes(from: inlineContent) != content.first?.content ?? []
 
-        return hasBlockContent || hasParagraphAttrs || hasUnsupportedInlineContent ? content : nil
+        return hasBlockContent || hasParagraphAttrs || hasUnsupportedInlineContent || hasUnmodeledDetails
+            ? content
+            : nil
     }
 
     private static func tableColumnWidths(from attrs: [String: ProseMirrorJSONValue]?) -> [Int] {

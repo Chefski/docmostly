@@ -1,20 +1,19 @@
 import Foundation
 
 extension NativeRichEditorViewModel {
-    /// Replaces a cell's text. Does nothing when the text is unchanged, or when the cell holds a list, image, or other
-    /// block that plain text would destroy.
+    /// Applies the difference between a cell's text and `text`, and keeps the rest of the cell as it is.
+    ///
+    /// Does nothing when the text is unchanged, when the cell holds a list, image, or other block, or when it is
+    /// unclear which of several paragraphs the new text belongs to.
     func updateTableCell(blockID: UUID, rowIndex: Int, columnIndex: Int, text: String) {
         updateTable(blockID: blockID) { table in
             guard table.rows.indices.contains(rowIndex),
                   table.rows[rowIndex].cells.indices.contains(columnIndex),
-                  table.rows[rowIndex].cells[columnIndex].plainText != text,
-                  table.rows[rowIndex].cells[columnIndex].allowsTextEditing else {
+                  let cell = table.rows[rowIndex].cells[columnIndex].changingText(to: text) else {
                 return
             }
 
-            table.rows[rowIndex].cells[columnIndex].plainText = text
-            table.rows[rowIndex].cells[columnIndex].inlineContent = nil
-            table.rows[rowIndex].cells[columnIndex].preservedContent = nil
+            table.rows[rowIndex].cells[columnIndex] = cell
         }
     }
 
