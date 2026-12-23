@@ -117,6 +117,38 @@ struct AppStateSessionIsolationTests {
         #expect(storedSession?.cookies.map(\.value) == ["user-2-token"])
     }
 
+    /// Two Mac windows can both show the login screen.
+    @Test func overlappingLoginsDoNotEraseTheSessionOfTheFirst() async throws {
+        let gate = RequestGate()
+        let harness = SessionTestHarness { request in
+            switch request.path {
+            case "/api/auth/login":
+                await gate.pass()
+                return ScriptedHTTPResponse(headerFields: ["Set-Cookie": "authToken=first-token; Path=/; Secure"])
+            case "/api/users/me":
+                return .user("user-1")
+            default:
+                return .list([])
+            }
+        }
+        harness.appState.apiClient = harness.appState.makeAPIClient(baseURL: SessionTestHarness.baseURL)
+
+        let first = Task { try await harness.appState.login(email: "one@example.com", password: "secret") }
+        await gate.waitForArrivals()
+        let second = Task { try await harness.appState.login(email: "two@example.com", password: "secret") }
+        for _ in 0..<100 {
+            await Task.yield()
+        }
+        await gate.open()
+        try await first.value
+        await #expect(throws: CancellationError.self) { try await second.value }
+
+        #expect(harness.appState.currentUser?.user.id == "user-1")
+        #expect(await harness.cookieJar.allCookies().map(\.value) == ["first-token"])
+        #expect(try await harness.sessionStore.load()?.currentUser?.user.id == "user-1")
+        #expect(await harness.loader.requestedPaths.filter { $0 == "/api/auth/login" }.count == 1)
+    }
+
     @Test func lateResponseCannotReplaceTheNextSessionsCookies() async throws {
         let gate = RequestGate()
         let harness = SessionTestHarness { _ in

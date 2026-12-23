@@ -29,7 +29,7 @@ struct SessionAPIClient {
         _ endpoint: Endpoint,
         as type: Value.Type = Value.self
     ) async throws -> Value {
-        try await perform { try await $0.send(endpoint) }
+        try await perform(changesServer: endpoint.isRead == false) { try await $0.send(endpoint) }
     }
 
     func sendVoid(_ endpoint: Endpoint) async throws {
@@ -67,6 +67,12 @@ struct SessionAPIClient {
     ) async throws -> Value {
         do {
             guard isCurrent else { throw URLError(.cancelled) }
+            do {
+                try await appState.confirmIdentity()
+            } catch where isCurrent == false {
+                // The cookies belonged to another account. The change still belongs to this one.
+                throw URLError(.cancelled)
+            }
             let value = try await request(client)
             guard isCurrent else { throw CancellationError() }
             await forgetChangesReplaced(by: payload)
@@ -104,14 +110,26 @@ struct SessionAPIClient {
     /// Runs a request that is not described by an `Endpoint`.
     ///
     /// Pass `isSessionRequest: false` when the request goes to another server, whose 401 says nothing about ours.
+    ///
+    /// While a restored session is being checked, a request that only reads is sent at once and its result held back.
+    /// Any other request waits, because it must not be made with another account's cookies.
     func perform<Value: Sendable>(
         isSessionRequest: Bool = true,
+        changesServer: Bool = true,
         _ request: (DocmostAPIClient) async throws -> Value
     ) async throws -> Value {
         guard isCurrent else { throw CancellationError() }
         do {
+            if isSessionRequest, changesServer {
+                try await appState.confirmIdentity()
+                guard isCurrent else { throw CancellationError() }
+            }
             let value = try await request(client)
             guard isCurrent else { throw CancellationError() }
+            if isSessionRequest {
+                try await appState.confirmIdentity()
+                guard isCurrent else { throw CancellationError() }
+            }
             return value
         } catch {
             guard isCurrent, AppState.isCancellation(error) == false else { throw CancellationError() }

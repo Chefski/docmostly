@@ -44,7 +44,7 @@ extension AppState {
                 if let cachedUser = restoredSession.currentUser,
                    restoredSession.cookies.contains(where: { $0.isExpired == false }) {
                     await showCachedContent(for: cachedUser)
-                    startSessionValidation(of: cachedUser)
+                    startSessionValidation()
                     return
                 }
             }
@@ -79,42 +79,70 @@ extension AppState {
     }
 
     private func showCachedContent(for cachedUser: CurrentUserResponse) async {
-        startSession(for: cachedUser)
+        startSession(for: cachedUser, needsIdentityCheck: true)
         await loadCachedSpaces()
         phase = .authenticated
     }
 
     /// Checks the restored session with the server and refreshes the spaces while the cached content is on screen.
-    private func startSessionValidation(of cachedUser: CurrentUserResponse) {
+    private func startSessionValidation() {
         sessionValidationTask = Task { [weak self] in
             guard let self else { return }
             async let spacesLoad: Bool = loadSpaces()
-            await validateSession(of: cachedUser)
+            do {
+                try await confirmIdentity()
+                if let apiClient, let currentUser {
+                    await persistSession(for: apiClient, user: currentUser)
+                }
+            } catch {
+                // Signed out, or still usable offline. Requests repeat the check once the server answers.
+            }
             _ = await spacesLoad
         }
     }
 
-    /// Signs out if the server no longer accepts the restored session. Any other failure keeps it usable offline.
-    private func validateSession(of cachedUser: CurrentUserResponse) async {
-        guard let sessionClient, let apiClient else { return }
+    /// Makes sure that the restored cookies belong to the account on screen, asking the server at most once.
+    ///
+    /// Until then `SessionAPIClient` sends no changes and holds back what it loads, because the cookies could belong
+    /// to somebody else. Signs out if they do, or if the server no longer accepts them.
+    func confirmIdentity() async throws {
+        guard needsIdentityCheck else { return }
 
+        let check = identityCheck ?? Task { try await checkIdentity() }
+        identityCheck = check
+        try await check.value
+    }
+
+    private func checkIdentity() async throws {
+        guard let apiClient, let cachedUser = currentUser else { throw CancellationError() }
+        let generation = sessionGeneration
+
+        let user: CurrentUserResponse
         do {
-            let user: CurrentUserResponse = try await sessionClient.send(.currentUser)
-            guard user.user.id == cachedUser.user.id else {
-                await invalidateSession()
-                return
-            }
-            currentUser = user
-            isOffline = false
-            await persistSession(for: apiClient, user: user)
+            user = try await apiClient.send(.currentUser)
         } catch {
-            guard sessionClient.isCurrent else { return }
-            if case APIError.httpStatus(403, _) = error {
-                await invalidateSession()
-            } else {
-                recordRequestFailure(error)
+            guard generation == sessionGeneration, Self.isCancellation(error) == false else {
+                throw CancellationError()
             }
+            // The next request asks again.
+            identityCheck = nil
+            if case APIError.httpStatus(401...403, _) = error {
+                await invalidateSession()
+                throw CancellationError()
+            }
+            recordRequestFailure(error)
+            throw error
         }
+
+        guard generation == sessionGeneration else { throw CancellationError() }
+        guard user.user.id == cachedUser.user.id else {
+            await invalidateSession()
+            throw CancellationError()
+        }
+        currentUser = user
+        isOffline = false
+        needsIdentityCheck = false
+        identityCheck = nil
     }
 
     /// Whether `error` means the server could not be reached, as opposed to it answering badly or rejecting us.

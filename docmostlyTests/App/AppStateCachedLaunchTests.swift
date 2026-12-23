@@ -48,6 +48,73 @@ struct AppStateCachedLaunchTests {
         #expect(await harness.cookieJar.allCookies().isEmpty)
     }
 
+    @Test func nothingIsSentOrCachedWhileTheCookiesMayBelongToAnotherAccount() async throws {
+        let gate = RequestGate()
+        let harness = SessionTestHarness { request in
+            switch request.path {
+            case "/api/users/me":
+                await gate.pass()
+                return .user("user-2")
+            case "/api/spaces":
+                return .list([ScriptedHTTPResponse.space("private-to-user-2")])
+            default:
+                return .empty
+            }
+        }
+        try await harness.sessionStore.save(harness.storedSession(userID: "user-1"))
+        try harness.cacheSpaces(["cached"])
+        try harness.queue.enqueue(.watchPage(pageId: "queued"), scope: harness.scope())
+
+        await harness.appState.restore()
+        await harness.appState.refreshOfflineMutationCount()
+        harness.appState.scheduleOfflineQueueReconciliation()
+        let change = Task { try await harness.appState.watchPage(pageId: "new") }
+        await gate.waitForArrivals()
+        for _ in 0..<500 {
+            await Task.yield()
+        }
+        #expect(harness.appState.spaces.map(\.id) == ["cached"])
+        #expect(Set(await harness.loader.requestedPaths).isSubset(of: ["/api/users/me", "/api/spaces"]))
+
+        await gate.open()
+        await #expect(throws: CancellationError.self) { try await change.value }
+        await harness.appState.credentialWork?.value
+        await harness.appState.flushScheduledCacheWrites()
+
+        #expect(harness.appState.phase == .unauthenticated)
+        #expect(Set(await harness.loader.requestedPaths).isSubset(of: ["/api/users/me", "/api/spaces"]))
+        #expect(try harness.storedCache.loadSpaces(scope: harness.scope()).map(\.id) == ["cached"])
+        #expect(try await harness.pendingChanges() == [.watchPage(pageId: "queued"), .watchPage(pageId: "new")])
+    }
+
+    @Test func theIdentityCheckIsRepeatedOnceTheServerAnswers() async throws {
+        let server = ReachableServer()
+        let harness = SessionTestHarness { request in
+            guard await server.isReachable else { throw URLError(.notConnectedToInternet) }
+            return request.path == "/api/spaces" ? .list([ScriptedHTTPResponse.space("fresh")]) : .user("user-1")
+        }
+        try await harness.sessionStore.save(harness.storedSession())
+        try harness.cacheSpaces(["cached"])
+        await harness.appState.restore()
+        await harness.appState.sessionValidationTask?.value
+        #expect(harness.appState.spaces.map(\.id) == ["cached"])
+
+        await server.connect()
+        #expect(await harness.appState.loadSpaces())
+
+        #expect(harness.appState.spaces.map(\.id) == ["fresh"])
+        #expect(harness.appState.needsIdentityCheck == false)
+        #expect(harness.appState.isOffline == false)
+    }
+
+    private actor ReachableServer {
+        private(set) var isReachable = false
+
+        func connect() {
+            isReachable = true
+        }
+    }
+
     @Test func unreachableServerKeepsTheCachedSessionOffline() async throws {
         let harness = SessionTestHarness { _ in throw URLError(.timedOut) }
         try await harness.sessionStore.save(harness.storedSession())

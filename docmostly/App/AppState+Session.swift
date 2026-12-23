@@ -15,7 +15,24 @@ extension AppState {
         apiClient = client
     }
 
+    /// Signs in, one attempt at a time. On the Mac two windows can both show the login screen, and attempts that
+    /// overlap would share their cookies and erase each other's session.
     func login(email: String, password: String) async throws {
+        while let loginTask {
+            _ = await loginTask.result
+        }
+        guard currentUser == nil else { throw CancellationError() }
+
+        let task = Task {
+            // Cleared before the task ends, so an attempt that waits for it never finds it finished but still here.
+            defer { loginTask = nil }
+            try await performLogin(email: email, password: password)
+        }
+        loginTask = task
+        try await task.value
+    }
+
+    private func performLogin(email: String, password: String) async throws {
         guard let apiClient else {
             throw ServerURLValidationError.empty
         }

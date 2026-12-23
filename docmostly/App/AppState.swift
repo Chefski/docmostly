@@ -68,6 +68,10 @@ final class AppState {
     @ObservationIgnored private(set) var sessionGeneration = 0
     @ObservationIgnored var restoreTask: Task<Void, Never>?
     @ObservationIgnored var sessionValidationTask: Task<Void, Never>?
+    /// Whether the server still has to say which account the restored cookies belong to. See `confirmIdentity`.
+    @ObservationIgnored var needsIdentityCheck = false
+    @ObservationIgnored var identityCheck: Task<Void, any Error>?
+    @ObservationIgnored var loginTask: Task<Void, any Error>?
     @ObservationIgnored var credentialWork: Task<Void, Never>?
     @ObservationIgnored private var spacesLoadTask: Task<Bool, Never>?
     @ObservationIgnored private var pendingCacheWrites: [CacheWriteOperation] = []
@@ -229,8 +233,11 @@ final class AppState {
         pendingCacheWrites.removeAll(keepingCapacity: true)
     }
 
-    func startSession(for user: CurrentUserResponse) {
+    /// - Parameter needsIdentityCheck: Pass true for an account that was only read from this device.
+    func startSession(for user: CurrentUserResponse, needsIdentityCheck: Bool = false) {
         sessionGeneration &+= 1
+        self.needsIdentityCheck = needsIdentityCheck
+        identityCheck = nil
         editorImageCache.removeAll()
         currentUser = user
         updateCacheScope()
@@ -242,6 +249,9 @@ final class AppState {
         sessionGeneration &+= 1
         sessionValidationTask?.cancel()
         sessionValidationTask = nil
+        identityCheck?.cancel()
+        identityCheck = nil
+        needsIdentityCheck = false
         spacesLoadTask?.cancel()
         spacesLoadTask = nil
         cancelScheduledCacheWrites()
@@ -469,7 +479,9 @@ final class AppState {
     }
 
     func activeSessionCookies(for url: URL) async -> [StoredHTTPCookie] {
-        await cookieJar.cookies(for: url)
+        // Live updates and images must not come from another account either.
+        guard (try? await confirmIdentity()) != nil else { return [] }
+        return await cookieJar.cookies(for: url)
     }
 
     func canUseOfflineCache(after error: Error) -> Bool {

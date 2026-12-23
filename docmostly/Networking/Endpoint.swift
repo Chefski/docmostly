@@ -180,6 +180,19 @@ nonisolated enum Endpoint: Sendable {
         return request
     }
 
+    /// Whether the request only reads, so it does no harm if it is made for nothing. New endpoints count as changes
+    /// until they are listed here.
+    var isRead: Bool {
+        switch self {
+        case .currentUser, .spaces, .sidebarPages, .pageInfo, .pageBreadcrumbs, .recentPages, .createdByUser,
+                .favorites, .favoriteIds, .notifications, .unreadNotificationCount, .comments, .pageLabels,
+                .pageWatchStatus, .spaceWatchStatus, .attachmentInfo, .search, .searchSuggestions:
+            true
+        default:
+            false
+        }
+    }
+
     private var timeoutInterval: TimeInterval {
         switch self {
         case .logout:
