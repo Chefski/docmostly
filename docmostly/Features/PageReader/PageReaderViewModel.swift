@@ -221,7 +221,7 @@ final class PageReaderViewModel {
                 draft.reset(ifStill: body)
                 return
             }
-            applyCreatedReply(reply, parentCommentID: parentComment.id)
+            applyCreatedReply(reply, parentCommentID: parentComment.id, postedBody: body)
         } catch {
             guard isShowing(pageID) else { return }
             commentErrorMessage = error.localizedDescription
@@ -371,9 +371,9 @@ final class PageReaderViewModel {
         }
     }
 
-    func applyCreatedReply(_ reply: DocmostComment, parentCommentID: String) {
+    func applyCreatedReply(_ reply: DocmostComment, parentCommentID: String, postedBody: CommentBody) {
         applyCreatedComment(reply)
-        replyDraftsByCommentID[parentCommentID]?.reset()
+        replyDraftsByCommentID[parentCommentID]?.reset(ifStill: postedBody)
         commentErrorsByID[parentCommentID] = nil
     }
 

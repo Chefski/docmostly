@@ -145,7 +145,8 @@ struct PageReaderCommentStateTests {
         )
         let reply = try comment(id: "reply-1", text: "Thanks", resolvedAt: nil, parentCommentId: "parent-1")
 
-        viewModel.applyCreatedReply(reply, parentCommentID: "parent-1")
+        let postedBody = viewModel.replyDraft(for: "parent-1").body
+        viewModel.applyCreatedReply(reply, parentCommentID: "parent-1", postedBody: postedBody)
 
         #expect(viewModel.comments.map(\.id) == ["reply-1"])
         #expect(viewModel.replyDraftsByCommentID["parent-1"]?.isEmpty == true)

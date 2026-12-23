@@ -184,6 +184,20 @@ struct PageReaderPageSwitchTests {
         #expect(viewModel.draftComment.plainText == "First, and more")
     }
 
+    /// The text field stays editable while a reply is on its way.
+    @Test func textWrittenWhileAReplyIsPostedIsKept() {
+        let draft = viewModel.replyDraft(for: "parent")
+        draft.text = AttributedString("First")
+        let postedBody = draft.body
+
+        draft.text = AttributedString("Second")
+        draft.reset(ifStill: postedBody)
+        #expect(draft.plainText == "Second")
+
+        draft.reset(ifStill: draft.body)
+        #expect(draft.isEmpty)
+    }
+
     @Test func unsentCommentStaysWithItsPage() {
         viewModel.showCompanions(of: "a")
         viewModel.draftComment.text = AttributedString("Draft for A")
