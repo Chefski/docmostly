@@ -367,9 +367,11 @@ struct PageReaderView: View {
         .onChange(of: appState.currentUser?.user.settings?.preferences) { _, preferences in
             applyLayoutPreferences(preferences)
         }
-        .onChange(of: editorViewModel?.localEditRevision) { oldRevision, newRevision in
-            guard let oldRevision, let newRevision, oldRevision != newRevision else { return }
-            scheduleInlineAutosave()
+        .background {
+            if let editorViewModel {
+                PageReaderAutosaveTrigger(editorViewModel: editorViewModel, schedule: scheduleInlineAutosave)
+                    .id(ObjectIdentifier(editorViewModel))
+            }
         }
         .onChange(of: isShowingInlineCommentComposer) { _, isShowing in
             if isShowing == false {
