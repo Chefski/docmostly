@@ -41,7 +41,10 @@ nonisolated extension NativeEditorDocument {
             return []
         }
 
-        var children = Self.contentBesidesText(of: rawNode)
+        var children = rawNode.content ?? []
+        if let textIndex = children.firstIndex(where: { ["paragraph", "heading", "codeBlock"].contains($0.type) }) {
+            children.remove(at: textIndex)
+        }
         if Self.isListItemType(containerType) {
             children.removeAll(where: \.isListContainer)
         }

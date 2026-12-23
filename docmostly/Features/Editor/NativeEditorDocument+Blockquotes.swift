@@ -10,10 +10,11 @@ nonisolated extension NativeEditorDocument {
         var content = rawNode.content ?? []
         if let textIndex = content.firstIndex(where: isBlockquoteTextContainer) {
             content[textIndex] = textNode
-        } else if block.text.characters.elementsEqual(textInside(rawNode).characters) {
-            return rawNode
+        } else if content.isEmpty {
+            content = [textNode]
         } else {
-            content = [textNode] + contentBesidesText(of: rawNode)
+            // The block only shows what these nodes hold, and cannot be edited.
+            return rawNode
         }
 
         let attrs = rawNode.attrs ?? [:]
@@ -22,19 +23,6 @@ nonisolated extension NativeEditorDocument {
             attrs: attrs.isEmpty ? nil : attrs,
             content: content
         )
-    }
-
-    /// The children of a quote or list item that the block's text does not show.
-    ///
-    /// The block shows the first paragraph, heading, or code. A quote may have none, for example when it holds only a
-    /// list, and then the block shows the text of everything inside.
-    static func contentBesidesText(of node: ProseMirrorNode) -> [ProseMirrorNode] {
-        var children = node.content ?? []
-        guard let textIndex = children.firstIndex(where: isBlockquoteTextContainer) else {
-            return children.filter { plainText(in: [$0]).isEmpty }
-        }
-        children.remove(at: textIndex)
-        return children
     }
 
     /// The text of every paragraph, heading, and code block in a node, one per line.
