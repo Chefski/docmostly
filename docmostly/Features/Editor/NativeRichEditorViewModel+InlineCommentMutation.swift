@@ -145,6 +145,8 @@ extension NativeRichEditorViewModel {
     ) -> Bool {
         mutateTableCells(in: &table) { cell in
             updateInlineCommentResolved(commentID: commentID, isResolved: isResolved, in: &cell)
+        } undisplayedNodesMutation: { nodes in
+            updateInlineCommentResolved(commentID: commentID, isResolved: isResolved, in: &nodes)
         }
     }
 
@@ -154,16 +156,22 @@ extension NativeRichEditorViewModel {
     ) -> Bool {
         mutateTableCells(in: &table) { cell in
             removeInlineComment(commentID: commentID, from: &cell)
+        } undisplayedNodesMutation: { nodes in
+            removeInlineComment(commentID: commentID, from: &nodes)
         }
     }
 
     private static func mutateTableCells(
         in table: inout NativeEditorTable,
-        mutation: (inout NativeEditorTableCell) -> Bool
+        mutation: (inout NativeEditorTableCell) -> Bool,
+        undisplayedNodesMutation: (inout [ProseMirrorNode]) -> Bool
     ) -> Bool {
-        var didUpdate = false
+        var didUpdate = undisplayedNodesMutation(&table.undisplayedRows)
         for rowIndex in table.rows.indices {
             for cellIndex in table.rows[rowIndex].cells.indices where mutation(&table.rows[rowIndex].cells[cellIndex]) {
+                didUpdate = true
+            }
+            if undisplayedNodesMutation(&table.rows[rowIndex].undisplayedCells) {
                 didUpdate = true
             }
         }
