@@ -37,8 +37,7 @@ struct SpaceSettingsDetailFormView: View {
             }
         }
         .task(id: viewModel.space.id) {
-            await viewModel.loadMembers(appState: appState)
-            await viewModel.loadWatchStatus(appState: appState)
+            await viewModel.load(appState: appState)
         }
         .confirmationDialog("Delete Space", isPresented: $isConfirmingDelete) {
             Button("Delete", role: .destructive, action: deleteSpace)
@@ -115,7 +114,7 @@ struct SpaceSettingsDetailFormView: View {
                     }
                 }
 
-                statusMessageView
+                messages
 
                 if canManage {
                     Divider()
@@ -136,8 +135,10 @@ struct SpaceSettingsDetailFormView: View {
                     Spacer(minLength: 12)
 
                     Button("Add Members", systemImage: "person.badge.plus", action: showAddMembers)
-                        .disabled(canManage == false)
+                        .disabled(canManage == false || viewModel.isBusy)
                 }
+
+                messages
 
                 if viewModel.isLoading {
                     ProgressView("Loading members")
@@ -148,6 +149,7 @@ struct SpaceSettingsDetailFormView: View {
                         SpaceMemberRowView(
                             member: member,
                             canManage: canManage,
+                            isBusy: viewModel.isBusy,
                             changeRole: changeRole,
                             remove: removeMember
                         )
@@ -156,15 +158,13 @@ struct SpaceSettingsDetailFormView: View {
                         Divider()
                     }
 
-                    if viewModel.members.isEmpty, viewModel.isLoading == false {
+                    if viewModel.members.isEmpty, viewModel.isLoading == false, viewModel.errorMessage == nil {
                         Label("No Members", systemImage: "person.2")
                             .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 8)
                     }
                 }
-
-                statusMessageView
             }
         }
     }
@@ -193,18 +193,13 @@ struct SpaceSettingsDetailFormView: View {
                 }
                 .disabled(canManage == false)
 
-                statusMessageView
+                messages
             }
         }
     }
 
-    @ViewBuilder
-    private var statusMessageView: some View {
-        if let message = viewModel.errorMessage {
-            SettingsStatusMessageView(message: message, isError: true)
-        } else if let message = viewModel.statusMessage {
-            SettingsStatusMessageView(message: message, isError: false)
-        }
+    private var messages: some View {
+        SettingsMessagesView(errorMessage: viewModel.errorMessage, statusMessage: viewModel.statusMessage)
     }
 
     private func save() {

@@ -3,6 +3,7 @@ import SwiftUI
 struct SpaceMemberRowView: View {
     let member: DocmostSpaceMember
     let canManage: Bool
+    let isBusy: Bool
     let changeRole: (DocmostSpaceMember, String) -> Void
     let remove: (DocmostSpaceMember) -> Void
 
@@ -32,6 +33,7 @@ struct SpaceMemberRowView: View {
             ) { role in
                 changeRole(member, role)
             }
+            .disabled(isBusy)
 
             if canManage {
                 Menu("Member Actions", systemImage: "ellipsis.circle") {
@@ -40,6 +42,7 @@ struct SpaceMemberRowView: View {
                     }
                 }
                 .labelStyle(.iconOnly)
+                .disabled(isBusy)
             }
         }
     }

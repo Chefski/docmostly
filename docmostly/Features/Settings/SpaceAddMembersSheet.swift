@@ -110,17 +110,15 @@ struct SpaceAddMembersSheet: View {
         errorMessage = nil
         defer { isLoading = false }
 
-        do {
-            let workspaceMembers = try await appState.loadWorkspaceMembers()
-            let groups = try await appState.loadGroups()
-            userCandidates = workspaceMembers.map(SpaceAddMemberCandidate.init(user:))
-            groupCandidates = groups.map(SpaceAddMemberCandidate.init(group:))
-            refreshFilteredCandidates()
-        } catch is CancellationError {
-            return
-        } catch {
-            errorMessage = error.localizedDescription
-        }
+        async let loadedUsers = LoadOutcome.capture { try await appState.loadWorkspaceMembers() }
+        async let loadedGroups = LoadOutcome.capture { try await appState.loadGroups() }
+
+        let users = await loadedUsers
+        let groups = await loadedGroups
+        userCandidates = users.value?.map(SpaceAddMemberCandidate.init(user:)) ?? []
+        groupCandidates = groups.value?.map(SpaceAddMemberCandidate.init(group:)) ?? []
+        errorMessage = users.errorMessage ?? groups.errorMessage
+        refreshFilteredCandidates()
     }
 
     private func toggleUser(_ id: String) {
@@ -152,6 +150,7 @@ struct SpaceAddMembersSheet: View {
             isSaving = false
             if success {
                 dismiss()
+                await viewModel.refreshMembers(appState: appState)
             } else {
                 errorMessage = viewModel.errorMessage
             }

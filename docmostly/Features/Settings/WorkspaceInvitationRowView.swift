@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkspaceInvitationRowView: View {
     let invitation: DocmostWorkspaceInvitation
     let canManage: Bool
+    let isBusy: Bool
     let resend: (DocmostWorkspaceInvitation) -> Void
     let revoke: (DocmostWorkspaceInvitation) -> Void
 
@@ -35,6 +36,7 @@ struct WorkspaceInvitationRowView: View {
                     }
                 }
                 .labelStyle(.iconOnly)
+                .disabled(isBusy)
             }
         }
     }

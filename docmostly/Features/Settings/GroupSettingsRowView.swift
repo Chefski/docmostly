@@ -3,6 +3,7 @@ import SwiftUI
 struct GroupSettingsRowView: View {
     let group: DocmostGroup
     let canManage: Bool
+    let isBusy: Bool
     let delete: (DocmostGroup) -> Void
 
     var body: some View {
@@ -28,6 +29,7 @@ struct GroupSettingsRowView: View {
                     }
                 }
                 .labelStyle(.iconOnly)
+                .disabled(isBusy)
             }
         }
     }

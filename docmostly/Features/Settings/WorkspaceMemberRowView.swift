@@ -3,6 +3,7 @@ import SwiftUI
 struct WorkspaceMemberRowView: View {
     let member: DocmostUser
     let canManage: Bool
+    let isBusy: Bool
     let roles: [SettingsRoleOption]
     let changeRole: (DocmostUser, String) -> Void
     let activate: (DocmostUser) -> Void
@@ -35,6 +36,7 @@ struct WorkspaceMemberRowView: View {
             ) { role in
                 changeRole(member, role)
             }
+            .disabled(isBusy)
 
             if canManage {
                 Menu("Member Actions", systemImage: "ellipsis.circle") {
@@ -52,6 +54,7 @@ struct WorkspaceMemberRowView: View {
                     }
                 }
                 .labelStyle(.iconOnly)
+                .disabled(isBusy)
             }
         }
     }
