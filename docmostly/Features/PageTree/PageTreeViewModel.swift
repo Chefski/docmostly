@@ -64,6 +64,8 @@ final class PageTreeViewModel {
                 nodes.updateNode(id: node.id) { $0 = refreshedNode }
                 rebuildVisibleNodes()
             }
+        } catch is CancellationError {
+            return
         } catch {
             guard loadRevision == treeRevision else { return }
             errorMessage = error.localizedDescription
@@ -214,6 +216,8 @@ final class PageTreeViewModel {
                 treeRevision: loadRevision,
                 childNodes: childNodes
             )
+        } catch is CancellationError {
+            return nil
         } catch {
             if loadRevision == treeRevision, activeChildLoadTokens[node.id] == loadToken {
                 errorMessage = error.localizedDescription
@@ -322,6 +326,8 @@ final class PageTreeViewModel {
 
         do {
             trashPages = try await appState.loadDeletedPages(spaceId: spaceId)
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -402,6 +408,8 @@ final class PageTreeViewModel {
     ) async -> PageTreeLoadOutcome<Value> {
         do {
             return PageTreeLoadOutcome(value: try await operation(), errorMessage: nil)
+        } catch is CancellationError {
+            return PageTreeLoadOutcome(value: nil, errorMessage: nil)
         } catch {
             return PageTreeLoadOutcome(value: nil, errorMessage: error.localizedDescription)
         }

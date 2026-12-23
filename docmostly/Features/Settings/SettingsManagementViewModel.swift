@@ -253,6 +253,8 @@ final class SettingsManagementViewModel {
 
         do {
             try await operation()
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }

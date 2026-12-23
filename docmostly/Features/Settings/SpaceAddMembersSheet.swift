@@ -116,6 +116,8 @@ struct SpaceAddMembersSheet: View {
             userCandidates = workspaceMembers.map(SpaceAddMemberCandidate.init(user:))
             groupCandidates = groups.map(SpaceAddMemberCandidate.init(group:))
             refreshFilteredCandidates()
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }

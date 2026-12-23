@@ -16,6 +16,8 @@ final class RecentPagesViewModel {
         do {
             let response = try await appState.loadRecentPages(limit: 30)
             pages = response.items
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
             pages = await appState.recentCachedPages(limit: 30)

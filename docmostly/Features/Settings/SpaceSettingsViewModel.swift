@@ -32,6 +32,8 @@ final class SpaceSettingsViewModel {
 
         do {
             members = try await appState.loadSpaceMembers(spaceId: space.id)
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -43,6 +45,8 @@ final class SpaceSettingsViewModel {
 
         do {
             isWatchingSpace = try await appState.loadSpaceWatchStatus(spaceId: space.id).watching
+        } catch is CancellationError {
+            return
         } catch {
             errorMessage = error.localizedDescription
         }

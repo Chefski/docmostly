@@ -460,7 +460,7 @@ final class PageReaderViewModel {
         do {
             return PageReaderLoadOutcome(value: try await operation(), errorMessage: nil)
         } catch {
-            return PageReaderLoadOutcome(value: nil, errorMessage: error.localizedDescription)
+            return .init(value: nil, errorMessage: error is CancellationError ? nil : error.localizedDescription)
         }
     }
 }
