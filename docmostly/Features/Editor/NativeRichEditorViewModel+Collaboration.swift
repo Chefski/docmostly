@@ -206,7 +206,7 @@ extension NativeRichEditorViewModel {
 
     func crdtDocumentSnapshots() async -> AsyncStream<NativeEditorCRDTDocumentSnapshot> {
         if let documentSession {
-            return documentSession.snapshots()
+            return documentSession.snapshots(for: crdtSessionAttachmentID)
         }
         guard let crdtDocumentEngine else {
             let (stream, continuation) = AsyncStream.makeStream(of: NativeEditorCRDTDocumentSnapshot.self)
@@ -218,6 +218,7 @@ extension NativeRichEditorViewModel {
     }
 
     func applyCRDTDocumentSnapshot(_ snapshot: NativeEditorCRDTDocumentSnapshot) {
+        updateUnsupportedContent(from: snapshot)
         guard isCRDTEngineReadyForLocalChanges else {
             applyInitialCRDTDocumentSnapshot(snapshot)
             return
@@ -328,21 +329,30 @@ extension NativeRichEditorViewModel {
         documentSession = session
         session.attachEditor(
             sourceID: crdtSessionAttachmentID,
-            localChangeBarrier: { [weak self] in
-                guard let self else { return false }
-                try await self.waitForStableCRDTLocalChangeBarrier()
-                return true
-            },
-            remoteProjectionHandler: { [weak self] snapshot in
-                guard let self else { return false }
-                self.applyCRDTDocumentSnapshot(snapshot)
-                return true
-            }
+            editor: DocumentSession.AttachedEditor(
+                integrateLocalEdits: { [weak self] in
+                    guard let self else { return false }
+                    try await self.integrateLocalEditsBeforeRemoteUpdate()
+                    return true
+                },
+                hasUnintegratedLocalEdits: { [weak self] in
+                    self?.isHoldingBackRemoteUpdates ?? false
+                },
+                project: { [weak self] snapshot in
+                    guard let self else { return false }
+                    self.projectCRDTDocumentSnapshot(snapshot)
+                    return true
+                },
+                refuseEditing: { [weak self] names in
+                    self?.stopEditingUnsupportedContent(names)
+                }
+            )
         )
         crdtDocumentEngine = session.documentEngine
         crdtSyncCoordinator = session.syncCoordinator
         isCRDTEngineReadyForLocalChanges = restoredLocalState ||
             session.documentEngine.requiresInitialRemoteSnapshot == false
+        updateUnsupportedContent(from: session.initialSnapshot)
         updateEditAccess()
         if let initialSnapshot = session.initialSnapshot {
             if isCRDTEngineReadyForLocalChanges {
@@ -386,12 +396,17 @@ extension NativeRichEditorViewModel {
         crdtDocumentEngine != nil
     }
 
+    /// A stream for one connection. Ending the task that reads an `AsyncStream` ends the stream, so
+    /// the next connection needs its own.
     func localAwarenessUpdates() -> AsyncStream<Void> {
-        localAwarenessUpdateStream
+        let updates = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        localAwarenessUpdateContinuation?.finish()
+        localAwarenessUpdateContinuation = updates.continuation
+        return updates.stream
     }
 
     func notifyLocalAwarenessChanged() {
-        localAwarenessUpdateContinuation.yield(())
+        localAwarenessUpdateContinuation?.yield(())
     }
 
     func handleLocalSelectionChanged() {
@@ -435,6 +450,9 @@ extension NativeRichEditorViewModel {
     }
 
     func retainCurrentDocumentDraft(title: String, document: ProseMirrorDocument) async throws {
+        // A draft replaces the page when it is merged back. One that holds nothing new would only
+        // undo what other people changed in the meantime.
+        guard hasUnintegratedLocalEdits else { return }
         try await documentSession?.retainDraft(title: title, document: document)
     }
 
@@ -609,6 +627,7 @@ extension NativeRichEditorViewModel {
             title = snapshotTitle
         }
         document = snapshot.document
+        integratedLocalEditRevision = localEditRevision
         lastSavedTitle = title
         lastSavedDocument = document
         pendingRemotePage = nil
@@ -643,6 +662,7 @@ extension NativeRichEditorViewModel {
         ) == false
 
         isApplyingHistory = true
+        integratedLocalEditRevision = localEditRevision
         if documentChanged {
             document = reconciledDocument
             retainValidAuthoringState()
@@ -728,6 +748,7 @@ extension NativeRichEditorViewModel {
         isApplyingHistory = true
         title = pendingUpdate?.title ?? snapshot.title ?? title
         document = snapshot.document
+        integratedLocalEditRevision = localEditRevision
         clearAuthoringState()
         isApplyingHistory = false
 

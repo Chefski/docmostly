@@ -30,6 +30,7 @@ final class DocumentSessionRegistry {
         document: NativeEditorDocument
     ) async throws -> DocumentSession {
         if let session = sessions[key] {
+            try await session.refreshInitialSnapshot()
             return session
         }
         if let creationTask = creationTasks[key] {
@@ -39,6 +40,7 @@ final class DocumentSessionRegistry {
             guard generation == creationGeneration else {
                 throw CancellationError()
             }
+            try await session.refreshInitialSnapshot()
             return session
         }
 
@@ -80,6 +82,12 @@ final class DocumentSessionRegistry {
 
     func existingSession(for key: DocumentStoreKey) -> DocumentSession? {
         sessions[key]
+    }
+
+    /// Whether this document has edits the server may not have: unsent updates or a retained draft.
+    /// Never opens a session, so it is safe to ask about pages that are not on screen.
+    func hasUnsentChanges(for key: DocumentStoreKey) async throws -> Bool {
+        try await localPeer.hasUnsentChanges(key)
     }
 
     func removeAll() {

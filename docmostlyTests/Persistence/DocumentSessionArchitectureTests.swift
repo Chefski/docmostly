@@ -211,7 +211,7 @@ struct DocumentSessionArchitectureTests {
 
         let restartedPeer = DocumentLocalPersistencePeer(modelContainer: dependencies.container)
         #expect(try await restartedPeer.pendingLocalUpdates(dependencies.key).map(\.payload) == [update])
-        try await restartedPeer.markPushed(update, key: dependencies.key)
+        try await restartedPeer.markPushed([update], key: dependencies.key)
         #expect(try await restartedPeer.pendingLocalUpdates(dependencies.key).isEmpty)
     }
 
@@ -525,7 +525,7 @@ extension DocumentSessionArchitectureTests {
         try await dependencies.peer.compact(dependencies.key, snapshot: Data("one".utf8), through: 1)
         try await dependencies.peer.compact(dependencies.key, snapshot: Data("two".utf8), through: 1)
 
-        try await dependencies.peer.markPushed(update, key: dependencies.key)
+        try await dependencies.peer.markPushed([update], key: dependencies.key)
 
         #expect(try await dependencies.peer.load(dependencies.key).updates.isEmpty)
     }

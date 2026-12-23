@@ -30,12 +30,20 @@ protocol NativeEditorOfflineCRDTSynchronizing: Sendable {
 actor NativeEditorOfflineCRDTSynchronizer: NativeEditorOfflineCRDTSynchronizing {
     private let urlSession: URLSession
     private let timeout: Duration
+    private let liveConnectionTimeout: Duration
 
-    init(urlSession: URLSession = .shared, timeout: Duration = .seconds(30)) {
+    init(
+        urlSession: URLSession = .shared,
+        timeout: Duration = .seconds(30),
+        liveConnectionTimeout: Duration = .seconds(5)
+    ) {
         self.urlSession = urlSession
         self.timeout = timeout
+        self.liveConnectionTimeout = liveConnectionTimeout
     }
 
+    /// `user` is not sent anywhere: announcing them from this short connection would show them as a
+    /// second collaborator on their own page.
     func synchronize(
         pageID: String,
         session: DocumentSession,
@@ -46,6 +54,12 @@ actor NativeEditorOfflineCRDTSynchronizer: NativeEditorOfflineCRDTSynchronizing 
         guard try await session.hasPendingSynchronization() else { return }
         guard let coordinator = await session.syncCoordinator else {
             throw APIError.connectionFailed("The local document session could not start collaboration.")
+        }
+
+        let goal = try await NativeEditorOfflineCRDTSyncGoal(session: session)
+        if await coordinator.hasLiveConnection,
+           try await isReachedOverLiveConnection(goal, coordinator: coordinator) {
+            return
         }
 
         let client = NativeEditorCollaborationPresenceClient(urlSession: urlSession)
@@ -59,12 +73,12 @@ actor NativeEditorOfflineCRDTSynchronizer: NativeEditorOfflineCRDTSynchronizing 
             token: token,
             documentName: document.name,
             participation: .interactive,
-            user: user,
+            user: nil,
             syncDriver: syncDriver
         )
 
         do {
-            try await waitForSynchronization(events: events, session: session)
+            try await waitForSynchronization(events: events, goal: goal)
             await client.disconnect()
         } catch {
             await client.disconnect()
@@ -72,9 +86,25 @@ actor NativeEditorOfflineCRDTSynchronizer: NativeEditorOfflineCRDTSynchronizing 
         }
     }
 
+    /// The open editor's connection has already sent these edits. Give the server a moment to
+    /// confirm them there. It may never do so, and then a separate connection has to ask.
+    private func isReachedOverLiveConnection(
+        _ goal: NativeEditorOfflineCRDTSyncGoal,
+        coordinator: NativeEditorCRDTSyncCoordinator
+    ) async throws -> Bool {
+        let deadline = ContinuousClock.now + liveConnectionTimeout
+        while await coordinator.hasLiveConnection, ContinuousClock.now < deadline {
+            if try await goal.isReached() {
+                return true
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        return try await goal.isReached()
+    }
+
     private func waitForSynchronization(
         events: AsyncThrowingStream<NativeEditorCollaborationEvent, any Error>,
-        session: DocumentSession
+        goal: NativeEditorOfflineCRDTSyncGoal
     ) async throws {
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask {
@@ -87,7 +117,7 @@ actor NativeEditorOfflineCRDTSynchronizer: NativeEditorOfflineCRDTSynchronizing 
                         }
                         hasWriteAccess = true
                     case .syncStatus(true) where hasWriteAccess:
-                        if try await session.hasPendingSynchronization() == false {
+                        if try await goal.isReached() {
                             return
                         }
                     case .awareness, .stateless, .syncStatus:

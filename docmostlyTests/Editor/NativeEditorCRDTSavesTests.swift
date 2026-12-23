@@ -132,7 +132,6 @@ struct NativeEditorCRDTSavesTests {
 
     @Test func offlineCRDTSaveQueuesOnlyMetadataReconciliation() async throws {
         let engine = SavingCRDTDocumentEngine()
-        engine.saveResult = NativeEditorCRDTSaveResult(documentStateUpdate: Data([1, 4, 9]))
         let viewModel = NativeRichEditorViewModel(
             pageID: "page-1",
             initialTitle: "Page",

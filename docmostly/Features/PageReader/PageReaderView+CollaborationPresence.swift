@@ -20,7 +20,7 @@ extension PageReaderView {
 
         for await snapshot in snapshots {
             guard Task.isCancelled == false else { return }
-            editorViewModel.applyCRDTDocumentSnapshot(snapshot)
+            editorViewModel.applyStreamedCRDTDocumentSnapshot(snapshot)
             await editorViewModel.refreshResolvedRemoteCursors()
         }
     }
@@ -163,6 +163,12 @@ extension PageReaderView {
         reconnectPolicy: inout NativeEditorRealtimeReconnectPolicy,
         authenticationRetry: inout NativeEditorCollabAuthRetry
     ) async -> CollaborationPresenceLoopAction {
+        var stability = NativeEditorCollabConnectionStability()
+        defer {
+            if stability.isStable() {
+                reconnectPolicy.reset()
+            }
+        }
         do {
             markCollaborationPresenceConnecting(editorViewModel)
             let events = try await collaborationPresenceEvents(
@@ -173,7 +179,7 @@ extension PageReaderView {
             for try await event in events {
                 try Task.checkCancellation()
                 if case .authenticated = event {
-                    reconnectPolicy.reset()
+                    stability.markAuthenticated()
                     authenticationRetry.markAuthenticated()
                 }
                 await handleCollaborationPresenceEvent(event, editorViewModel: editorViewModel)

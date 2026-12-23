@@ -4,8 +4,17 @@ struct NativeEditorCollabStatusPresentation {
     let realtimeStatus: NativeEditorRealtimeStatus
     let canEdit: Bool
     let pendingRemoteUpdate: NativeEditorRemoteUpdate?
+    var unsupportedContent: NativeEditorUnsupportedContent?
+
+    /// Explains a page that is read-only because of what is in it.
+    var message: String? {
+        unsupportedContent?.message
+    }
 
     var title: String {
+        if unsupportedContent != nil, realtimeStatus != .conflict {
+            return "Read-only"
+        }
         switch realtimeStatus {
         case .connected:
             return canEdit ? "Live" : "Read-only"
@@ -23,7 +32,10 @@ struct NativeEditorCollabStatusPresentation {
     }
 
     var imageName: String {
-        switch realtimeStatus {
+        if unsupportedContent != nil, realtimeStatus != .conflict {
+            return "lock"
+        }
+        return switch realtimeStatus {
         case .connected:
             canEdit ? "checkmark.circle" : "lock"
         case .connecting:
@@ -40,7 +52,10 @@ struct NativeEditorCollabStatusPresentation {
     }
 
     var isVisible: Bool {
-        switch realtimeStatus {
+        if unsupportedContent != nil {
+            return true
+        }
+        return switch realtimeStatus {
         case .disconnected:
             pendingRemoteUpdate != nil || canEdit == false
         case .connected:

@@ -154,6 +154,7 @@ nonisolated enum NativeEditorAwarenessTiming {
     static let staleStateInterval: TimeInterval = 30
     static let staleStateCheckDelay: Duration = .seconds(10)
     static let localStateRefreshDelay: Duration = .seconds(15)
+    static let localUpdateInterval: Duration = .milliseconds(75)
 }
 
 nonisolated struct NativeEditorAwarenessStateStore: Sendable {

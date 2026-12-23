@@ -60,7 +60,7 @@ extension NativeEditorJSCRDTEngineFactory {
 @MainActor
 private final class NativeEditorLazyJSCRDTEngineFactory: NativeEditorCRDTDocumentEngineFactory {
     private let bundle: Bundle
-    private var runtimeSource: String?
+    private var factory: NativeEditorJSCRDTEngineFactory?
 
     init(bundle: Bundle) {
         self.bundle = bundle
@@ -71,22 +71,18 @@ private final class NativeEditorLazyJSCRDTEngineFactory: NativeEditorCRDTDocumen
         title: String,
         document: NativeEditorDocument
     ) async throws -> any NativeEditorCRDTDocumentEngine {
-        let runtimeSource = try cachedRuntimeSource()
-        return try NativeEditorJSCRDTDocumentEngine(
-            pageID: pageID,
-            title: title,
-            document: document,
-            runtimeSource: runtimeSource
-        )
+        try await loadedFactory().makeDocumentEngine(pageID: pageID, title: title, document: document)
     }
 
-    private func cachedRuntimeSource() throws -> String {
-        if let runtimeSource {
-            return runtimeSource
+    private func loadedFactory() throws -> NativeEditorJSCRDTEngineFactory {
+        if let factory {
+            return factory
         }
 
-        let loadedSource = try NativeEditorJSCRDTRuntimeSource.bundled(in: bundle)
-        runtimeSource = loadedSource
-        return loadedSource
+        let loadedFactory = NativeEditorJSCRDTEngineFactory(
+            runtimeSource: try NativeEditorJSCRDTRuntimeSource.bundled(in: bundle)
+        )
+        factory = loadedFactory
+        return loadedFactory
     }
 }

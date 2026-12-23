@@ -12,7 +12,9 @@ actor NativeEditorCRDTSyncCoordinator {
     private let remoteUpdateHandler: (@Sendable (Data) async throws -> Void)?
     private let localUpdateCommitter: @Sendable (Data) async throws -> Bool
     private let pendingLocalUpdatesProvider: @Sendable () async throws -> [Data]
-    private let localUpdateDidAcknowledge: @Sendable (Data) async throws -> Void
+    private let localUpdatesDidAcknowledge: @Sendable ([Data]) async throws -> Void
+    private let localChangeDidCommit: @Sendable (UUID?) async -> Void
+    private var liveConnectionIDs: Set<UUID> = []
     private var committedLocalUpdateContinuations: [UUID: AsyncStream<Data>.Continuation] = [:]
     private var rawLocalUpdateTask: Task<Void, Never>?
     private var pendingLocalEchoCounts: [Data: Int] = [:]
@@ -23,13 +25,15 @@ actor NativeEditorCRDTSyncCoordinator {
         remoteUpdateHandler: (@Sendable (Data) async throws -> Void)? = nil,
         localUpdateCommitter: @escaping @Sendable (Data) async throws -> Bool = { _ in true },
         pendingLocalUpdatesProvider: @escaping @Sendable () async throws -> [Data] = { [] },
-        localUpdateDidAcknowledge: @escaping @Sendable (Data) async throws -> Void = { _ in }
+        localUpdatesDidAcknowledge: @escaping @Sendable ([Data]) async throws -> Void = { _ in },
+        localChangeDidCommit: @escaping @Sendable (UUID?) async -> Void = { _ in }
     ) {
         self.documentEngine = documentEngine
         self.remoteUpdateHandler = remoteUpdateHandler
         self.localUpdateCommitter = localUpdateCommitter
         self.pendingLocalUpdatesProvider = pendingLocalUpdatesProvider
-        self.localUpdateDidAcknowledge = localUpdateDidAcknowledge
+        self.localUpdatesDidAcknowledge = localUpdatesDidAcknowledge
+        self.localChangeDidCommit = localChangeDidCommit
     }
 
     deinit {
@@ -37,6 +41,11 @@ actor NativeEditorCRDTSyncCoordinator {
         for continuation in committedLocalUpdateContinuations.values {
             continuation.finish()
         }
+    }
+
+    /// The byte budget covers one connection. The coordinator outlives many of them.
+    func beginRemoteSyncSession() {
+        remoteSyncSessionBytes = 0
     }
 
     func makeInitialSyncMessage() async throws -> NativeEditorYjsSyncMessage {
@@ -52,7 +61,14 @@ actor NativeEditorCRDTSyncCoordinator {
         case .stepTwo(let update), .update(let update):
             try validateRemotePayload(update)
             try recordRemotePayload(update)
-            guard consumeLocalEcho(for: update) == false else { return [] }
+            if consumeLocalEcho(for: update) {
+                if case .update = message {
+                    // The server sent back exactly what it received, so it has this edit. If storing
+                    // that fails, the next sync acknowledgement covers it.
+                    try? await localUpdatesDidAcknowledge([update])
+                }
+                return []
+            }
             if let remoteUpdateHandler {
                 try await remoteUpdateHandler(update)
             } else {
@@ -71,8 +87,21 @@ actor NativeEditorCRDTSyncCoordinator {
         try await pendingLocalUpdatesProvider()
     }
 
-    func recordLocalUpdateAcknowledged(_ update: Data) async throws {
-        try await localUpdateDidAcknowledge(update)
+    func recordLocalUpdatesAcknowledged(_ updates: [Data]) async throws {
+        try await localUpdatesDidAcknowledge(updates)
+    }
+
+    /// Whether some connection is already sending this document's local edits as they happen.
+    var hasLiveConnection: Bool {
+        liveConnectionIDs.isEmpty == false
+    }
+
+    func connectionDidOpen(_ id: UUID) {
+        liveConnectionIDs.insert(id)
+    }
+
+    func connectionDidClose(_ id: UUID) {
+        liveConnectionIDs.remove(id)
     }
 
     func encodeLocalAwarenessCursor(for selection: NativeEditorLocalTextSelection) async throws
@@ -101,16 +130,19 @@ actor NativeEditorCRDTSyncCoordinator {
         return (pair.stream, cancel)
     }
 
-    func integrateLocalChange(_ change: NativeEditorCRDTLocalChange) async throws {
+    /// `sourceID` names the editor the change came from, so it is not shown its own edit again.
+    func integrateLocalChange(_ change: NativeEditorCRDTLocalChange, from sourceID: UUID? = nil) async throws {
         let updates = try await documentEngine.integrateLocalChangeForCommit(change)
         for update in updates {
             try await commitAndPublishLocalUpdate(update)
         }
+        await localChangeDidCommit(sourceID)
     }
 
     func flushPendingLocalChanges(
         title: String,
-        document: NativeEditorDocument
+        document: NativeEditorDocument,
+        from sourceID: UUID? = nil
     ) async throws -> NativeEditorCRDTSaveResult {
         let committed = try await documentEngine.flushPendingLocalChangesForCommit(
             title: title,
@@ -119,6 +151,7 @@ actor NativeEditorCRDTSyncCoordinator {
         for update in committed.updates {
             try await commitAndPublishLocalUpdate(update)
         }
+        await localChangeDidCommit(sourceID)
         return committed.result
     }
 
@@ -153,6 +186,7 @@ actor NativeEditorCRDTSyncCoordinator {
             for await update in updates {
                 guard Task.isCancelled == false else { return }
                 try? await self?.commitAndPublishLocalUpdate(update)
+                await self?.localChangeDidCommit(nil)
             }
         }
     }

@@ -3,12 +3,10 @@ import Foundation
 nonisolated struct NativeEditorCRDTSaveResult: Equatable, Sendable {
     let title: String?
     let updatedAt: Date?
-    let documentStateUpdate: Data?
 
-    init(title: String? = nil, updatedAt: Date? = nil, documentStateUpdate: Data? = nil) {
+    init(title: String? = nil, updatedAt: Date? = nil) {
         self.title = title
         self.updatedAt = updatedAt
-        self.documentStateUpdate = documentStateUpdate
     }
 }
 
@@ -16,11 +14,34 @@ nonisolated struct NativeEditorCRDTDocumentSnapshot: Equatable, Sendable {
     let title: String?
     let document: NativeEditorDocument
     let updatedAt: Date?
+    /// Nodes and marks in the shared document this version cannot edit without losing them.
+    let unsupportedContent: [String]
+    /// False when the update behind this snapshot held nothing the document did not already have,
+    /// such as the server repeating this device's own edits.
+    let changesDocument: Bool
 
-    init(title: String? = nil, document: NativeEditorDocument, updatedAt: Date? = nil) {
+    init(
+        title: String? = nil,
+        document: NativeEditorDocument,
+        updatedAt: Date? = nil,
+        unsupportedContent: [String] = [],
+        changesDocument: Bool = true
+    ) {
         self.title = title
         self.document = document
         self.updatedAt = updatedAt
+        self.unsupportedContent = unsupportedContent
+        self.changesDocument = changesDocument
+    }
+
+    func markingChange(_ changesDocument: Bool) -> Self {
+        Self(
+            title: title,
+            document: document,
+            updatedAt: updatedAt,
+            unsupportedContent: unsupportedContent,
+            changesDocument: changesDocument
+        )
     }
 }
 

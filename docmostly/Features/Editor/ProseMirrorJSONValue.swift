@@ -15,14 +15,15 @@ nonisolated enum ProseMirrorJSONValue: Codable, Hashable, Sendable {
 
         if container.decodeNil() {
             self = .null
+        } else if let value = try? container.decode(String.self) {
+            // Most attributes are strings, and every failed attempt below throws an error.
+            self = .string(value)
         } else if let value = try? container.decode(Bool.self) {
             self = .bool(value)
         } else if let value = try? container.decode(Int.self) {
             self = .int(value)
         } else if let value = try? container.decode(Double.self) {
             self = .double(value)
-        } else if let value = try? container.decode(String.self) {
-            self = .string(value)
         } else if let value = try? container.decode([String: ProseMirrorJSONValue].self) {
             try ProseMirrorDecodingLimits.validateAttributeCount(value.count, decoder: decoder)
             self = .object(value)

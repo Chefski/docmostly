@@ -4578,20 +4578,6 @@ ${err.toString()}`);
     }
     return cs;
   };
-  var typeListToArraySnapshot = (type, snapshot2) => {
-    const cs = [];
-    let n = type._start;
-    while (n !== null) {
-      if (n.countable && isVisible(n, snapshot2)) {
-        const c = n.content.getContent();
-        for (let i = 0; i < c.length; i++) {
-          cs.push(c[i]);
-        }
-      }
-      n = n.right;
-    }
-    return cs;
-  };
   var typeListForEach = (type, f) => {
     let index = 0;
     let n = type._start;
@@ -12431,136 +12417,6 @@ ${err.toString()}`);
   var hashOfJSON = (json) => toBase64(_convolute(digest(encodeAny(json))));
 
   // node_modules/y-prosemirror/src/plugins/sync-plugin.js
-  var createEmptyMeta = () => ({
-    mapping: /* @__PURE__ */ new Map(),
-    isOMark: /* @__PURE__ */ new Map()
-  });
-  var isVisible2 = (item, snapshot2) => snapshot2 === void 0 ? !item.deleted : snapshot2.sv.has(item.id.client) && /** @type {number} */
-  snapshot2.sv.get(item.id.client) > item.id.clock && !isDeleted(snapshot2.ds, item.id);
-  var createNodeIfNotExists = (el, schema2, meta, snapshot2, prevSnapshot, computeYChange) => {
-    const node = (
-      /** @type {PModel.Node} */
-      meta.mapping.get(el)
-    );
-    if (node === void 0) {
-      if (el instanceof YXmlElement) {
-        return createNodeFromYElement(
-          el,
-          schema2,
-          meta,
-          snapshot2,
-          prevSnapshot,
-          computeYChange
-        );
-      } else {
-        throw methodUnimplemented();
-      }
-    }
-    return node;
-  };
-  var createNodeFromYElement = (el, schema2, meta, snapshot2, prevSnapshot, computeYChange) => {
-    const children = [];
-    const createChildren = (type) => {
-      if (type instanceof YXmlElement) {
-        const n = createNodeIfNotExists(
-          type,
-          schema2,
-          meta,
-          snapshot2,
-          prevSnapshot,
-          computeYChange
-        );
-        if (n !== null) {
-          children.push(n);
-        }
-      } else {
-        const nextytext = (
-          /** @type {Y.ContentType} */
-          type._item.right?.content?.type
-        );
-        if (nextytext instanceof YText && !nextytext._item.deleted && nextytext._item.id.client === nextytext.doc.clientID) {
-          type.applyDelta([
-            { retain: type.length },
-            ...nextytext.toDelta()
-          ]);
-          nextytext.doc.transact((tr) => {
-            nextytext._item.delete(tr);
-          });
-        }
-        const ns = createTextNodesFromYText(
-          type,
-          schema2,
-          meta,
-          snapshot2,
-          prevSnapshot,
-          computeYChange
-        );
-        if (ns !== null) {
-          ns.forEach((textchild) => {
-            if (textchild !== null) {
-              children.push(textchild);
-            }
-          });
-        }
-      }
-    };
-    if (snapshot2 === void 0 || prevSnapshot === void 0) {
-      el.toArray().forEach(createChildren);
-    } else {
-      typeListToArraySnapshot(el, new Snapshot(prevSnapshot.ds, snapshot2.sv)).forEach(createChildren);
-    }
-    try {
-      const attrs = el.getAttributes(snapshot2);
-      if (snapshot2 !== void 0) {
-        if (!isVisible2(
-          /** @type {Y.Item} */
-          el._item,
-          snapshot2
-        )) {
-          attrs.ychange = computeYChange ? computeYChange(
-            "removed",
-            /** @type {Y.Item} */
-            el._item.id
-          ) : { type: "removed" };
-        } else if (!isVisible2(
-          /** @type {Y.Item} */
-          el._item,
-          prevSnapshot
-        )) {
-          attrs.ychange = computeYChange ? computeYChange(
-            "added",
-            /** @type {Y.Item} */
-            el._item.id
-          ) : { type: "added" };
-        }
-      }
-      const node = schema2.node(el.nodeName, attrs, children);
-      meta.mapping.set(el, node);
-      return node;
-    } catch (e) {
-      el.doc.transact((transaction) => {
-        el._item.delete(transaction);
-      }, ySyncPluginKey);
-      meta.mapping.delete(el);
-      return null;
-    }
-  };
-  var createTextNodesFromYText = (text2, schema2, _meta, snapshot2, prevSnapshot, computeYChange) => {
-    const nodes = [];
-    const deltas = text2.toDelta(snapshot2, prevSnapshot, computeYChange);
-    try {
-      for (let i = 0; i < deltas.length; i++) {
-        const delta = deltas[i];
-        nodes.push(schema2.text(delta.insert, attributesToMarks(delta.attributes, schema2)));
-      }
-    } catch (e) {
-      text2.doc.transact((transaction) => {
-        text2._item.delete(transaction);
-      }, ySyncPluginKey);
-      return null;
-    }
-    return nodes;
-  };
   var createTypeFromTextNodes = (nodes, meta) => {
     const type = new YXmlText();
     const delta = nodes.map((node) => ({
@@ -12720,13 +12576,6 @@ ${err.toString()}`);
   };
   var hashedMarkNameRegex = /(.*)(--[a-zA-Z0-9+/=]{8})$/;
   var yattr2markname = (attrName) => hashedMarkNameRegex.exec(attrName)?.[1] ?? attrName;
-  var attributesToMarks = (attrs, schema2) => {
-    const marks = [];
-    for (const markName in attrs) {
-      marks.push(schema2.mark(yattr2markname(markName), attrs[markName]));
-    }
-    return marks;
-  };
   var marksToAttributes = (marks, meta) => {
     const pattrs = {};
     marks.forEach((mark) => {
@@ -13028,19 +12877,6 @@ ${err.toString()}`);
     }
     return pos - 1;
   };
-  var initProseMirrorDoc = (yXmlFragment, schema2) => {
-    const meta = createEmptyMeta();
-    const fragmentContent = yXmlFragment.toArray().map(
-      (t) => createNodeFromYElement(
-        /** @type {Y.XmlElement} */
-        t,
-        schema2,
-        meta
-      )
-    ).filter((n) => n !== null);
-    const doc2 = schema2.topNodeType.create(null, Fragment.fromArray(fragmentContent));
-    return { doc: doc2, meta, mapping: meta.mapping };
-  };
   function yDocToProsemirrorJSON(ydoc, xmlFragment = "prosemirror") {
     return yXmlFragmentToProsemirrorJSON(ydoc.getXmlFragment(xmlFragment));
   }
@@ -13081,9 +12917,9 @@ ${err.toString()}`);
         if (Object.keys(attrs).length) {
           response.attrs = attrs;
         }
-        const children = item.toArray();
-        if (children.length) {
-          response.content = children.map(serialize).flat();
+        const children2 = item.toArray();
+        if (children2.length) {
+          response.content = children2.map(serialize).flat();
         }
       } else {
         unexpectedCase();
@@ -13096,8 +12932,56 @@ ${err.toString()}`);
     };
   }
 
-  // src/docmostly-crdt-runtime.js
-  var fragmentName = "default";
+  // src/base64.js
+  var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var encodedPairs = Array.from(
+    { length: 4096 },
+    (_, value) => alphabet[value >> 6] + alphabet[value & 63]
+  );
+  var sextets = new Uint8Array(128).fill(255);
+  for (let index = 0; index < alphabet.length; index += 1) {
+    sextets[alphabet.charCodeAt(index)] = index;
+  }
+  function bytesFromBase64(base64) {
+    if (!base64) return new Uint8Array();
+    const input = String(base64);
+    const bytes = new Uint8Array(Math.ceil(input.length * 3 / 4));
+    let length2 = 0;
+    let buffer = 0;
+    let bits = 0;
+    for (let index = 0; index < input.length; index += 1) {
+      const code = input.charCodeAt(index);
+      const value = code < 128 ? sextets[code] : 255;
+      if (value === 255) continue;
+      buffer = (buffer << 6 | value) & 65535;
+      bits += 6;
+      if (bits >= 8) {
+        bits -= 8;
+        bytes[length2] = buffer >> bits & 255;
+        length2 += 1;
+      }
+    }
+    return bytes.slice(0, length2);
+  }
+  function base64FromBytes(bytes) {
+    const completeLength = bytes.length - bytes.length % 3;
+    const output = new Array(Math.ceil(bytes.length / 3));
+    let chunk = 0;
+    for (let index = 0; index < completeLength; index += 3) {
+      const combined = bytes[index] << 16 | bytes[index + 1] << 8 | bytes[index + 2];
+      output[chunk] = encodedPairs[combined >> 12] + encodedPairs[combined & 4095];
+      chunk += 1;
+    }
+    if (bytes.length - completeLength === 1) {
+      output[chunk] = `${encodedPairs[bytes[completeLength] << 4]}==`;
+    } else if (bytes.length - completeLength === 2) {
+      const combined = bytes[completeLength] << 8 | bytes[completeLength + 1];
+      output[chunk] = `${encodedPairs[combined >> 4]}${alphabet[(combined & 15) << 2]}=`;
+    }
+    return output.join("");
+  }
+
+  // src/schema.js
   var schema = new Schema2({
     nodes: {
       doc: { content: "block+" },
@@ -13158,7 +13042,10 @@ ${err.toString()}`);
           widthMode: { default: "normal" }
         }
       },
-      column: { content: "block+" },
+      column: {
+        content: "block+",
+        attrs: { width: { default: null } }
+      },
       image: mediaNodeAttrs(),
       video: mediaNodeAttrs(),
       audio: mediaNodeAttrs(),
@@ -13176,6 +13063,10 @@ ${err.toString()}`);
         mime: { default: null },
         size: { default: null },
         attachmentId: { default: null }
+      }),
+      base: leafBlockAttrs({
+        pageId: { default: null },
+        pendingKey: { default: null }
       }),
       pageBreak: leafBlockAttrs(),
       subpages: leafBlockAttrs(),
@@ -13255,6 +13146,7 @@ ${err.toString()}`);
       colspan: { default: 1 },
       rowspan: { default: 1 },
       colwidth: { default: null },
+      backgroundColor: { default: null },
       backgroundColorName: { default: null }
     };
   }
@@ -13262,6 +13154,7 @@ ${err.toString()}`);
     return leafBlockAttrs({
       src: { default: null },
       alt: { default: null },
+      title: { default: null },
       attachmentId: { default: null },
       size: { default: null },
       width: { default: null },
@@ -13292,6 +13185,406 @@ ${err.toString()}`);
       align: { default: null }
     });
   }
+
+  // src/strict-mapping.js
+  var hashedMarkName = /(.*)(--[a-zA-Z0-9+/=]{8})$/;
+  var UnsupportedContentError = class extends Error {
+    constructor(names) {
+      super(`The shared document contains unsupported content: ${names.join(", ")}`);
+      this.name = "DocmostlyUnsupportedContentError";
+      this.unsupportedContent = names;
+    }
+  };
+  function strictMappingFor(fragment) {
+    const meta = { mapping: /* @__PURE__ */ new Map(), isOMark: /* @__PURE__ */ new Map() };
+    const children2 = mappedChildren(fragment, meta);
+    return {
+      ...meta,
+      doc: schema.topNodeType.create(null, Fragment.fromArray(children2))
+    };
+  }
+  function nodeFromNativeJSON(document2) {
+    const names = unsupportedContent(document2);
+    if (names.length > 0) throw new UnsupportedContentError(names);
+    const node = schema.nodeFromJSON(document2);
+    copyUndeclaredAttributes(node, document2);
+    return node;
+  }
+  function unsupportedContent(document2) {
+    const names = /* @__PURE__ */ new Set();
+    const visit = (node, isRoot) => {
+      if (!isKnownNodeName(node.type) && !(isRoot && node.type === "doc") && node.type !== "text") {
+        names.add(String(node.type));
+      }
+      if (node.type === "text" && typeof node.text !== "string") names.add("text");
+      for (const mark of node.marks ?? []) {
+        if (!schema.marks[mark.type]) names.add(String(mark.type));
+      }
+      for (const child of node.content ?? []) visit(child, false);
+    };
+    visit(document2, true);
+    return [...names].sort();
+  }
+  function isKnownNodeName(name) {
+    const type = schema.nodes[name];
+    return Boolean(type) && !type.isText && type !== schema.topNodeType;
+  }
+  function mappedChildren(parent, meta) {
+    return parent.toArray().flatMap((child) => {
+      if (child instanceof YXmlElement) return [mappedElement(child, meta)];
+      if (child instanceof YXmlText) return mappedText(child, meta);
+      throw new UnsupportedContentError([child?.constructor?.name ?? "content"]);
+    });
+  }
+  function mappedElement(element2, meta) {
+    if (!isKnownNodeName(element2.nodeName)) throw new UnsupportedContentError([element2.nodeName]);
+    const type = schema.nodes[element2.nodeName];
+    const attributes = element2.getAttributes();
+    const node = type.create(attributes, mappedChildren(element2, meta));
+    assignUndeclaredAttributes(node.attrs, attributes);
+    meta.mapping.set(element2, node);
+    return node;
+  }
+  function mappedText(text2, meta) {
+    return text2.toDelta().map((run) => {
+      if (typeof run.insert !== "string") throw new UnsupportedContentError(["embedded content"]);
+      return schema.text(run.insert, mappedMarks(run.attributes, meta));
+    });
+  }
+  function mappedMarks(attributes, meta) {
+    return Object.keys(attributes ?? {}).map((key) => {
+      const name = hashedMarkName.exec(key)?.[1] ?? key;
+      if (!schema.marks[name]) throw new UnsupportedContentError([name]);
+      if (name !== key) meta.isOMark.set(schema.marks[name], true);
+      return markWithAttributes(schema.marks[name], attributes[key]);
+    });
+  }
+  function markWithAttributes(type, attributes) {
+    const mark = type.create(attributes ?? {});
+    assignUndeclaredAttributes(mark.attrs, attributes);
+    return mark;
+  }
+  function copyUndeclaredAttributes(node, json) {
+    if (node.isText) {
+      if (json.marks?.some((mark) => hasUndeclaredAttributes(schema.marks[mark.type], mark.attrs))) {
+        node.marks = Mark.setFrom(
+          json.marks.map((mark) => markWithAttributes(schema.marks[mark.type], mark.attrs))
+        );
+      }
+      return;
+    }
+    if (hasUndeclaredAttributes(node.type, json.attrs)) assignUndeclaredAttributes(node.attrs, json.attrs);
+    for (let index = 0; index < node.childCount; index += 1) {
+      copyUndeclaredAttributes(node.child(index), json.content[index]);
+    }
+  }
+  function hasUndeclaredAttributes(type, attributes) {
+    for (const key in attributes) {
+      if (!(key in type.attrs) && attributes[key] !== null) return true;
+    }
+    return false;
+  }
+  function assignUndeclaredAttributes(target, attributes) {
+    for (const key in attributes) {
+      if (!(key in target) && attributes[key] !== null && attributes[key] !== void 0) {
+        target[key] = attributes[key];
+      }
+    }
+  }
+
+  // src/content-preservation.js
+  var nativeMarkAttributes = {
+    link: ["href", "internal"],
+    highlight: ["color", "colorName"],
+    textStyle: ["color"],
+    comment: ["commentId", "resolved"]
+  };
+  function preserveContent(current, next) {
+    if (!hasDroppedContent(current)) return;
+    const matches = { textBlocks: /* @__PURE__ */ new Set(), unchanged: /* @__PURE__ */ new Set() };
+    matchNodes(current, next, matches);
+    preserveMovedTextBlocks(current, next, matches.textBlocks);
+    preserveRemainingMarks(current, next, matches.unchanged);
+  }
+  function hasDroppedContent(node) {
+    if (hasUndeclaredAttributes2(node)) return true;
+    if (node.isText) return node.marks.some(isDroppedMark);
+    return someChild(node, hasDroppedContent);
+  }
+  function hasUndeclaredAttributes2(node) {
+    return undeclaredAttributes(node).length > 0;
+  }
+  function undeclaredAttributes(node) {
+    return Object.keys(node.attrs).filter((key) => !(key in node.type.attrs));
+  }
+  function isDroppedMark(mark) {
+    return isInvisibleMark(mark) || Object.keys(mark.attrs).some((key) => isDroppedMarkAttribute(mark, key));
+  }
+  function isDroppedMarkAttribute(mark, key) {
+    const value = mark.attrs[key];
+    if (value === null || value === void 0) return false;
+    if (mark.type.name === "link" && key === "internal") return value === false;
+    return !(nativeMarkAttributes[mark.type.name] ?? []).includes(key);
+  }
+  function isInvisibleMark(mark) {
+    if (mark.type.name === "link") {
+      return !/^(https?:|mailto:|\/|#)/i.test(String(mark.attrs.href ?? ""));
+    }
+    if (mark.type.name === "highlight") {
+      return typeof mark.attrs.color !== "string" && typeof mark.attrs.colorName !== "string";
+    }
+    return false;
+  }
+  function matchNodes(current, next, matches, isUnchanged = false) {
+    if (current.type === next.type) preserveNodeAttributes(current, next);
+    if (current.isTextblock && next.isTextblock) {
+      matches.textBlocks.add(current).add(next);
+      if (isUnchanged) {
+        next.content = current.content;
+        matches.unchanged.add(next);
+      } else {
+        preserveInlineContent(current, next);
+      }
+      return;
+    }
+    const currentChildren = children(current);
+    const nextChildren = children(next);
+    const match2 = (left, right, isUnchanged2) => matchNodes(left, right, matches, isUnchanged2);
+    while (currentChildren.length && nextChildren.length && looksSame(currentChildren[0], nextChildren[0])) {
+      match2(currentChildren.shift(), nextChildren.shift(), true);
+    }
+    while (currentChildren.length && nextChildren.length && looksSame(currentChildren.at(-1), nextChildren.at(-1))) {
+      match2(currentChildren.pop(), nextChildren.pop(), true);
+    }
+    const nextByID = nodesByID(nextChildren);
+    const currentByID = nodesByID(currentChildren);
+    for (const [id2, currentNode] of currentByID) {
+      const nextNode = nextByID.get(id2);
+      if (!nextNode) continue;
+      match2(currentNode, nextNode);
+      currentChildren.splice(currentChildren.indexOf(currentNode), 1);
+      nextChildren.splice(nextChildren.indexOf(nextNode), 1);
+    }
+    for (const type of new Set(currentChildren.map((node) => node.type))) {
+      const removed = currentChildren.filter((node) => node.type === type);
+      const added = nextChildren.filter((node) => node.type === type);
+      if (removed.length === added.length) {
+        removed.forEach((node, index) => match2(node, added[index]));
+      } else if (added.length > 0) {
+        requireNoLostAttributes(removed, added);
+      }
+    }
+  }
+  function nodesByID(nodes) {
+    const result = /* @__PURE__ */ new Map();
+    const repeated = /* @__PURE__ */ new Set();
+    for (const node of nodes) {
+      const id2 = node.attrs.id;
+      if (id2 === null || id2 === void 0) continue;
+      if (result.has(id2)) repeated.add(id2);
+      result.set(id2, node);
+    }
+    for (const id2 of repeated) result.delete(id2);
+    return result;
+  }
+  function requireNoLostAttributes(removed, added) {
+    const remaining = countedAttributes(added);
+    for (const [key, count] of countedAttributes(removed)) {
+      if ((remaining.get(key) ?? 0) < count) {
+        throw new UnsupportedContentError([JSON.parse(key).slice(0, 2).join(".")]);
+      }
+    }
+  }
+  function countedAttributes(nodes) {
+    const counts = /* @__PURE__ */ new Map();
+    const visit = (node) => {
+      for (const name of undeclaredAttributes(node)) {
+        const key = JSON.stringify([node.type.name, name, node.attrs[name]]);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      node.forEach(visit);
+    };
+    nodes.forEach(visit);
+    return counts;
+  }
+  function looksSame(current, next) {
+    if (current.type !== next.type || !hasSameNativeAttributes(current, next)) return false;
+    if (current.isTextblock) {
+      return current.content.eq(next.content) || JSON.stringify(nativeRuns(current)) === JSON.stringify(nativeRuns(next));
+    }
+    if (current.childCount !== next.childCount) return false;
+    return children(current).every((child, index) => looksSame(child, next.child(index)));
+  }
+  function hasSameNativeAttributes(current, next) {
+    return Object.keys(current.type.attrs).every((key) => {
+      const left = current.attrs[key] ?? null;
+      const right = next.attrs[key] ?? null;
+      if (key === "id" && left === null) return true;
+      if (key === "textAlign" && (left ?? "left") === (right ?? "left")) return true;
+      return left === right || JSON.stringify(left) === JSON.stringify(right);
+    });
+  }
+  function nativeRuns(textBlock) {
+    const runs = [];
+    textBlock.forEach((node) => {
+      if (!node.isText) {
+        runs.push([node.type.name, declaredAttributes(node)]);
+        return;
+      }
+      const marks = node.marks.filter((mark) => !isInvisibleMark(mark)).map(nativeMarkKey).sort().join();
+      const previous = runs.at(-1);
+      if (previous?.length === 3 && previous[1] === marks) {
+        previous[2] += node.text;
+      } else {
+        runs.push(["text", marks, node.text]);
+      }
+    });
+    return runs;
+  }
+  function declaredAttributes(node) {
+    return Object.keys(node.type.attrs).map((key) => node.attrs[key] ?? null);
+  }
+  function nativeMarkKey(mark) {
+    const attributes = Object.keys(mark.attrs).filter((key) => (mark.attrs[key] ?? null) !== null && !isDroppedMarkAttribute(mark, key)).sort().map((key) => [key, mark.attrs[key]]);
+    return JSON.stringify([mark.type.name, attributes]);
+  }
+  function preserveNodeAttributes(current, next) {
+    const missing = undeclaredAttributes(current).filter((key) => (next.attrs[key] ?? null) === null);
+    if (missing.length === 0) return;
+    next.attrs = Object.assign(/* @__PURE__ */ Object.create(null), next.attrs);
+    for (const key of missing) next.attrs[key] = current.attrs[key];
+  }
+  function preserveInlineContent(current, next) {
+    const ranges = [];
+    current.forEach((node, offset) => {
+      if (!node.isText) {
+        if (hasUndeclaredAttributes2(node)) ranges.push({ from: offset, to: offset + 1, node });
+        return;
+      }
+      for (const mark of node.marks.filter(isDroppedMark)) {
+        ranges.push({ from: offset, to: offset + node.nodeSize, mark });
+      }
+    });
+    if (ranges.length === 0) return;
+    const moved = movedRange(inlineText(current), inlineText(next));
+    for (const { from: from2, to, node, mark } of ranges) {
+      const start = moved.start(from2);
+      const end = moved.end(to);
+      if (start >= end) continue;
+      if (node) {
+        preserveInlineNodeAttributes(node, next, start);
+      } else if (isInvisibleMark(mark)) {
+        addMark(mark, next, start, end);
+      } else {
+        const key = nativeMarkKey(mark);
+        replaceMarks(next, (candidate, child, offset) => candidate === key && offset < end && offset + child.nodeSize > start ? mark : void 0);
+      }
+    }
+  }
+  function inlineText(textBlock) {
+    let text2 = "";
+    textBlock.forEach((node) => {
+      text2 += node.isText ? node.text : "\uFFFC".repeat(node.nodeSize);
+    });
+    return text2;
+  }
+  function movedRange(before, after) {
+    const shortest = Math.min(before.length, after.length);
+    let prefix = 0;
+    while (prefix < shortest && before[prefix] === after[prefix]) prefix += 1;
+    let suffix = 0;
+    while (suffix < shortest - prefix && before[before.length - suffix - 1] === after[after.length - suffix - 1]) suffix += 1;
+    const editEnd = before.length - suffix;
+    const shift = after.length - before.length;
+    return {
+      start: (position) => {
+        if (position < prefix) return position;
+        return position >= editEnd ? position + shift : editEnd + shift;
+      },
+      end: (position) => {
+        if (position <= prefix) return position;
+        return position >= editEnd ? position + shift : prefix;
+      }
+    };
+  }
+  function preserveInlineNodeAttributes(node, textBlock, position) {
+    textBlock.forEach((child, offset) => {
+      if (offset === position && child.type === node.type) preserveNodeAttributes(node, child);
+    });
+  }
+  function addMark(mark, textBlock, start, end) {
+    const pieces = [];
+    textBlock.forEach((child, offset) => {
+      const from2 = Math.max(start - offset, 0);
+      const to = Math.min(end - offset, child.nodeSize);
+      if (!child.isText || from2 >= to || child.marks.some((other) => other.type === mark.type)) {
+        pieces.push(child);
+        return;
+      }
+      if (from2 > 0) pieces.push(child.cut(0, from2));
+      pieces.push(child.cut(from2, to).mark(mark.addToSet(child.marks)));
+      if (to < child.nodeSize) pieces.push(child.cut(to));
+    });
+    textBlock.content = Fragment.fromArray(pieces);
+  }
+  function replaceMarks(textBlock, find2) {
+    textBlock.forEach((child, offset) => {
+      if (!child.isText || child.marks.length === 0) return;
+      let isChanged = false;
+      const marks = child.marks.map((mark) => {
+        const replacement = isDroppedMark(mark) ? void 0 : find2(nativeMarkKey(mark), child, offset);
+        isChanged || (isChanged = Boolean(replacement));
+        return replacement ?? mark;
+      });
+      if (isChanged) child.marks = marks;
+    });
+  }
+  function preserveMovedTextBlocks(current, next, matchedTextBlocks) {
+    const currentByID = nodesByID(textBlocks(current));
+    for (const [id2, nextBlock] of nodesByID(textBlocks(next))) {
+      const currentBlock = currentByID.get(id2);
+      if (!currentBlock || matchedTextBlocks.has(currentBlock) || matchedTextBlocks.has(nextBlock)) continue;
+      if (currentBlock.type === nextBlock.type) preserveNodeAttributes(currentBlock, nextBlock);
+      preserveInlineContent(currentBlock, nextBlock);
+    }
+  }
+  function preserveRemainingMarks(current, next, unchanged) {
+    const marks = /* @__PURE__ */ new Map();
+    for (const textBlock of textBlocks(current)) {
+      textBlock.forEach((node) => {
+        for (const mark of node.marks.filter(isDroppedMark)) {
+          const key = nativeMarkKey(mark);
+          if (!marks.has(key)) marks.set(key, mark);
+        }
+      });
+    }
+    if (marks.size === 0) return;
+    for (const textBlock of textBlocks(next)) {
+      if (!unchanged.has(textBlock)) replaceMarks(textBlock, (key) => marks.get(key));
+    }
+  }
+  function textBlocks(node) {
+    const result = [];
+    node.descendants((child) => {
+      if (child.isTextblock) result.push(child);
+      return !child.isTextblock;
+    });
+    return result;
+  }
+  function children(node) {
+    const result = [];
+    node.forEach((child) => result.push(child));
+    return result;
+  }
+  function someChild(node, predicate) {
+    for (let index = 0; index < node.childCount; index += 1) {
+      if (predicate(node.child(index))) return true;
+    }
+    return false;
+  }
+
+  // src/docmostly-crdt-runtime.js
+  var fragmentName = "default";
   globalThis.docmostlyCRDT = {
     createDocument(seed) {
       return new DocmostlyCRDTDocument(seed);
@@ -13306,7 +13599,11 @@ ${err.toString()}`);
       this.snapshots = [];
       this.ydoc = new Doc();
       this.fragment = this.ydoc.getXmlFragment(fragmentName);
+      this.selectionMapping = null;
+      this.didChange = false;
       this.ydoc.on("update", (update, origin) => {
+        this.selectionMapping = null;
+        this.didChange = true;
         if (origin === this.localOrigin) {
           this.localUpdates.push(base64FromBytes(update));
         }
@@ -13328,14 +13625,21 @@ ${err.toString()}`);
       }
     }
     applyRemoteUpdate(update) {
+      this.didChange = false;
       applyUpdate(this.ydoc, bytesFromBase64(update), this.remoteOrigin);
-      this.enqueueSnapshot();
+      this.snapshots.push({
+        ...this.currentSnapshot(),
+        ...!this.didChange && { changesDocument: false }
+      });
     }
     currentSnapshot() {
+      const document2 = yDocToProsemirrorJSON(this.ydoc, fragmentName);
+      const unsupported = unsupportedContent(document2);
       return {
         title: null,
-        document: yDocToProsemirrorJSON(this.ydoc, fragmentName),
-        updatedAt: null
+        document: document2,
+        updatedAt: null,
+        ...unsupported.length > 0 && { unsupportedContent: unsupported }
       };
     }
     integrateLocalChange(change) {
@@ -13401,31 +13705,23 @@ ${err.toString()}`);
     }
     applyDocument(title, document2, origin) {
       this.title = title;
-      const nextDoc = schema.nodeFromJSON(normalizedDocument(document2));
+      const mappingState = strictMappingFor(this.fragment);
+      const nextDoc = nodeFromNativeJSON(normalizedDocument(document2));
+      preserveContent(mappingState.doc, nextDoc);
       const transactionTarget = {
         transact: (operation) => this.ydoc.transact(operation, origin)
       };
-      updateYFragment(transactionTarget, this.fragment, nextDoc, this.mappingState());
+      updateYFragment(transactionTarget, this.fragment, nextDoc, mappingState);
     }
-    enqueueSnapshot() {
-      this.snapshots.push({
-        title: null,
-        document: yDocToProsemirrorJSON(this.ydoc, fragmentName),
-        updatedAt: null
-      });
-    }
+    /** Read-only mapping for encoding and resolving selections, reused until the document changes. */
     mappingState() {
-      return mappingStateFor(this.fragment);
+      if (!this.selectionMapping) {
+        const mappingState = strictMappingFor(this.fragment);
+        this.selectionMapping = { ...mappingState, textBlocks: textBlocks2(mappingState.doc) };
+      }
+      return this.selectionMapping;
     }
   };
-  function mappingStateFor(fragment) {
-    const state = initProseMirrorDoc(fragment, schema);
-    return {
-      mapping: state.mapping,
-      isOMark: state.meta.isOMark,
-      textBlocks: textBlocks(state.doc)
-    };
-  }
   function normalizedDocument(document2) {
     if (!document2 || typeof document2 !== "object") {
       return { type: "doc", content: [{ type: "paragraph" }] };
@@ -13435,7 +13731,7 @@ ${err.toString()}`);
     }
     return { ...document2, type: "doc" };
   }
-  function textBlocks(inDocument) {
+  function textBlocks2(inDocument) {
     const blocks = [];
     inDocument.descendants((node, position) => {
       if (isNativeTextBlock(node)) {
@@ -13500,39 +13796,5 @@ ${err.toString()}`);
       client: value.client,
       clock: value.clock
     };
-  }
-  function bytesFromBase64(base64) {
-    if (!base64) return new Uint8Array();
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    const cleaned = String(base64).replace(/=+$/, "");
-    const bytes = [];
-    let buffer = 0;
-    let bits = 0;
-    for (const char of cleaned) {
-      const value = chars.indexOf(char);
-      if (value < 0) continue;
-      buffer = buffer << 6 | value;
-      bits += 6;
-      if (bits >= 8) {
-        bits -= 8;
-        bytes.push(buffer >> bits & 255);
-      }
-    }
-    return new Uint8Array(bytes);
-  }
-  function base64FromBytes(bytes) {
-    const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let output = "";
-    for (let index = 0; index < bytes.length; index += 3) {
-      const first = bytes[index];
-      const second = index + 1 < bytes.length ? bytes[index + 1] : 0;
-      const third = index + 2 < bytes.length ? bytes[index + 2] : 0;
-      const combined = first << 16 | second << 8 | third;
-      output += chars[combined >> 18 & 63];
-      output += chars[combined >> 12 & 63];
-      output += index + 1 < bytes.length ? chars[combined >> 6 & 63] : "=";
-      output += index + 2 < bytes.length ? chars[combined & 63] : "=";
-    }
-    return output;
   }
 })();

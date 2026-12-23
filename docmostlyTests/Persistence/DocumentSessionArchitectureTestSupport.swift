@@ -70,10 +70,7 @@ final class SessionTestDocumentEngine: NativeEditorCRDTDocumentEngine {
         localSequence += 1
         let update = Data("local-\(localSequence)".utf8)
         return NativeEditorCRDTCommittedSave(
-            result: NativeEditorCRDTSaveResult(
-                title: title,
-                documentStateUpdate: try await encodeDocumentState()
-            ),
+            result: NativeEditorCRDTSaveResult(title: title),
             updates: [update]
         )
     }

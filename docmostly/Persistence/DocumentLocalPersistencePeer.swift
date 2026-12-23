@@ -4,6 +4,8 @@ import SwiftData
 
 actor DocumentLocalPersistencePeer {
     static let migrationVersion = 1
+    /// Logs written by earlier versions can hold any number of emptied rows. Clear them gradually.
+    private static let maximumRowsDeletedPerCompaction = 2_000
 
     private let modelContainer: ModelContainer
     private let compactionFaultInjector: (any DocumentCompactionFaultInjector)?
@@ -41,8 +43,7 @@ actor DocumentLocalPersistencePeer {
         } else {
             min(document.snapshotSequence, document.recoverySnapshotSequence)
         }
-        let updates = try fetchUpdates(key, in: context)
-            .filter { $0.sequence > earliestSnapshotSequence && $0.payload != nil }
+        let updates = try fetchUpdates(key, after: earliestSnapshotSequence, in: context)
             .compactMap(Self.storedUpdate)
         return DocumentStoredState(
             snapshot: document.snapshot,
@@ -94,7 +95,7 @@ actor DocumentLocalPersistencePeer {
     ) throws -> CommittedDocumentUpdate {
         let digest = Self.digest(payload)
         let context = ModelContext(modelContainer)
-        if let existing = try fetchUpdates(key, digest: digest, in: context).first {
+        if let existing = try fetchUpdate(key, digest: digest, in: context) {
             return CommittedDocumentUpdate(
                 key: key,
                 sequence: existing.sequence,
@@ -150,35 +151,32 @@ actor DocumentLocalPersistencePeer {
     }
 
     func pendingLocalUpdates(_ key: DocumentStoreKey) throws -> [DocumentStoredUpdate] {
-        try fetchUpdates(key, in: ModelContext(modelContainer))
-            .filter { update in
-                (update.origin == .local || update.origin == .migration) &&
-                    update.isPushed == false &&
-                    update.payload != nil
-            }
+        try fetchUnpushedUpdates(key, in: ModelContext(modelContainer))
             .compactMap(Self.storedUpdate)
     }
 
-    func markPushed(_ payload: Data, key: DocumentStoreKey) throws {
+    /// Whether this document has edits the server may not have: unsent updates or a retained draft.
+    /// Reads the store only, so it needs neither a session nor a JavaScript runtime.
+    func hasUnsentChanges(_ key: DocumentStoreKey) throws -> Bool {
         let context = ModelContext(modelContainer)
-        let digest = Self.digest(payload)
-        let matches = try fetchUpdates(key, digest: digest, in: context)
-        guard matches.isEmpty == false else { return }
-        let safelyCoveredSequence: Int64
-        if let document = try fetchDocument(key, in: context),
-           document.snapshot != nil,
-           document.recoverySnapshot != nil {
-            safelyCoveredSequence = min(document.snapshotSequence, document.recoverySnapshotSequence)
-        } else {
-            safelyCoveredSequence = 0
+        if try fetchDocument(key, in: context)?.retainedDraftData != nil {
+            return true
         }
+        return try fetchUnpushedUpdates(key, limit: 1, in: context).isEmpty == false
+    }
 
-        let maximumSequence = matches.reduce(Int64(0)) { result, update in
+    func markPushed(_ payloads: [Data], key: DocumentStoreKey) throws {
+        let context = ModelContext(modelContainer)
+        let digests = Set(payloads.map(Self.digest))
+        let matches = try fetchUnpushedUpdates(key, in: context).filter { digests.contains($0.digest) }
+        guard let maximumSequence = matches.map(\.sequence).max() else { return }
+        let safelyCoveredSequence = Self.safelyCoveredSequence(try fetchDocument(key, in: context))
+
+        for update in matches {
             update.isPushed = true
             if update.sequence <= safelyCoveredSequence {
-                update.payload = nil
+                context.delete(update)
             }
-            return max(result, update.sequence)
         }
         let peer = try fetchOrInsertPeerState(key, in: context)
         peer.pushedLocalSequence = max(peer.pushedLocalSequence, maximumSequence)
@@ -194,26 +192,12 @@ actor DocumentLocalPersistencePeer {
         try context.save()
     }
 
-    func metrics(_ key: DocumentStoreKey) throws -> DocumentStoreMetrics {
-        let context = ModelContext(modelContainer)
-        let document = try fetchDocument(key, in: context)
-        let updates = try fetchUpdates(key, in: context).filter { update in
-            update.sequence > (document?.snapshotSequence ?? 0) && update.payload != nil
-        }
-        return DocumentStoreMetrics(
-            uncompactedUpdateCount: updates.count,
-            uncompactedByteCount: updates.reduce(0) { $0 + ($1.payload?.count ?? 0) },
-            lastCommittedSequence: max(0, (document?.nextSequence ?? 1) - 1)
-        )
-    }
-
     func compact(_ key: DocumentStoreKey, snapshot: Data, through sequence: Int64) async throws {
         guard snapshot.isEmpty == false else { return }
         let context = ModelContext(modelContainer)
         guard let document = try fetchDocument(key, in: context) else { return }
         guard sequence >= document.snapshotSequence else { return }
 
-        let updates = try fetchUpdates(key, in: context)
         if let previousSnapshot = document.snapshot {
             document.recoverySnapshot = previousSnapshot
             document.recoverySnapshotSequence = document.snapshotSequence
@@ -225,10 +209,13 @@ actor DocumentLocalPersistencePeer {
         document.snapshotSequence = sequence
         document.compactedAt = .now
         document.updatedAt = .now
-        let safelyCoveredSequence = min(document.snapshotSequence, document.recoverySnapshotSequence)
-        for update in updates
-        where update.sequence <= safelyCoveredSequence && (update.isPushed || update.origin == .remote) {
-            update.payload = nil
+        for update in try fetchPushedUpdates(
+            key,
+            through: Self.safelyCoveredSequence(document),
+            limit: Self.maximumRowsDeletedPerCompaction,
+            in: context
+        ) {
+            context.delete(update)
         }
 
         try await compactionFaultInjector?.beforeCompactionCommit()
@@ -290,8 +277,7 @@ actor DocumentLocalPersistencePeer {
         let document = try fetchOrInsertDocument(key, in: context)
         guard document.migrationVersion < Self.migrationVersion else { return false }
 
-        let existingUpdates = try fetchUpdates(key, in: context)
-        let alreadySeeded = document.snapshot != nil || existingUpdates.isEmpty == false
+        let alreadySeeded = try document.snapshot != nil || hasUpdates(key, in: context)
         if alreadySeeded == false {
             if let snapshot = migration.snapshot, snapshot.isEmpty == false {
                 document.snapshot = snapshot
@@ -353,6 +339,12 @@ private extension DocumentLocalPersistencePeer {
         )
     }
 
+    /// Updates up to here are in both the current and the recovery snapshot.
+    static func safelyCoveredSequence(_ document: StoredDocument?) -> Int64 {
+        guard let document, document.snapshot != nil, document.recoverySnapshot != nil else { return 0 }
+        return min(document.snapshotSequence, document.recoverySnapshotSequence)
+    }
+
     static func digest(_ data: Data) -> String {
         let digits = Array("0123456789abcdef".utf8)
         let bytes = SHA256.hash(data: data).flatMap { byte in
@@ -399,44 +391,6 @@ private extension DocumentLocalPersistencePeer {
         let document = StoredDocument(key: key)
         context.insert(document)
         return document
-    }
-
-    func fetchUpdates(
-        _ key: DocumentStoreKey,
-        digest: String? = nil,
-        in context: ModelContext
-    ) throws -> [StoredDocumentUpdate] {
-        let schemaVersion = key.schemaVersion
-        let serverBaseURL = key.serverBaseURL
-        let userID = key.userID
-        let workspaceID = key.workspaceID
-        let pageID = key.pageID
-        let descriptor: FetchDescriptor<StoredDocumentUpdate>
-        if let digest {
-            descriptor = FetchDescriptor(
-                predicate: #Predicate { update in
-                    update.schemaVersion == schemaVersion &&
-                        update.serverBaseURL == serverBaseURL &&
-                        update.userID == userID &&
-                        update.workspaceID == workspaceID &&
-                        update.pageID == pageID &&
-                        update.digest == digest
-                },
-                sortBy: [SortDescriptor(\.sequence)]
-            )
-        } else {
-            descriptor = FetchDescriptor(
-                predicate: #Predicate { update in
-                    update.schemaVersion == schemaVersion &&
-                        update.serverBaseURL == serverBaseURL &&
-                        update.userID == userID &&
-                        update.workspaceID == workspaceID &&
-                        update.pageID == pageID
-                },
-                sortBy: [SortDescriptor(\.sequence)]
-            )
-        }
-        return try context.fetch(descriptor)
     }
 
     func fetchOrInsertPeerState(

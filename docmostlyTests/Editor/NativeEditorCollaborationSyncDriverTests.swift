@@ -10,8 +10,8 @@ struct NativeEditorCollaborationSyncDriverTests {
         let coordinator = NativeEditorCRDTSyncCoordinator(
             documentEngine: SessionTestDocumentEngine(),
             pendingLocalUpdatesProvider: { updates },
-            localUpdateDidAcknowledge: { update in
-                await acknowledgements.append(update)
+            localUpdatesDidAcknowledge: { updates in
+                await acknowledgements.append(contentsOf: updates)
             }
         )
         let driver = NativeEditorCollaborationSyncDriver(documentName: "page.page-1", coordinator: coordinator)
@@ -30,8 +30,8 @@ struct NativeEditorCollaborationSyncDriverTests {
         let coordinator = NativeEditorCRDTSyncCoordinator(
             documentEngine: SessionTestDocumentEngine(),
             pendingLocalUpdatesProvider: { [initialUpdate] },
-            localUpdateDidAcknowledge: { update in
-                await acknowledgements.append(update)
+            localUpdatesDidAcknowledge: { updates in
+                await acknowledgements.append(contentsOf: updates)
             }
         )
         let driver = NativeEditorCollaborationSyncDriver(documentName: "page.page-1", coordinator: coordinator)
@@ -98,8 +98,8 @@ struct NativeEditorCollaborationSyncDriverTests {
 private actor SyncAcknowledgementRecorder {
     private(set) var updates: [Data] = []
 
-    func append(_ update: Data) {
-        updates.append(update)
+    func append(contentsOf newUpdates: [Data]) {
+        updates.append(contentsOf: newUpdates)
     }
 }
 

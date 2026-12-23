@@ -298,9 +298,7 @@ private final class OfflineReplayCRDTSynchronizer: NativeEditorOfflineCRDTSynchr
         if try await coordinator.pendingLocalUpdates().isEmpty {
             _ = try await coordinator.receive(.stepTwo(Data([9])))
         }
-        for update in try await coordinator.pendingLocalUpdates() {
-            try await coordinator.recordLocalUpdateAcknowledged(update)
-        }
+        try await coordinator.recordLocalUpdatesAcknowledged(coordinator.pendingLocalUpdates())
     }
 }
 
@@ -353,7 +351,7 @@ private final class OfflineReplayCRDTDocumentEngine: NativeEditorCRDTDocumentEng
         document: NativeEditorDocument
     ) async throws -> NativeEditorCRDTSaveResult {
         state = preparedState
-        return NativeEditorCRDTSaveResult(documentStateUpdate: preparedState)
+        return NativeEditorCRDTSaveResult()
     }
 }
 
