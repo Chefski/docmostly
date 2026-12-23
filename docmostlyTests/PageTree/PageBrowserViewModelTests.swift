@@ -80,20 +80,108 @@ struct PageBrowserViewModelTests {
         #expect(provider.createdRequests == [PageBrowserProviderSpy.Request(spaceId: nil, userId: "user-1")])
     }
 
-    private static let space = DocmostSpace(
-        id: "space-1",
-        name: "Jumpseat",
-        description: nil,
-        logo: nil,
-        slug: "jumpseat",
-        hostname: nil,
-        creatorId: nil,
-        createdAt: nil,
-        updatedAt: nil,
-        memberCount: nil,
-        membership: nil,
-        settings: nil
-    )
+    @Test func switchingSpacesHidesThePreviousPagesAtOnce() async throws {
+        let provider = PageBrowserProviderSpy()
+        provider.recentPages = [Self.page(id: "recent-1", title: "Roadmap")]
+        let viewModel = PageBrowserViewModel()
+        await viewModel.load(space: Self.space, provider: provider)
+        let gate = RequestGate()
+        provider.recentsGate = gate
+
+        let refresh = Task { await viewModel.load(space: Self.space, provider: provider) }
+        await gate.waitForArrivals(1)
+        #expect(viewModel.items.map(\.title) == ["Roadmap"])
+
+        let otherSpace = Self.makeSpace(id: "space-2", name: "Other")
+        let switchLoad = Task { await viewModel.load(space: otherSpace, provider: provider) }
+        await gate.waitForArrivals(2)
+        #expect(viewModel.items.isEmpty)
+        #expect(viewModel.isLoading)
+
+        provider.recentPages = []
+        await gate.open()
+        await refresh.value
+        await switchLoad.value
+    }
+
+    @Test func switchingScopesHidesThePreviousPagesAtOnce() async throws {
+        let provider = PageBrowserProviderSpy()
+        let viewModel = PageBrowserViewModel()
+        viewModel.selectedScope = .favorites
+        provider.favorites = [Self.favorite(id: "favorite-1", title: "Launch Plan")]
+        await viewModel.load(space: Self.space, provider: provider)
+        let gate = RequestGate()
+        provider.recentsGate = gate
+
+        viewModel.selectedScope = .recentlyUpdated
+        let load = Task { await viewModel.load(space: Self.space, provider: provider) }
+        await gate.waitForArrivals()
+
+        #expect(viewModel.items.isEmpty)
+        await gate.open()
+        await load.value
+    }
+
+    @Test func savesReloadTheListOnceEditingPauses() async throws {
+        let pause = RequestGate()
+        let provider = PageBrowserProviderSpy()
+        let viewModel = PageBrowserViewModel(editReloader: EditingPauseReloader(waitForPause: {
+            await pause.pass()
+            try Task.checkCancellation()
+        }))
+        let reload: @MainActor () async -> Void = { await viewModel.load(space: Self.space, provider: provider) }
+        await viewModel.load(space: Self.space, provider: provider)
+
+        // Nothing was saved since the list loaded.
+        await viewModel.reloadAfterEdits(provider: provider, reload: reload)
+        #expect(await pause.arrivals == 0)
+
+        provider.pageEditRevision += 1
+        let firstSave = Task { await viewModel.reloadAfterEdits(provider: provider, reload: reload) }
+        await pause.waitForArrivals(1)
+        // The view restarts its task on the next save.
+        firstSave.cancel()
+        provider.pageEditRevision += 1
+        let secondSave = Task { await viewModel.reloadAfterEdits(provider: provider, reload: reload) }
+        await pause.waitForArrivals(2)
+        #expect(provider.recentRequests.count == 1)
+
+        await pause.open()
+        await firstSave.value
+        await secondSave.value
+        #expect(provider.recentRequests.count == 2)
+    }
+
+    @Test func savesBeforeTheFirstLoadDoNotLoadTheList() async throws {
+        let provider = PageBrowserProviderSpy()
+        provider.pageEditRevision = 3
+        let viewModel = PageBrowserViewModel(editReloader: EditingPauseReloader(waitForPause: { }))
+
+        await viewModel.reloadAfterEdits(provider: provider) {
+            await viewModel.load(space: Self.space, provider: provider)
+        }
+
+        #expect(provider.recentRequests.isEmpty)
+    }
+
+    private static let space = makeSpace(id: "space-1", name: "Jumpseat")
+
+    private static func makeSpace(id: String, name: String) -> DocmostSpace {
+        DocmostSpace(
+            id: id,
+            name: name,
+            description: nil,
+            logo: nil,
+            slug: id,
+            hostname: nil,
+            creatorId: nil,
+            createdAt: nil,
+            updatedAt: nil,
+            memberCount: nil,
+            membership: nil,
+            settings: nil
+        )
+    }
 
     private static func page(id: String, title: String) -> DocmostPage {
         DocmostPage(
@@ -169,6 +257,8 @@ private final class PageBrowserProviderSpy: PageBrowserProviding {
     }
 
     var currentPageBrowserUserID: String?
+    var pageEditRevision = 0
+    var recentsGate: RequestGate?
     var recentPages: [DocmostPage] = []
     var createdPages: [DocmostPage] = []
     var favorites: [DocmostFavorite] = []
@@ -182,7 +272,9 @@ private final class PageBrowserProviderSpy: PageBrowserProviding {
         limit: Int
     ) async throws -> PaginatedResponse<DocmostPage> {
         recentRequests.append(Request(spaceId: spaceId, userId: nil))
-        return Self.response(items: recentPages, limit: limit)
+        let pages = recentPages
+        await recentsGate?.pass()
+        return Self.response(items: pages, limit: limit)
     }
 
     func loadCreatedByPages(

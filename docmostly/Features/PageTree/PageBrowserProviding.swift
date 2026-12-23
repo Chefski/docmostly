@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 protocol PageBrowserProviding: AnyObject {
     var currentPageBrowserUserID: String? { get }
+    var pageEditRevision: Int { get }
 
     func loadRecentPages(
         spaceId: String?,

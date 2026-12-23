@@ -40,6 +40,9 @@ struct SidebarRootView: View {
         .task(id: pageBrowserTaskKey) {
             await loadPageBrowser()
         }
+        .task(id: appState.pageEditRevision) {
+            await pageBrowserViewModel.reloadAfterEdits(provider: appState, reload: loadPageBrowser)
+        }
         .pageOpenDestination()
     }
 
