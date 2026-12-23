@@ -217,6 +217,23 @@ struct NativeEditorMarkdownRoundTripTests {
         ]))
     }
 
+    @Test func quoteWithoutAParagraphKeepsItsContent() {
+        let quote = node("blockquote", [
+            node("bulletList", [node("listItem", [paragraph([text("one")])])]),
+            node("orderedList", [node("listItem", [paragraph([text("two")])])])
+        ])
+        let blocks = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [quote])).blocks
+        let pasted = NativeEditorMarkdownParser.blocks(from: NativeEditorMarkdownParser.markdown(from: blocks))
+
+        #expect(pasted.map { $0.rawNode?.withoutNodeIDs } == [quote.withoutNodeIDs])
+    }
+
+    @Test func calloutTextThatLooksLikeItsEndStaysInside() {
+        expectRoundTrip(node("callout", attrs: ["type": .string("info")], [
+            paragraph([text("Before"), node("hardBreak"), text(":::"), node("hardBreak"), text("after")])
+        ]))
+    }
+
     @Test func everythingInAListItemIsCopiedAndStaysVisible() {
         let list = node("bulletList", [
             node("listItem", [

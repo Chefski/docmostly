@@ -145,9 +145,11 @@ extension NativeEditorMarkdownParser {
         from html: String,
         dropsSinglePlainParagraph: Bool = true
     ) -> [ProseMirrorNode]? {
-        guard html.utf8.contains(UInt8(ascii: "<")) else { return nil }
+        guard html.utf8.contains(UInt8(ascii: "<")),
+              let containerMatches = parsingContainerContent({ htmlTableContainerContentMatches(from: html) }) else {
+            return nil
+        }
 
-        let containerMatches = htmlTableContainerContentMatches(from: html)
         let containerRanges = containerMatches.map(\.range)
         let preservedMatches = containerMatches +
             htmlTableTextBlockContentMatches(from: html, excluding: containerRanges) +

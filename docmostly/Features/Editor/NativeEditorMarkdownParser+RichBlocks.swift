@@ -236,8 +236,9 @@ extension NativeEditorMarkdownParser {
 
     /// The content of a callout or details block written in Markdown. The nested editor can edit any of these blocks.
     private static func markdownContainerNodes(from lines: [String]) -> [ProseMirrorNode] {
-        let nodes = NativeEditorDocument.nodes(from: blocks(fromLines: lines))
-        guard let text = NativeEditorSimpleContentSafety.plainBlockText(in: nodes) else { return nodes }
+        let nodes = parsingContainerContent { NativeEditorDocument.nodes(from: blocks(fromLines: lines)) }
+        let plainText = nodes.map(NativeEditorSimpleContentSafety.plainBlockText(in:)) ?? lines.joined(separator: "\n")
+        guard let text = plainText else { return nodes ?? [] }
         let content = NativeEditorDocument.inlineNodes(from: AttributedString(text))
         return [ProseMirrorNode(type: "paragraph", content: content)]
     }

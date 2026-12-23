@@ -32,6 +32,8 @@ extension NativeEditorMarkdownParser {
 
         let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmedText.isEmpty == false else { return false }
+        // `:::` would end the callout early.
+        guard trimmedText.contains(":::") == false else { return true }
         let importedBlocks = blocks(from: trimmedText)
         return importedBlocks.count != 1 || importedBlocks.first?.kind != .paragraph ||
             NativeEditorSimpleContentSafety.plainBlockText(
@@ -42,9 +44,13 @@ extension NativeEditorMarkdownParser {
     // MARK: - Quotes
 
     static func blockquoteMarkdown(from block: NativeEditorBlock, text: String) -> String {
-        // The block keeps the text that is edited, and its node everything else in the quote.
-        let node = NativeEditorDocument.blockquoteNode(from: block)
-        guard let content = node.content, content.count > 1 else { return blockquoteMarkdown(from: text) }
+        guard let quote = block.rawNode, quote.type == "blockquote" else { return blockquoteMarkdown(from: text) }
+
+        // The block keeps the text that is edited, and its node everything else in the quote. Without a node for the
+        // text, the block only shows what the other nodes hold.
+        let hasEditableText = quote.content?.contains(where: isTextContainer) == true
+        let node = hasEditableText ? NativeEditorDocument.blockquoteNode(from: block) : quote
+        guard let content = node.content, content.isEmpty == false else { return blockquoteMarkdown(from: text) }
         guard content.allSatisfy({ $0.type == "paragraph" }) else { return htmlTableCellContentMarkdown(from: node) }
 
         return blockquoteMarkdown(from: content.map(paragraphMarkdown(from:)).joined(separator: "\n\n"))
@@ -70,6 +76,10 @@ extension NativeEditorMarkdownParser {
         return NativeEditorDocument.blocks(from: node).first.map { ($0, body.endIndex) }
     }
 
+    private static func isTextContainer(_ node: ProseMirrorNode) -> Bool {
+        node.type == "paragraph" || node.type == "heading" || node.type == "codeBlock"
+    }
+
     // MARK: - List items
 
     /// What a list item holds besides its text and nested lists. Nested lists are blocks of their own.
@@ -77,9 +87,7 @@ extension NativeEditorMarkdownParser {
         guard let item = block.rawNode, item.type == "listItem" || item.type == "taskItem" else { return [] }
 
         var content = (item.content ?? []).filter { $0.isListContainer == false }
-        if let textIndex = content.firstIndex(where: {
-            $0.type == "paragraph" || $0.type == "heading" || $0.type == "codeBlock"
-        }) {
+        if let textIndex = content.firstIndex(where: isTextContainer) {
             content.remove(at: textIndex)
         }
         return content.map { child in

@@ -120,6 +120,23 @@ struct NativeEditorContainerMarkdownImportTests {
         #expect(text?.marks == [mark])
     }
 
+    @Test(arguments: [
+        ("<details>", "</details>"),
+        (#"<div data-type="callout">"#, "</div>"),
+        ("<blockquote>", "</blockquote>")
+    ])
+    func veryDeepNestingKeepsItsText(_ opening: String, _ closing: String) {
+        let depth = 400
+        let openings = Array(repeating: opening, count: depth)
+        let closings = Array(repeating: closing, count: depth)
+        let lines = openings + ["innermost text"] + closings
+        let blocks = NativeEditorMarkdownParser.blocks(from: lines.joined(separator: "\n"))
+        let nodes = NativeEditorDocument.nodes(from: blocks)
+
+        #expect(blocks.count == 1)
+        #expect(NativeEditorDocument.plainText(in: nodes).contains("innermost text"))
+    }
+
     @Test func textOnTheOpeningLineOfAContainerIsKept() throws {
         let block = try #require(NativeEditorMarkdownParser.blocks(from: """
         <div data-type="callout" data-callout-type="info"><p>First</p>

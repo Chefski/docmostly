@@ -39,6 +39,12 @@ extension NativeEditorMarkdownParser {
         return docmostInlineHTMLAttributes(from: String(trimmedLine[range]))
     }
 
+    /// What follows the opening tag at the start of a line.
+    static func textAfterOpeningHTMLTag(in line: String, tagName: String) -> String {
+        guard let range = openingHTMLTagRange(in: line, tagName: tagName) else { return "" }
+        return String(line[line.index(after: range.upperBound)...])
+    }
+
     static func firstHTMLTagAttributes(in line: String, tagName: String) -> [String: String]? {
         let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let range = openingHTMLTagRange(in: trimmedLine, tagName: tagName) else {

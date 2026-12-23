@@ -230,8 +230,8 @@ extension NativeEditorMarkdownParser {
             return ([inlineBody], bodyStartIndex)
         }
 
-        let textAfterOpening = openingLine.split(separator: ">", maxSplits: 1).dropFirst().first ?? ""
-        var bodyLines = textAfterOpening.allSatisfy(\.isWhitespace) ? [] : [String(textAfterOpening)]
+        let textAfterOpening = textAfterOpeningHTMLTag(in: openingLine, tagName: tagName)
+        var bodyLines = textAfterOpening.allSatisfy(\.isWhitespace) ? [] : [textAfterOpening]
         var depth = max(openingDepth, 1)
         var currentIndex = bodyStartIndex
         while currentIndex < lines.endIndex {
@@ -255,15 +255,13 @@ extension NativeEditorMarkdownParser {
     private static func inlineHTMLBody(in line: String, tagName: String) -> String? {
         guard
             containsHTMLClosingTag(in: line, tagName: tagName),
-            let openingEnd = line.firstIndex(of: ">"),
-            let closingRange = line.range(of: "</\(tagName)>", options: [.caseInsensitive, .backwards])
+            case let textAfterOpening = textAfterOpeningHTMLTag(in: line, tagName: tagName),
+            let closingRange = textAfterOpening.range(of: "</\(tagName)>", options: [.caseInsensitive, .backwards])
         else {
             return nil
         }
 
-        let bodyStart = line.index(after: openingEnd)
-        guard bodyStart <= closingRange.lowerBound else { return "" }
-        return String(line[bodyStart..<closingRange.lowerBound])
+        return String(textAfterOpening[..<closingRange.lowerBound])
     }
 
     private static func htmlLinePrefixBeforeClosingTag(in line: String, tagName: String) -> String? {
