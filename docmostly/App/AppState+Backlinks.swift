@@ -2,7 +2,7 @@ import Foundation
 
 extension AppState {
     func loadPageBacklinkCounts(pageId: String) async throws -> DocmostBacklinkCounts {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Backlinks require a network connection.")
         }
 
@@ -17,7 +17,7 @@ extension AppState {
         cursor: String? = nil,
         limit: Int = 25
     ) async throws -> PaginatedResponse<DocmostBacklinkPage> {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Backlinks require a network connection.")
         }
 

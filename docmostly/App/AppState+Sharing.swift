@@ -6,12 +6,12 @@ extension AppState {
         fallbackLinks: [DocmostAttachmentLink]
     ) async -> [DocmostAttachmentLink] {
         let incompleteLinks = fallbackLinks.filter { $0.createdAt == nil }
-        guard incompleteLinks.isEmpty == false, let apiClient, let session = sessionClient else {
+        guard incompleteLinks.isEmpty == false, let apiClient = sessionClient else {
             return fallbackLinks
         }
 
         let attachments = await Self.loadAttachments(ids: incompleteLinks.map(\.id), using: apiClient)
-        guard attachments.isEmpty == false, session.isCurrent else { return fallbackLinks }
+        guard attachments.isEmpty == false, apiClient.isCurrent else { return fallbackLinks }
 
         isOffline = false
         let links = fallbackLinks.map { link in
@@ -26,7 +26,7 @@ extension AppState {
     /// Loads attachment details a few at a time. Attachments that fail to load are left out.
     private static func loadAttachments(
         ids: [String],
-        using apiClient: DocmostAPIClient
+        using apiClient: SessionAPIClient
     ) async -> [String: DocmostAttachment] {
         let maximumConcurrentRequests = 6
         return await withTaskGroup(of: (String, DocmostAttachment?).self) { group in

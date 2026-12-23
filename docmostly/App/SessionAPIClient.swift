@@ -56,29 +56,56 @@ struct SessionAPIClient {
     /// Sends a change that the caller queues for later when the server cannot take it.
     ///
     /// Cancellation is reported as it is, because a cancelled change is still queued. If the session ends while the
-    /// change is in flight, a change that failed goes to the queue of the account that made it.
+    /// change is in flight, a change that failed goes to the queue of the account that made it. So does something the
+    /// user wrote when the server rejects the session, because the screen it was written on closes.
+    ///
+    /// `deliveryCheck` is stored with a comment that may have arrived although its answer did not.
     func sendChange<Value: Sendable>(
         queuedAs payload: OfflineMutationPayload,
+        deliveryCheck: CommentDeliveryCheck? = nil,
         _ request: (DocmostAPIClient) async throws -> Value
     ) async throws -> Value {
         do {
             guard isCurrent else { throw URLError(.cancelled) }
             let value = try await request(client)
             guard isCurrent else { throw CancellationError() }
+            await forgetChangesReplaced(by: payload)
+            guard isCurrent else { throw CancellationError() }
             return value
         } catch {
+            let isUnauthorizedContent = Self.isUnauthorized(error) && !payload.canDropAfterPermanentClientFailure
             guard isCurrent else {
-                if let scope, appState.canQueueOfflineMutation(after: error) {
-                    try await appState.enqueueOfflineMutation(payload, scope: scope)
+                if let scope, isUnauthorizedContent || appState.canQueueOfflineMutation(after: error) {
+                    try await appState.enqueueOfflineMutation(
+                        payload,
+                        scope: scope,
+                        deliveryCheck: RequestDelivery.mayHaveReachedServer(error) ? deliveryCheck : nil
+                    )
                 }
                 throw CancellationError()
+            }
+            if isUnauthorizedContent, let scope {
+                _ = try? await appState.enqueueOfflineMutation(payload, scope: scope)
             }
             await endSessionIfRejected(by: error)
             throw error
         }
     }
 
-    private func perform<Value: Sendable>(
+    /// Drops an older queued change to the same thing, which would undo the one the server just took.
+    private func forgetChangesReplaced(by payload: OfflineMutationPayload) async {
+        // A queued page update also stands for body edits, which a new title does not replace.
+        guard payload.kind != .updatePage, payload.coalescingKey != nil,
+              let scope, appState.pendingOfflineMutationCount > 0 else { return }
+        try? await appState.removeCoalescedOfflineMutations(for: payload, scope: scope)
+        await appState.refreshOfflineMutationCount()
+    }
+
+    /// Runs a request that is not described by an `Endpoint`.
+    ///
+    /// Pass `isSessionRequest: false` when the request goes to another server, whose 401 says nothing about ours.
+    func perform<Value: Sendable>(
+        isSessionRequest: Bool = true,
         _ request: (DocmostAPIClient) async throws -> Value
     ) async throws -> Value {
         guard isCurrent else { throw CancellationError() }
@@ -88,13 +115,19 @@ struct SessionAPIClient {
             return value
         } catch {
             guard isCurrent, AppState.isCancellation(error) == false else { throw CancellationError() }
-            await endSessionIfRejected(by: error)
+            if isSessionRequest {
+                await endSessionIfRejected(by: error)
+            }
             throw error
         }
     }
 
     private func endSessionIfRejected(by error: any Error) async {
-        guard appState.currentUser != nil, case APIError.httpStatus(401, _) = error else { return }
+        guard isCurrent, appState.currentUser != nil, Self.isUnauthorized(error) else { return }
         await appState.invalidateSession()
+    }
+
+    private static func isUnauthorized(_ error: any Error) -> Bool {
+        if case APIError.httpStatus(401, _) = error { true } else { false }
     }
 }

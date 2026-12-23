@@ -337,6 +337,28 @@ nonisolated enum OfflineMutationPayload: Codable, Equatable, Sendable {
         }
     }
 
+    /// The page this change belongs to. Changes to one page are sent in the order they were made.
+    var pageID: String? {
+        switch self {
+        case .updatePage(let pageId, _, _, _, _),
+                .updatePageCRDT(let pageId, _, _, _, _),
+                .updatePageMetadata(let pageId, _, _),
+                .createComment(_, let pageId, _, _, _, _, _),
+                .resolveComment(_, let pageId, _),
+                .addPageLabels(let pageId, _),
+                .removePageLabel(let pageId, _),
+                .watchPage(let pageId),
+                .unwatchPage(let pageId),
+                .movePage(let pageId, _, _),
+                .movePageToSpace(let pageId, _):
+            pageId
+        case .addFavorite(_, let pageId, _, _), .removeFavorite(_, let pageId, _, _):
+            pageId
+        case .watchSpace, .unwatchSpace:
+            nil
+        }
+    }
+
     /// Only mutations that do not carry newly-authored user content may be discarded after
     /// the server permanently rejects them. Keep this as an explicit allowlist so new payload
     /// types default to durable retention until their failure semantics are reviewed.
@@ -349,11 +371,15 @@ nonisolated enum OfflineMutationPayload: Codable, Equatable, Sendable {
                 .watchPage,
                 .unwatchPage,
                 .watchSpace,
-                .unwatchSpace,
+                .unwatchSpace:
+            true
+        case .updatePage,
+                .updatePageCRDT,
+                .updatePageMetadata,
+                .createComment,
+                .addPageLabels,
                 .movePage,
                 .movePageToSpace:
-            true
-        case .updatePage, .updatePageCRDT, .updatePageMetadata, .createComment, .addPageLabels:
             false
         }
     }
@@ -407,7 +433,7 @@ nonisolated enum OfflineMutationPayload: Codable, Equatable, Sendable {
         }
     }
 
-    private static func legacyCommentID(
+    static func legacyCommentID(
         pageId: String,
         content: String,
         type: DocmostCommentType,

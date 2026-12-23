@@ -97,11 +97,8 @@ struct CRDTEngineAttachmentTests {
         let scope = CacheScope(serverBaseURL: "https://docs.example.com", userID: "user-1")
         let container = DocmostlyModelContainer.make(isStoredInMemoryOnly: true)
         let context = ModelContext(container)
-        try CacheRepository(context: context).saveCRDTStateUpdate(
-            pageId: "page-1",
-            update: cachedState,
-            scope: scope
-        )
+        context.insert(CachedCRDTDocument(pageId: "page-1", stateUpdate: cachedState, scope: scope))
+        try context.save()
         let engine = CoordinatorReuseCRDTDocumentEngine()
         let appState = AppState(crdtDocumentEngineFactory: CRDTAttachmentEngineFactory(engine: engine))
         appState.configure(modelContext: context, modelContainer: container)

@@ -20,16 +20,8 @@ actor CacheReadRepository {
         try repository().loadEntirePageTree(spaceId: spaceId, scope: scope)
     }
 
-    func loadPageSnapshot(idOrSlugId: String, scope: CacheScope) throws -> CachedPageSnapshot? {
-        try repository().loadPageSnapshot(idOrSlugId: idOrSlugId, scope: scope)
-    }
-
     func loadEditablePage(idOrSlugId: String, scope: CacheScope) throws -> DocmostEditablePage? {
         try repository().loadEditablePage(idOrSlugId: idOrSlugId, scope: scope)
-    }
-
-    func loadCRDTStateUpdate(pageId: String, scope: CacheScope) throws -> Data? {
-        try repository().loadCRDTStateUpdate(pageId: pageId, scope: scope)
     }
 
     func loadAttachmentLinks(pageId: String, scope: CacheScope) throws -> [DocmostAttachmentLink] {
@@ -38,6 +30,15 @@ actor CacheReadRepository {
 
     func loadRecentPageValues(limit: Int, scope: CacheScope) throws -> [DocmostPage] {
         try repository().loadRecentPageValues(limit: limit, scope: scope)
+    }
+
+    func loadPages(
+        createdBy creatorID: String,
+        spaceId: String?,
+        limit: Int,
+        scope: CacheScope
+    ) throws -> [DocmostPage] {
+        try repository().loadPages(createdBy: creatorID, spaceId: spaceId, limit: limit, scope: scope)
     }
 
     func searchCachedPages(

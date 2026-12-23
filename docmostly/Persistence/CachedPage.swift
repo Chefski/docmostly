@@ -20,6 +20,8 @@ final class CachedPage {
     var hasRestriction: Bool?
     var cachedAt: Date = Date.now
     var lastOpenedAt: Date = Date.now
+    /// The plain text of the native document. Nil until the row was indexed, as for rows from earlier versions.
+    var searchText: String?
 
     init(
         page: DocmostPage,
@@ -56,7 +58,9 @@ final class CachedPage {
         slugId = editablePage.slugId
         title = editablePage.title
         proseMirrorJSONData = try? JSONEncoder().encode(editablePage.content ?? ProseMirrorDocument())
+        searchText = editablePage.content?.searchableText ?? ""
         icon = editablePage.icon
+        creatorId = editablePage.creator?.id
         spaceId = editablePage.spaceId
         updatedAt = editablePage.updatedAt
         canEdit = editablePage.permissions?.canEdit
@@ -73,6 +77,7 @@ final class CachedPage {
         title = editablePageMetadata.title
         proseMirrorJSONData = try? JSONEncoder().encode(ProseMirrorDocument())
         icon = editablePageMetadata.icon
+        creatorId = editablePageMetadata.creator?.id
         spaceId = editablePageMetadata.spaceId
         updatedAt = editablePageMetadata.updatedAt
         canEdit = editablePageMetadata.permissions?.canEdit
@@ -124,7 +129,9 @@ final class CachedPage {
         slugId = editablePage.slugId
         title = editablePage.title
         proseMirrorJSONData = try? JSONEncoder().encode(editablePage.content ?? ProseMirrorDocument())
+        searchText = editablePage.content?.searchableText ?? ""
         icon = editablePage.icon
+        creatorId = editablePage.creator?.id ?? creatorId
         spaceId = editablePage.spaceId
         updatedAt = editablePage.updatedAt
         canEdit = editablePage.permissions?.canEdit
@@ -137,6 +144,7 @@ final class CachedPage {
         slugId = editablePage.slugId
         title = editablePage.title
         icon = editablePage.icon
+        creatorId = editablePage.creator?.id ?? creatorId
         spaceId = editablePage.spaceId
         if let updatedAt = editablePage.updatedAt {
             self.updatedAt = updatedAt
@@ -152,7 +160,16 @@ final class CachedPage {
         let data = try JSONEncoder().encode(document)
         self.title = title
         proseMirrorJSONData = data
+        searchText = document.searchableText
         cachedAt = Date.now
+    }
+
+    /// Fills in the search text of a row an earlier version wrote.
+    ///
+    /// Earlier versions did not record when a page was opened, so the row also starts counting as unused only now.
+    func indexForSearch(at date: Date = .now) {
+        searchText = cachedProseMirrorDocument()?.searchableText ?? ""
+        cachedAt = date
     }
 
     func matches(editablePage: DocmostEditablePage) -> Bool {
@@ -161,13 +178,11 @@ final class CachedPage {
             title == editablePage.title &&
             cachedProseMirrorDocument() == (editablePage.content ?? ProseMirrorDocument()) &&
             icon == editablePage.icon &&
+            (editablePage.creator == nil || creatorId == editablePage.creator?.id) &&
             spaceId == editablePage.spaceId &&
             updatedAt == editablePage.updatedAt &&
-            permissions == editablePage.permissions
-    }
-
-    func snapshot() -> CachedPageSnapshot {
-        CachedPageSnapshot(page: asPage(), htmlContent: htmlContent)
+            permissions == editablePage.permissions &&
+            searchText != nil
     }
 
     func asPage() -> DocmostPage {
@@ -224,9 +239,4 @@ final class CachedPage {
         guard let proseMirrorJSONData else { return nil }
         return try? ProseMirrorDocument.decode(from: proseMirrorJSONData)
     }
-}
-
-nonisolated struct CachedPageSnapshot: Sendable {
-    let page: DocmostPage
-    let htmlContent: String
 }

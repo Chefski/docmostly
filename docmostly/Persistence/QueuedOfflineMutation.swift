@@ -14,6 +14,12 @@ final class QueuedOfflineMutation {
     var replayOrder: Int = 0
     var attemptCount: Int = 0
     var lastErrorMessage: String?
+    /// When a change that failed by itself is tried again. Nil while it has not failed since it was queued.
+    var nextAttemptAt: Date?
+    /// An encoded `CommentDeliveryCheck`. Nil while the change cannot have reached the server.
+    var deliveryCheckData: Data?
+    /// Set when the user discarded a page edit whose document could not be removed yet.
+    var discardedAt: Date?
 
     init(
         id: String = UUID().uuidString,

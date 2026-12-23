@@ -58,6 +58,8 @@ struct SettingsView: View {
             }
 
             Section("Offline") {
+                UnsentChangesSettingsRow()
+
                 Button("Clear Offline Cache", systemImage: "trash", role: .destructive, action: clearCache)
 
                 if let cacheMessage {

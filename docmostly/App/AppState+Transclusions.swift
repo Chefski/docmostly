@@ -20,7 +20,7 @@ extension AppState {
         _ references: [DocmostTransclusionReference]
     ) async throws -> [DocmostTransclusionLookupItem] {
         guard references.isEmpty == false else { return [] }
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Synced blocks require a network connection.")
         }
 

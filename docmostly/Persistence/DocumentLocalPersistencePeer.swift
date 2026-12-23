@@ -7,10 +7,13 @@ actor DocumentLocalPersistencePeer {
     /// Logs written by earlier versions can hold any number of emptied rows. Clear them gradually.
     private static let maximumRowsDeletedPerCompaction = 2_000
 
-    private let modelContainer: ModelContainer
+    let modelContainer: ModelContainer
     private let compactionFaultInjector: (any DocumentCompactionFaultInjector)?
     private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
+    /// Documents a session was opened for since launch. Such a session can go on adding updates that only make sense
+    /// on top of the stored state, so that state must not be removed.
+    private(set) var openedKeys: Set<DocumentStoreKey> = []
 
     init(
         modelContainer: ModelContainer,
@@ -21,6 +24,7 @@ actor DocumentLocalPersistencePeer {
     }
 
     func load(_ key: DocumentStoreKey) throws -> DocumentStoredState {
+        openedKeys.insert(key)
         let context = ModelContext(modelContainer)
         guard let document = try fetchDocument(key, in: context) else {
             return DocumentStoredState(
@@ -223,6 +227,7 @@ actor DocumentLocalPersistencePeer {
     }
 
     func legacyMigrationCandidate(_ key: DocumentStoreKey) throws -> DocumentLegacyMigrationCandidate? {
+        openedKeys.insert(key)
         let context = ModelContext(modelContainer)
         if let document = try fetchDocument(key, in: context),
            document.migrationVersion >= Self.migrationVersion {

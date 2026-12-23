@@ -178,7 +178,7 @@ struct NativeEditorCRDTSavesTests {
                 baseTitle: "Page"
             )
         ])
-        #expect(try await appState.cacheReader?.loadCRDTStateUpdate(pageId: "page-1", scope: scope) == nil)
+        #expect(try ModelContext(container).fetchCount(FetchDescriptor<CachedCRDTDocument>()) == 0)
     }
 }
 
