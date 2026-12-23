@@ -12,8 +12,7 @@ final class NativeRichEditorViewModel {
     var icon: String?
     var document = NativeEditorDocument() {
         didSet {
-            rebuildResolvedRemoteCursorIndex()
-            refreshSearchMatches()
+            refreshDerivedDocumentState()
         }
     }
     var isLoading = false
@@ -57,10 +56,9 @@ final class NativeRichEditorViewModel {
     var remoteCursors: [NativeEditorRemoteCursor] = []
     var resolvedRemoteCursors: [NativeEditorResolvedRemoteCursor] = [] {
         didSet {
-            rebuildResolvedRemoteCursorIndex()
+            rebuildRemotePresenceProjection()
         }
     }
-    var resolvedRemoteCursorsByBlockID: [UUID: [NativeEditorResolvedRemoteCursor]] = [:]
     var remotePresenceProjection = NativeEditorRemotePresenceProjection(
         document: NativeEditorDocument(),
         cursors: []
@@ -97,6 +95,8 @@ final class NativeRichEditorViewModel {
     @ObservationIgnored var redoStack: [NativeEditorHistorySnapshot] = []
     @ObservationIgnored var lastKnownSnapshot: NativeEditorHistorySnapshot?
     @ObservationIgnored var isApplyingHistory = false
+    @ObservationIgnored var documentBatchDepth = 0
+    @ObservationIgnored var hasStaleDerivedDocumentState = false
     @ObservationIgnored var crdtDocumentEngine: (any NativeEditorCRDTDocumentEngine)?
     @ObservationIgnored var documentSession: DocumentSession?
     @ObservationIgnored var crdtSyncCoordinator: NativeEditorCRDTSyncCoordinator?
@@ -287,12 +287,6 @@ final class NativeRichEditorViewModel {
         }
     }
 
-    func retryLoad(appState: AppState) {
-        Task {
-            await load(appState: appState)
-        }
-    }
-
     static func isCancelledLoadError(_ error: any Error) -> Bool {
         if error is CancellationError {
             return true
@@ -355,10 +349,6 @@ final class NativeRichEditorViewModel {
         notifyLocalAwarenessChanged()
     }
 
-    func clearBlockSelection() {
-        selectedBlockID = nil
-    }
-
     func showBlockControls(for blockID: UUID) {
         guard canEdit else { return }
         guard document.blocks.contains(where: { $0.id == blockID }) else { return }
@@ -367,11 +357,6 @@ final class NativeRichEditorViewModel {
         focusedTextInputBlockID = nil
         visibleBlockControlsID = blockID
         notifyLocalAwarenessChanged()
-    }
-
-    func hideBlockControls() {
-        visibleBlockControlsID = nil
-        selectedBlockID = nil
     }
 
     func recalculateDirty() {

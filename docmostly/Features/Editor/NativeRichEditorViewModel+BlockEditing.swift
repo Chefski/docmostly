@@ -248,8 +248,14 @@ extension NativeRichEditorViewModel {
         return NativeEditorInlineMark.activeMarks(for: block.selection, in: block.text).contains(mark)
     }
 
+    /// The marks for text typed into a block. Only the active block has any, so other rows skip the lookup.
     func typingInlineMarks(for blockID: UUID) -> Set<NativeEditorInlineMark> {
-        guard let block = document.blocks.first(where: { $0.id == blockID }) else { return [] }
+        guard
+            blockID == activeBlockID,
+            let block = document.blocks.first(where: { $0.id == blockID })
+        else {
+            return []
+        }
         if block.selection.hasSelectedRanges(in: block.text) == false,
            inlineTypingContext?.blockID == block.id {
             return inlineTypingContext?.marks ?? []

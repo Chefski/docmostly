@@ -13,6 +13,15 @@ nonisolated extension NativeEditorDocument {
         return [unsupportedBlock(from: node)]
     }
 
+    /// How many blocks `blocks(from:)` returns for a node, without building them.
+    static func blockCount(from node: ProseMirrorNode) -> Int {
+        guard node.isListContainer else { return 1 }
+        return (node.content ?? []).reduce(0) { count, item in
+            let nestedLists = (item.content ?? []).lazy.filter(\.isListContainer)
+            return count + 1 + nestedLists.reduce(0) { $0 + blockCount(from: $1) }
+        }
+    }
+
     static func textBlock(kind: NativeEditorBlockKind, node: ProseMirrorNode) -> NativeEditorBlock {
         let inlineContent = inlineContent(from: node.content ?? [])
         let needsRawPreservation = inlineContent.contains(where: \.requiresRawPreservation)

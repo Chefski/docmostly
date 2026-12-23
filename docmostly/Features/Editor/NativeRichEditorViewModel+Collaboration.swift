@@ -492,42 +492,10 @@ extension NativeRichEditorViewModel {
         return try? await crdtDocumentEngine.encodeInlineCommentSelection(for: selection)
     }
 
-    func resolvedCursorsForBlock(id blockID: UUID) -> [NativeEditorResolvedRemoteCursor] {
-        resolvedRemoteCursorsByBlockID[blockID] ?? []
-    }
-
-    func rebuildResolvedRemoteCursorIndex() {
-        remotePresenceProjection = NativeEditorRemotePresenceProjection(
-            document: document,
-            cursors: resolvedRemoteCursors
-        )
-
-        guard resolvedRemoteCursors.isEmpty == false, document.blocks.isEmpty == false else {
-            resolvedRemoteCursorsByBlockID = [:]
-            return
-        }
-
-        var blockIDsByIndex: [Int: UUID] = [:]
-        blockIDsByIndex.reserveCapacity(document.blocks.count)
-        for (index, block) in document.blocks.enumerated() {
-            blockIDsByIndex[index] = block.id
-        }
-
-        var cursorsByBlockID: [UUID: [NativeEditorResolvedRemoteCursor]] = [:]
-        for cursor in resolvedRemoteCursors {
-            let lowerBound = min(cursor.anchor.blockIndex, cursor.head.blockIndex)
-            let upperBound = max(cursor.anchor.blockIndex, cursor.head.blockIndex)
-            let clampedLowerBound = max(lowerBound, document.blocks.startIndex)
-            let clampedUpperBound = min(upperBound, document.blocks.index(before: document.blocks.endIndex))
-            guard clampedLowerBound <= clampedUpperBound else { continue }
-
-            for blockIndex in clampedLowerBound...clampedUpperBound {
-                guard let blockID = blockIDsByIndex[blockIndex] else { continue }
-                cursorsByBlockID[blockID, default: []].append(cursor)
-            }
-        }
-
-        resolvedRemoteCursorsByBlockID = cursorsByBlockID
+    func rebuildRemotePresenceProjection() {
+        let projection = NativeEditorRemotePresenceProjection(document: document, cursors: resolvedRemoteCursors)
+        guard projection != remotePresenceProjection else { return }
+        remotePresenceProjection = projection
     }
 
     func rootBlockID(forCollaboratorID collaboratorID: String) -> UUID? {

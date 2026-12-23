@@ -3,7 +3,10 @@ import SwiftUI
 
 extension NativeRichEditorViewModel {
     func refreshSearchMatches() {
-        searchMatches = NativeEditorSearch.findMatches(in: document.blocks, query: searchQuery)
+        let matches = NativeEditorSearch.findMatches(in: document.blocks, query: searchQuery)
+        if searchMatches != matches {
+            searchMatches = matches
+        }
 
         guard currentSearchMatchIndex >= searchMatches.count else { return }
         currentSearchMatchIndex = searchMatches.isEmpty ? 0 : searchMatches.count - 1
@@ -132,8 +135,7 @@ enum NativeEditorSearch {
             blockID: block.id,
             blockIndex: blockIndex,
             lowerBound: text.distance(from: text.startIndex, to: range.lowerBound),
-            upperBound: text.distance(from: text.startIndex, to: range.upperBound),
-            preview: text
+            upperBound: text.distance(from: text.startIndex, to: range.upperBound)
         )
     }
 }

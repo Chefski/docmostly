@@ -70,7 +70,7 @@ extension NativeRichEditorViewModel {
         guard canEdit else { return }
 
         let before = makeHistorySnapshot()
-        edit()
+        batchDocumentChanges(edit)
         let after = makeHistorySnapshot()
         guard after != before else { return }
 
@@ -82,6 +82,27 @@ extension NativeRichEditorViewModel {
         queueCRDTLocalChange(before: before, after: after)
         recordLocalEditForAutosave()
         notifyLocalAwarenessChanged()
+    }
+
+    /// Runs several document writes as one change, so state derived from `document` is rebuilt once instead of once per
+    /// write. Search matches and the presence projection are out of date until `changes` returns.
+    func batchDocumentChanges(_ changes: () -> Void) {
+        documentBatchDepth += 1
+        changes()
+        documentBatchDepth -= 1
+
+        guard documentBatchDepth == 0, hasStaleDerivedDocumentState else { return }
+        refreshDerivedDocumentState()
+    }
+
+    func refreshDerivedDocumentState() {
+        guard documentBatchDepth == 0 else {
+            hasStaleDerivedDocumentState = true
+            return
+        }
+        hasStaleDerivedDocumentState = false
+        rebuildRemotePresenceProjection()
+        refreshSearchMatches()
     }
 
     func makeHistorySnapshot() -> NativeEditorHistorySnapshot {

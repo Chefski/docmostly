@@ -40,6 +40,13 @@ nonisolated struct NativeEditorRemotePresenceProjection: Equatable, Sendable {
     private let revealRouteByCollaboratorID: [String: NativeEditorRemotePresenceRoute]
 
     init(document: NativeEditorDocument, cursors: [NativeEditorResolvedRemoteCursor]) {
+        // Mapping the routes encodes the whole document, and this runs on every document change.
+        guard cursors.isEmpty == false else {
+            segmentsByRoute = [:]
+            revealRouteByCollaboratorID = [:]
+            return
+        }
+
         let routes = Self.textBlockRoutes(in: document)
         var nextSegments: [NativeEditorRemotePresenceRoute: [NativeEditorRemotePresenceSegment]] = [:]
         var nextRevealRoutes: [String: NativeEditorRemotePresenceRoute] = [:]
@@ -136,7 +143,7 @@ nonisolated private extension NativeEditorRemotePresenceProjection {
             var localBlockIndex = 0
 
             for node in nodes {
-                let representedBlockCount = NativeEditorDocument.blocks(from: node).count
+                let representedBlockCount = NativeEditorDocument.blockCount(from: node)
                 mapTopLevelNode(node, localBlockIndex: localBlockIndex, scope: scope)
                 localBlockIndex += representedBlockCount
             }
