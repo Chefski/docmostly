@@ -28,6 +28,7 @@ struct SettingsRoleMenu: View {
                 Label(SettingsRoleOption.label(for: selectedRole, in: roles), systemImage: "chevron.up.chevron.down")
             }
             .accessibilityLabel(title)
+            .accessibilityValue(SettingsRoleOption.label(for: selectedRole, in: roles))
         }
     }
 }
