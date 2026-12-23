@@ -102,6 +102,7 @@ actor GatedSessionStore: SessionStore {
     private var session: StoredSession?
     private var saveGate: RequestGate?
     private var clearGate: RequestGate?
+    private(set) var clearCount = 0
 
     func holdSaves(at gate: RequestGate) {
         saveGate = gate
@@ -121,6 +122,7 @@ actor GatedSessionStore: SessionStore {
     }
 
     func clear() async throws {
+        clearCount += 1
         await clearGate?.pass()
         session = nil
     }

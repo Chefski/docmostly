@@ -100,6 +100,11 @@ struct AppStateCachedLaunchTests {
         while harness.appState.phase == .authenticated {
             await Task.yield()
         }
+        // Give the removal every chance to overtake the save that is still being written.
+        for _ in 0..<1_000 where await harness.sessionStore.clearCount == 0 {
+            await Task.yield()
+        }
+        #expect(await harness.sessionStore.clearCount == 0)
         await saveGate.open()
         await logout.value
 
