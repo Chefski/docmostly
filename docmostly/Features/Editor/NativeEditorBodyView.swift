@@ -69,7 +69,10 @@ struct NativeEditorBodyView: View {
                         NativeEditorBlockSelectionBar(delete: deleteSelectedBlock)
                     }
 
-                    if authoringIsAvailable, viewModel.activeBlockID == block.id, viewModel.isShowingSlashCommands {
+                    if authoringIsAvailable,
+                       viewModel.activeBlockID == block.id,
+                       viewModel.isShowingSlashCommands,
+                       NativeEditorSlashMenuPolicy.offersCommands(in: block) {
                         NativeEditorSlashCommandMenu(
                             viewModel: viewModel,
                             importAttachment: importAttachment,

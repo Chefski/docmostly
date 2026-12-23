@@ -410,7 +410,7 @@ private struct NativeEditorEquationText: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 1) {
-            ForEach(NativeEditorEquationPiece.pieces(from: expression)) { piece in
+            ForEach(NativeEditorEquationPiece.pieces(from: expression).enumerated(), id: \.offset) { _, piece in
                 Text(piece.text)
                     .font(piece.kind == .main ? .title3 : .caption)
                     .fontDesign(.serif)
@@ -421,7 +421,7 @@ private struct NativeEditorEquationText: View {
     }
 }
 
-private struct NativeEditorEquationPiece: Identifiable {
+private struct NativeEditorEquationPiece {
     enum Kind {
         case main
         case superscript
@@ -439,7 +439,6 @@ private struct NativeEditorEquationPiece: Identifiable {
         }
     }
 
-    let id = UUID()
     let text: String
     let kind: Kind
 
