@@ -241,14 +241,23 @@ extension AppState {
     }
 
     private func createdCachedPages(userId: String?, spaceId: String?, limit: Int) async -> [DocmostPage] {
-        guard let userId else { return [] }
-        let candidateLimit = limit * 3
-        return await recentCachedPages(limit: candidateLimit)
-            .filter { page in
-                page.creatorId == userId && (spaceId == nil || page.spaceId == spaceId)
-            }
-            .prefix(limit)
-            .map { $0 }
+        guard let userId, let cacheScope else { return [] }
+        if let cacheReader {
+            let pages = try? await cacheReader.loadPages(
+                createdBy: userId,
+                spaceId: spaceId,
+                limit: limit,
+                scope: cacheScope
+            )
+            return pages ?? []
+        }
+        let pages = try? cacheRepository?.loadPages(
+            createdBy: userId,
+            spaceId: spaceId,
+            limit: limit,
+            scope: cacheScope
+        )
+        return pages ?? []
     }
 
     func markNotificationsRead(notificationIds: [String]) async throws {

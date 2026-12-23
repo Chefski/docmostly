@@ -87,7 +87,8 @@ extension AppState {
             return
         }
 
-        guard pendingOfflineMutationCount == 0 else {
+        guard await mustQueueMove(ofPage: payload.pageId) == false else {
+            guard apiClient.isCurrent else { throw CancellationError() }
             try await queueOfflineMutation(offlinePayload)
             scheduleOfflineQueueReconciliation()
             return
@@ -123,7 +124,8 @@ extension AppState {
             return
         }
 
-        guard pendingOfflineMutationCount == 0 else {
+        guard await mustQueueMove(ofPage: pageId) == false else {
+            guard apiClient.isCurrent else { throw CancellationError() }
             try await queueOfflineMutation(offlinePayload)
             scheduleOfflineQueueReconciliation()
             return

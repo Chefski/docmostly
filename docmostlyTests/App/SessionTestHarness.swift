@@ -11,9 +11,16 @@ final class SessionTestHarness {
     let loader: ScriptedHTTPDataLoader
     let sessionStore: GatedSessionStore
     let cookieJar = SessionCookieJar()
-    let container = DocmostlyModelContainer.make(isStoredInMemoryOnly: true)
+    let container: ModelContainer
 
-    init(handler: @escaping ScriptedHTTPDataLoader.Handler) {
+    /// Pass the container of another harness to continue with what it stored, as after a relaunch.
+    init(
+        container: ModelContainer = DocmostlyModelContainer.make(isStoredInMemoryOnly: true),
+        crdtDocumentEngineFactory: (any NativeEditorCRDTDocumentEngineFactory)? = nil,
+        offlineCRDTSynchronizer: any NativeEditorOfflineCRDTSynchronizing = NativeEditorOfflineCRDTSynchronizer(),
+        handler: @escaping ScriptedHTTPDataLoader.Handler
+    ) {
+        self.container = container
         let suiteName = "Docmostly.SessionTestHarness.\(UUID().uuidString)"
         let userDefaults = UserDefaults(suiteName: suiteName) ?? .standard
         userDefaults.removePersistentDomain(forName: suiteName)
@@ -26,7 +33,9 @@ final class SessionTestHarness {
             settingsStore: settingsStore,
             authService: AuthService(sessionStore: sessionStore, cookieJar: cookieJar),
             cookieJar: cookieJar,
-            httpLoader: loader
+            httpLoader: loader,
+            crdtDocumentEngineFactory: crdtDocumentEngineFactory,
+            offlineCRDTSynchronizer: offlineCRDTSynchronizer
         )
         appState.configure(modelContext: ModelContext(container), modelContainer: container)
     }
@@ -92,8 +101,38 @@ final class SessionTestHarness {
 
     func pendingChanges(userID: String = "user-1") async throws -> [OfflineMutationPayload] {
         try await OfflineMutationQueueRepository(modelContainer: container)
-            .pending(scope: scope(userID: userID), limit: nil)
+            .pending(scope: scope(userID: userID))
             .map(\.payload)
+    }
+}
+
+extension SessionTestHarness {
+    var queue: OfflineMutationQueue {
+        OfflineMutationQueue(context: ModelContext(container))
+    }
+
+    var documentStore: DocumentLocalPersistencePeer {
+        DocumentLocalPersistencePeer(modelContainer: container)
+    }
+
+    func documentKey(_ pageID: String, userID: String = "user-1") -> DocumentStoreKey {
+        DocumentStoreKey(
+            serverBaseURL: Self.baseURL.absoluteString,
+            userID: userID,
+            workspaceID: "workspace-1",
+            pageID: pageID
+        )
+    }
+
+    /// The pages with a stored document, sorted.
+    func storedDocumentPageIDs() throws -> [String] {
+        try ModelContext(container).fetch(FetchDescriptor<StoredDocument>()).map(\.pageID).sorted()
+    }
+
+    /// Runs one replay pass and waits for it.
+    func replay() async {
+        appState.scheduleOfflineQueueReconciliation()
+        await appState.offlineReplayTask?.value
     }
 }
 

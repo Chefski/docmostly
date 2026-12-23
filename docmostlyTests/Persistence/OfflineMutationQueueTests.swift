@@ -100,78 +100,18 @@ struct OfflineMutationQueueTests {
         ])
     }
 
-    @Test func collaborativeSaveSupersedesOnlyAnOlderPendingPageDraft() throws {
+    /// A body edit queues the title it saw. That title may be outdated by the time the user really changes it.
+    @Test func aNewTitleStartsFromItsOwnBaseWhenOnlyTheBodyWasQueued() throws {
         let queue = makeQueue()
-        let oldDocument = document(text: "Old offline body")
-        let latestDocument = document(text: "Latest collaborative body")
-        let oldRecord = try queue.enqueue(
-            .updatePage(pageId: "page-1", title: "Old title", document: oldDocument),
-            scope: scope
-        )
-        try queue.markFailed(id: oldRecord.id, scope: scope, message: "Offline")
-        let snapshotCapturedAt = oldRecord.createdAt.addingTimeInterval(1)
+        _ = try queue.enqueue(.updatePageMetadata(pageId: "page-1", title: "Old", baseTitle: "Old"), scope: scope)
 
-        let result = try queue.supersedePendingPageUpdate(
-            pageId: "page-1",
-            title: "Latest title",
-            document: latestDocument,
-            snapshotCapturedAt: snapshotCapturedAt,
-            scope: scope
-        )
+        _ = try queue.enqueue(.updatePageMetadata(pageId: "page-1", title: "Mine", baseTitle: "Renamed"), scope: scope)
+        #expect(try queue.pending(scope: scope).map(\.payload)
+            == [.updatePageMetadata(pageId: "page-1", title: "Mine", baseTitle: "Renamed")])
 
-        let pending = try queue.pending(scope: scope)
-        #expect(result == .superseded)
-        #expect(pending.count == 1)
-        #expect(pending.first?.id == oldRecord.id)
-        #expect(pending.first?.payload == .updatePage(
-            pageId: "page-1",
-            title: "Latest title",
-            document: latestDocument
-        ))
-        #expect(pending.first?.createdAt == snapshotCapturedAt)
-        #expect(pending.first?.attemptCount == 0)
-        #expect(pending.first?.lastErrorMessage == nil)
-    }
-
-    @Test func olderCollaborativeSnapshotPreservesANewerPendingPageDraft() throws {
-        let queue = makeQueue()
-        let queuedDocument = document(text: "Newer queued body")
-        let olderDocument = document(text: "Older in-flight body")
-        let queuedRecord = try queue.enqueue(
-            .updatePage(pageId: "page-1", title: "Newer title", document: queuedDocument),
-            scope: scope
-        )
-
-        let result = try queue.supersedePendingPageUpdate(
-            pageId: "page-1",
-            title: "Older title",
-            document: olderDocument,
-            snapshotCapturedAt: queuedRecord.createdAt.addingTimeInterval(-1),
-            scope: scope
-        )
-
-        #expect(result == .newerPendingUpdatePreserved)
-        #expect(try queue.pending(scope: scope).map(\.payload) == [
-            .updatePage(pageId: "page-1", title: "Newer title", document: queuedDocument)
-        ])
-    }
-
-    @Test func unconfirmedCollaborativeSaveCreatesADurableReplay() throws {
-        let queue = makeQueue()
-        let document = document(text: "Online body not yet confirmed")
-
-        let result = try queue.supersedePendingPageUpdate(
-            pageId: "page-1",
-            title: "Online title",
-            document: document,
-            snapshotCapturedAt: .now,
-            scope: scope
-        )
-
-        #expect(result == .enqueued)
-        #expect(try queue.pending(scope: scope).map(\.payload) == [
-            .updatePage(pageId: "page-1", title: "Online title", document: document)
-        ])
+        _ = try queue.enqueue(.updatePageMetadata(pageId: "page-1", title: "Mine 2", baseTitle: "Mine"), scope: scope)
+        #expect(try queue.pending(scope: scope).map(\.payload)
+            == [.updatePageMetadata(pageId: "page-1", title: "Mine 2", baseTitle: "Renamed")])
     }
 
     @Test func serverConfirmationAcknowledgesOnlyOlderPendingDrafts() throws {

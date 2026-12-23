@@ -1,8 +1,26 @@
+import Foundation
 import SwiftData
 
 enum DocmostlyModelContainer {
     static func make(isStoredInMemoryOnly: Bool = false) -> ModelContainer {
-        let schema = Schema([
+        do {
+            return try open(ModelConfiguration(schema: schema, isStoredInMemoryOnly: isStoredInMemoryOnly))
+        } catch {
+            fatalError("Could not create Docmostly model container: \(error)")
+        }
+    }
+
+    /// Opens the store at `url`, upgrading it when an earlier version wrote it.
+    static func open(storeAt url: URL) throws -> ModelContainer {
+        try open(ModelConfiguration(schema: schema, url: url))
+    }
+
+    private static func open(_ configuration: ModelConfiguration) throws -> ModelContainer {
+        try ModelContainer(for: schema, configurations: [configuration])
+    }
+
+    private static var schema: Schema {
+        Schema([
             CachedSpace.self,
             CachedPageTreeItem.self,
             CachedPage.self,
@@ -13,12 +31,5 @@ enum DocmostlyModelContainer {
             CachedAttachment.self,
             QueuedOfflineMutation.self
         ])
-        let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: isStoredInMemoryOnly)
-
-        do {
-            return try ModelContainer(for: schema, configurations: [configuration])
-        } catch {
-            fatalError("Could not create Docmostly model container: \(error)")
-        }
     }
 }

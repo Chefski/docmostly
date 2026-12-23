@@ -2,10 +2,8 @@ import Foundation
 
 extension AppState {
     func pauseOfflineReplayForCollaborativeResolution() async {
-        let replayTask = offlineReplayTask
-        replayTask?.cancel()
-        await replayTask?.value
-        offlineReplayTask = nil
+        cancelOfflineReplay()
+        await latestOfflineReplayTask?.value
     }
 
     func discardPendingCollaborativeDraft(

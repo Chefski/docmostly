@@ -107,15 +107,6 @@ extension AppState {
         DocmostAPIClient(baseURL: baseURL, loader: httpLoader, cookieJar: cookieJar)
     }
 
-    /// Adds a change to a specific account's queue, which need not be the one that is signed in.
-    func enqueueOfflineMutation(_ payload: OfflineMutationPayload, scope: CacheScope) async throws {
-        if let offlineQueueRepository {
-            _ = try await offlineQueueRepository.enqueue(payload, scope: scope)
-        } else {
-            _ = try offlineQueue?.enqueue(payload, scope: scope)
-        }
-    }
-
     /// API access bound to the session that is current now, or nil before a server is chosen.
     var sessionClient: SessionAPIClient? {
         apiClient.map { SessionAPIClient(appState: self, client: $0) }

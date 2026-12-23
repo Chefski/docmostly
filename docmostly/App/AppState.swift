@@ -42,6 +42,8 @@ final class AppState {
     /// Set when logout could not remove the persisted session; shown once on the login screen.
     var logoutErrorMessage: String?
     var pendingOfflineMutationCount = 0
+    /// Queued changes the server did not take. They stay until they are sent or the user discards them.
+    var unsentOfflineChanges: [UnsentOfflineChange] = []
 
     @ObservationIgnored let settingsStore: LocalSettingsStore
     @ObservationIgnored let authService: AuthService
@@ -50,6 +52,7 @@ final class AppState {
     @ObservationIgnored let crdtDocumentEngineFactory: (any NativeEditorCRDTDocumentEngineFactory)?
     @ObservationIgnored let offlineCRDTSynchronizer: any NativeEditorOfflineCRDTSynchronizing
     @ObservationIgnored var documentSessionRegistry: DocumentSessionRegistry?
+    @ObservationIgnored var documentStore: DocumentLocalPersistencePeer?
     @ObservationIgnored let editorImageCache = NativeEditorImageCache()
     @ObservationIgnored var cacheRepository: CacheRepository?
     @ObservationIgnored var cacheReader: CacheReadRepository?
@@ -69,6 +72,15 @@ final class AppState {
     @ObservationIgnored private var activeCacheWrites: [CacheWriteOperation] = []
     @ObservationIgnored private var cacheWriteTask: Task<Void, Never>?
     @ObservationIgnored var offlineReplayTask: Task<Void, Never>?
+    /// The pass that was scheduled last, even if it was cancelled since.
+    @ObservationIgnored var latestOfflineReplayTask: Task<Void, Never>?
+    /// Identifies the replay pass `offlineReplayTask` belongs to.
+    @ObservationIgnored var offlineReplayID: UUID?
+    /// When the next queued change is due, or nil when nothing is queued.
+    @ObservationIgnored var nextOfflineReplayAt: Date?
+    /// Replies whose answer never arrived. Sending the same reply again first checks whether the server has it.
+    @ObservationIgnored var unconfirmedReplies: [CommentSignature: CommentDeliveryCheck] = [:]
+    @ObservationIgnored var cacheMaintenanceTask: Task<Void, Never>?
     @ObservationIgnored var pageCommentsByID: [String: [DocmostComment]] = [:]
     @ObservationIgnored var pageLabelsByID: [String: [DocmostLabel]] = [:]
     @ObservationIgnored var favoriteIDsByType: [FavoriteType: Set<String>] = [:]
@@ -119,11 +131,14 @@ final class AppState {
         if offlineQueueRepository == nil, let modelContainer {
             offlineQueueRepository = OfflineMutationQueueRepository(modelContainer: modelContainer)
         }
+        if documentStore == nil, let modelContainer {
+            documentStore = DocumentLocalPersistencePeer(modelContainer: modelContainer)
+        }
         if documentSessionRegistry == nil,
-           let modelContainer,
+           let documentStore,
            let crdtDocumentEngineFactory {
             documentSessionRegistry = DocumentSessionRegistry(
-                localPeer: DocumentLocalPersistencePeer(modelContainer: modelContainer),
+                localPeer: documentStore,
                 engineFactory: crdtDocumentEngineFactory
             )
         }
@@ -206,7 +221,7 @@ final class AppState {
         }
     }
 
-    private func cancelScheduledCacheWrites() {
+    func cancelScheduledCacheWrites() {
         cacheWriteTask?.cancel()
         cacheWriteTask = nil
         pendingCacheWrites.removeAll(keepingCapacity: true)
@@ -228,12 +243,15 @@ final class AppState {
         spacesLoadTask?.cancel()
         spacesLoadTask = nil
         cancelScheduledCacheWrites()
+        cacheMaintenanceTask?.cancel()
+        cacheMaintenanceTask = nil
         cancelOfflineReplay()
+        unconfirmedReplies.removeAll()
         documentSessionRegistry?.removeAll()
         editorImageCache.removeAll()
         currentUser = nil
         cacheScope = nil
-        pendingOfflineMutationCount = 0
+        resetOfflineQueueState()
         clearOfflineProjections()
         pageChangeLog.removeAll()
         spaces = []
@@ -278,6 +296,7 @@ final class AppState {
             await refreshOfflineMutationCount()
             if apiClient.isCurrent {
                 scheduleOfflineQueueReconciliation()
+                startCacheMaintenance()
             }
             return true
         } catch {
@@ -329,11 +348,12 @@ final class AppState {
             let remotePage: DocmostEditablePage = try await apiClient.send(
                 .pageInfo(pageId: idOrSlugId, format: .json)
             )
-            let page = try await overlayPendingPageUpdate(on: remotePage)
+            let page = await overlayPendingPageUpdate(on: remotePage)
             guard apiClient.isCurrent else { throw CancellationError() }
             isOffline = false
             if let cacheScope {
                 scheduleCacheWrite(.saveEditablePage(page, scope: cacheScope))
+                scheduleCacheWrite(.markOpened(idOrSlugId: page.id, scope: cacheScope))
             }
             return page
         } catch {
@@ -446,16 +466,6 @@ final class AppState {
         return (try? cacheRepository?.loadRecentPageValues(limit: limit, scope: cacheScope)) ?? []
     }
 
-    func clearCache() async throws {
-        cancelScheduledCacheWrites()
-        if let cacheWriter {
-            try await cacheWriter.perform([.clearAll])
-        } else {
-            try cacheRepository?.clearAll()
-        }
-        await loadSpaces()
-    }
-
     func activeSessionCookies(for url: URL) async -> [StoredHTTPCookie] {
         await cookieJar.cookies(for: url)
     }
@@ -507,6 +517,7 @@ final class AppState {
         guard let cached else {
             throw APIError.connectionFailed("This page is not cached for offline native reading.")
         }
+        scheduleCacheWrite(.markOpened(idOrSlugId: cached.id, scope: scope))
         return cached
     }
 
@@ -544,6 +555,7 @@ final class AppState {
 
         cacheScope = CacheScope(serverBaseURL: apiClient.baseURL, userID: currentUser.user.id)
         Task { [weak self] in
+            await self?.finishDiscardingPageEdits()
             await self?.refreshOfflineMutationCount()
         }
     }

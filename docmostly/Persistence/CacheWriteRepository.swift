@@ -4,13 +4,11 @@ import SwiftData
 nonisolated enum CacheWriteOperation: Sendable {
     case saveSpaces([DocmostSpace], CacheScope)
     case savePageTree(spaceId: String, parentPageId: String?, pages: [DocmostPage], scope: CacheScope)
-    case savePage(DocmostPage, htmlContent: String, scope: CacheScope)
     case saveEditablePage(DocmostEditablePage, scope: CacheScope)
     case upsertEditablePageMetadata(DocmostEditablePage, scope: CacheScope)
-    case updatePageIcon(pageID: String, icon: String?, updatedAt: Date?, scope: CacheScope)
     case saveAttachmentLinks(pageId: String, links: [DocmostAttachmentLink], scope: CacheScope)
     case markOpened(idOrSlugId: String, scope: CacheScope)
-    case clearAll
+    case clearAll(keeping: Set<CachedPageKey>)
 }
 
 actor CacheWriteRepository {
@@ -46,8 +44,16 @@ actor CacheWriteRepository {
         )
     }
 
-    func saveCRDTStateUpdate(pageId: String, update: Data, scope: CacheScope) throws {
-        try repository().saveCRDTStateUpdate(pageId: pageId, update: update, scope: scope)
+    func removePages(
+        unusedSince date: Date,
+        keeping unsentPages: Set<CachedPageKey>,
+        scope: CacheScope
+    ) throws -> Set<String> {
+        try repository().removePages(unusedSince: date, keeping: unsentPages, scope: scope)
+    }
+
+    func indexPagesForSearch(limit: Int) throws -> Int {
+        try repository().indexPagesForSearch(limit: limit)
     }
 
     private func repository() -> CacheRepository {
@@ -67,20 +73,16 @@ nonisolated extension CacheWriteOperation {
                 pages: pages,
                 scope: scope
             )
-        case let .savePage(page, htmlContent, scope):
-            try repository.savePage(page, htmlContent: htmlContent, scope: scope)
         case let .saveEditablePage(page, scope):
             try repository.saveEditablePage(page, scope: scope)
         case let .upsertEditablePageMetadata(page, scope):
             try repository.upsertEditablePageMetadata(page, scope: scope)
-        case let .updatePageIcon(pageID, icon, updatedAt, scope):
-            try repository.updatePageIcon(pageID: pageID, icon: icon, updatedAt: updatedAt, scope: scope)
         case let .saveAttachmentLinks(pageId, links, scope):
             try repository.saveAttachmentLinks(links, pageId: pageId, scope: scope)
         case let .markOpened(idOrSlugId, scope):
             try repository.markOpened(idOrSlugId: idOrSlugId, scope: scope)
-        case .clearAll:
-            try repository.clearAll()
+        case let .clearAll(unsentPages):
+            try repository.clearAll(keeping: unsentPages)
         }
     }
 }
