@@ -31,6 +31,11 @@ extension NativeEditorMarkdownParser {
             return isInsideResolvedSpan(index)
         }
 
+        /// Whether the character is plain text, because it is escaped or inside a code span.
+        mutating func isLiteral(at index: String.Index) -> Bool {
+            contains(index) || isEscapedMarkdownCharacter(at: index, in: markdown)
+        }
+
         private func isInsideResolvedSpan(_ index: String.Index) -> Bool {
             var low = ranges.startIndex
             var high = ranges.endIndex

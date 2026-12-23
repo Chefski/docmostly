@@ -8,9 +8,9 @@ extension NativeEditorMarkdownParser {
         var bodyRange: Range<String.Index>
     }
 
-    /// Finds `<u>`, `<sup>` and `<sub>` from left to right, keeping the tags that are still ahead.
+    /// Finds the formatting tags from left to right, keeping the ones that are still ahead.
     struct DocmostScriptUnderlineScanner {
-        private static let tagNames = ["u", "sup", "sub"]
+        private static let tagNames = ["u", "sup", "sub", "strong", "b", "em", "i", "s", "strike", "del"]
         private var results = [ScriptUnderlineSearchResult?](repeating: nil, count: tagNames.count)
 
         mutating func nextMatch(in remaining: Substring) -> DocmostScriptUnderlineHTML? {
@@ -42,7 +42,7 @@ extension NativeEditorMarkdownParser {
             to: &body,
             usesFoundationMarkdownParser: false
         )
-        NativeEditorDocument.apply([htmlMark.mark], to: &body)
+        applyInlineMark(htmlMark.mark, to: &body)
         result += body
     }
 
@@ -59,7 +59,7 @@ extension NativeEditorMarkdownParser {
                 tagName: tagName,
                 startingAt: searchStart
               ) {
-            guard codeSpans.contains(openingRange.lowerBound) == false else {
+            guard codeSpans.isLiteral(at: openingRange.lowerBound) == false else {
                 searchStart = openingRange.upperBound
                 continue
             }
@@ -124,7 +124,7 @@ extension NativeEditorMarkdownParser {
 
         while searchStart < markdown.endIndex,
               let closeRange = markdown[searchStart...].range(of: closingTag, options: .caseInsensitive) {
-            guard codeSpans.contains(closeRange.lowerBound) == false else {
+            guard codeSpans.isLiteral(at: closeRange.lowerBound) == false else {
                 searchStart = closeRange.upperBound
                 continue
             }
@@ -141,6 +141,12 @@ extension NativeEditorMarkdownParser {
             .superscript
         case "sub":
             .subscript
+        case "strong", "b":
+            .bold
+        case "em", "i":
+            .italic
+        case "s", "strike", "del":
+            .strikethrough
         default:
             .underline
         }

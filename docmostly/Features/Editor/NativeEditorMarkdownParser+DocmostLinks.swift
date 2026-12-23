@@ -229,7 +229,7 @@ extension NativeEditorMarkdownParser {
         if usesFoundationMarkdownParser {
             result += foundationInlineText(from: markdown)
         } else {
-            result += attributedInlineMarkdown(from: markdown)
+            result += attributedInlineMarkdown(from: markdown, autolinksBareDomains: false)
         }
     }
 
@@ -293,7 +293,7 @@ extension NativeEditorMarkdownParser {
 
     /// The block syntax is already removed here. Reading the text as a document of its own would drop a leading `1.`,
     /// `-` or `#` that belongs to it, as in `## 1. Introduction`.
-    private static func foundationInlineText(from markdown: String) -> AttributedString {
+    static func foundationInlineText(from markdown: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
     }
@@ -340,7 +340,7 @@ extension NativeEditorMarkdownParser {
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
-            guard codeSpans.contains(openRange.lowerBound) == false else {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
                 searchStart = openRange.upperBound
                 continue
             }
@@ -377,7 +377,7 @@ extension NativeEditorMarkdownParser {
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
-            guard codeSpans.contains(openRange.lowerBound) == false else {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
                 searchStart = openRange.upperBound
                 continue
             }

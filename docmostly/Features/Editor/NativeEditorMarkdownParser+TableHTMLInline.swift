@@ -153,19 +153,19 @@ extension NativeEditorMarkdownParser {
     ) {
         switch tagName {
         case "strong", "b":
-            NativeEditorDocument.apply([.bold], to: &text)
+            applyInlineMark(.bold, to: &text)
         case "em", "i":
-            NativeEditorDocument.apply([.italic], to: &text)
+            applyInlineMark(.italic, to: &text)
         case "code":
-            NativeEditorDocument.apply([.code], to: &text)
+            applyInlineMark(.code, to: &text)
         case "s", "strike", "del":
-            NativeEditorDocument.apply([.strikethrough], to: &text)
+            applyInlineMark(.strikethrough, to: &text)
         case "u":
-            NativeEditorDocument.apply([.underline], to: &text)
+            applyInlineMark(.underline, to: &text)
         case "sup":
-            NativeEditorDocument.apply([.superscript], to: &text)
+            applyInlineMark(.superscript, to: &text)
         case "sub":
-            NativeEditorDocument.apply([.subscript], to: &text)
+            applyInlineMark(.subscript, to: &text)
         case "mark":
             applyHighlight(
                 color: highlightColor(from: attrs),

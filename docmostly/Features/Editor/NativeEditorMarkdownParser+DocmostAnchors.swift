@@ -55,7 +55,7 @@ extension NativeEditorMarkdownParser {
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<a", options: .caseInsensitive) {
-            guard codeSpans.contains(openRange.lowerBound) == false else {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
                 searchStart = openRange.upperBound
                 continue
             }

@@ -1,18 +1,22 @@
 import Foundation
 
 extension NativeEditorMarkdownParser {
-    static func escapedMarkdownPlainText(_ text: String) -> String {
+    /// Two dollar signs could be read as inline math, so they are escaped when `escapesDollarSigns` says so.
+    static func escapedMarkdownPlainText(_ text: String, escapesDollarSigns: Bool) -> String {
         var escapableCharacters: Set<Character> = ["\\", "`", "*", "_", "[", "]", "<", "~", "!"]
-        if text.count(where: { $0 == "$" }) > 1 {
-            // Two dollar signs could be read as inline math.
+        if escapesDollarSigns {
             escapableCharacters.insert("$")
         }
-        return text.reduce(into: "") { result, character in
+
+        let escapedText = text.reduce(into: "") { result, character in
             if escapableCharacters.contains(character) {
                 result.append("\\")
             }
             result.append(character)
         }
+        guard escapedText.contains("&") else { return escapedText }
+        // `&amp;` written out as text would import as `&`.
+        return escapedText.replacing(/&(?=#?\w+;)/, with: "\\&")
     }
 
     static func unescapedMarkdownPlainText(_ text: String) -> String {
@@ -32,10 +36,16 @@ extension NativeEditorMarkdownParser {
         return result
     }
 
+    /// Import trims paragraph lines, and four leading spaces would even make them code, so they are left out here.
     static func escapedBlockLeadingMarkdown(in text: String) -> String {
         text.split(separator: "\n", omittingEmptySubsequences: false)
-            .map(escapingMarkdownBlockPrefix)
+            .map { escapingMarkdownBlockPrefix($0.drop(while: \.isWhitespace)) }
             .joined(separator: "\n")
+    }
+
+    static func escapingMarkdownBlockPrefix(_ line: Substring) -> String {
+        let leadingSpace = line.prefix(while: \.isWhitespace)
+        return leadingSpace + escapingMarkdownBlockMarker(String(line.dropFirst(leadingSpace.count)))
     }
 
     static func isEscapedMarkdownCharacter(
@@ -53,12 +63,11 @@ extension NativeEditorMarkdownParser {
         return slashCount.isMultiple(of: 2) == false
     }
 
-    private static func escapingMarkdownBlockPrefix(_ line: Substring) -> String {
-        let text = String(line)
+    private static func escapingMarkdownBlockMarker(_ text: String) -> String {
         let fixedPrefixes = ["# ", "## ", "### ", "#### ", "##### ", "###### ", "> ", "- ", "+ "]
         let exactMarkers = ["---", "***", "___"]
-        let startsFixedSyntax = fixedPrefixes.contains { text.hasPrefix($0) }
-        let isBareListMarker = text == "+" || (text.last == "." && Int(text.dropLast()) != nil)
+        let startsFixedSyntax = fixedPrefixes.contains { (text + " ").hasPrefix($0) }
+        let isBareOrderedMarker = text.last == "." && Int(text.dropLast()) != nil
         let startsFence = text.hasPrefix("```") || text.hasPrefix("~~~")
         let setextCandidate = text.trimmingCharacters(in: .whitespaces)
         let isSetextUnderline = setextCandidate.isEmpty == false &&
@@ -71,7 +80,7 @@ extension NativeEditorMarkdownParser {
             return escaped
         }
 
-        if isBareListMarker, let lastIndex = text.indices.last {
+        if isBareOrderedMarker, let lastIndex = text.indices.last {
             var escaped = text
             escaped.insert("\\", at: lastIndex)
             return escaped

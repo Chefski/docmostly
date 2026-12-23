@@ -44,12 +44,13 @@ extension NativeEditorMarkdownParser {
     }
 
     static func listItemMarkdown(prefix: String, continuationPrefix: String, text: String) -> String {
-        let lines = text.isEmpty ? [""] : text
-            .split(separator: "\n", omittingEmptySubsequences: false)
-            .map(String.init)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
 
         return lines.enumerated().map { item in
-            "\(item.offset == 0 ? prefix : continuationPrefix)\(item.element)"
+            // A later line that starts like a list item would become an item of its own.
+            item.offset == 0
+                ? "\(prefix)\(item.element)"
+                : "\(continuationPrefix)\(escapingMarkdownBlockPrefix(item.element))"
         }
         .joined(separator: "\n")
     }

@@ -54,10 +54,13 @@ extension NativeEditorMarkdownParser {
         after result: AttributedString
     ) -> Bool {
         let trimmedMarkdown = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
-        let requiresNativeInlineParser = markdown.contains("\\[") || markdown.contains("`")
         return result.characters.isEmpty &&
             trimmedMarkdown.hasPrefix("<") == false &&
-            requiresNativeInlineParser == false
+            needsNativeInlineParser(markdown) == false
+    }
+
+    static func needsNativeInlineParser(_ markdown: String) -> Bool {
+        markdown.contains("\\[") || markdown.contains("`")
     }
 
     static func appendInlineMath(_ text: String, to result: inout AttributedString) {

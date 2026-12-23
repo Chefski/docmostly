@@ -12,6 +12,7 @@ extension NativeEditorMarkdownParser {
     struct InlineMarkdownScanner {
         private let markdown: Substring
         private let autolinksBareWebURLs: Bool
+        private let autolinksBareDomains: Bool
         private let atoms: [InlineMarkdownMatch]
         private let markers: [EmphasisMarker]
 
@@ -21,9 +22,10 @@ extension NativeEditorMarkdownParser {
         private var intent: InlinePresentationIntent = []
         private var ignoredSpanIDs: Set<Int> = []
 
-        init(_ markdown: Substring, autolinksBareWebURLs: Bool) {
+        init(_ markdown: Substring, autolinksBareWebURLs: Bool, autolinksBareDomains: Bool) {
             self.markdown = markdown
             self.autolinksBareWebURLs = autolinksBareWebURLs
+            self.autolinksBareDomains = autolinksBareDomains
             atoms = inlineMarkdownAtoms(in: markdown)
             markers = emphasisMarkers(in: markdown, outside: atoms.map(\.range))
             index = markdown.startIndex
@@ -78,7 +80,11 @@ extension NativeEditorMarkdownParser {
             let emphasisEnd = openMarkers.last?.marker.partnerStart ?? markdown.endIndex
 
             while autolinksBareWebURLs, index < end,
-                  let match = bareWebURLInlineMarkdownMatch(in: markdown[index..<emphasisEnd], before: end) {
+                  let match = bareWebURLInlineMarkdownMatch(
+                      in: markdown[index..<emphasisEnd],
+                      before: end,
+                      allowsBareDomains: autolinksBareDomains
+                  ) {
                 appendPlainText(before: match.range.lowerBound)
                 append(match.makeText())
                 index = match.range.upperBound
@@ -102,6 +108,21 @@ extension NativeEditorMarkdownParser {
             var text = text
             insertInlineIntent(intent, into: &text)
             output += text
+        }
+    }
+
+    static func applyInlineMark(_ mark: NativeEditorTextMark, to text: inout AttributedString) {
+        switch mark {
+        case .bold:
+            insertInlineIntent(.stronglyEmphasized, into: &text)
+        case .italic:
+            insertInlineIntent(.emphasized, into: &text)
+        case .strikethrough:
+            insertInlineIntent(.strikethrough, into: &text)
+        case .code:
+            insertInlineIntent(.code, into: &text)
+        default:
+            NativeEditorDocument.apply([mark], to: &text)
         }
     }
 
@@ -173,7 +194,7 @@ extension NativeEditorMarkdownParser {
         guard labelRange.isEmpty == false, let url = URL(string: destination) else { return nil }
 
         return InlineMarkdownMatch(range: labelStart..<markdown.index(after: destinationEnd)) {
-            var text = attributedInlineMarkdown(from: String(markdown[labelRange]))
+            var text = attributedInlineMarkdown(from: String(markdown[labelRange]), autolinksBareWebURLs: false)
             text.link = url
             if let link = NativeEditorDocument.preservedLink(href: destination) {
                 text[NativeEditorLinkAttribute.self] = link

@@ -2,10 +2,12 @@ import Foundation
 import SwiftUI
 
 extension NativeEditorMarkdownParser {
-    /// The first bare web URL that starts before `limit`.
+    /// The first bare web URL that starts before `limit`. Without `allowsBareDomains` it needs a scheme or `www.`, so
+    /// file names such as `config.yaml` stay text.
     static func bareWebURLInlineMarkdownMatch(
         in markdown: Substring,
-        before limit: String.Index
+        before limit: String.Index,
+        allowsBareDomains: Bool
     ) -> InlineMarkdownMatch? {
         var searchStart = markdown.startIndex
         var isAfterBoundary = true
@@ -31,7 +33,8 @@ extension NativeEditorMarkdownParser {
             }
 
             let visibleHref = String(markdown[searchStart..<urlEnd])
-            guard let link = NativeEditorDocument.normalizedSafeWebLink(from: visibleHref) else {
+            guard let link = NativeEditorDocument.normalizedSafeWebLink(from: visibleHref),
+                  allowsBareDomains || link.href == visibleHref || visibleHref.lowercased().hasPrefix("www.") else {
                 continue
             }
 

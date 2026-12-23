@@ -219,7 +219,7 @@ extension NativeEditorMarkdownParser {
             let inlineContent = cell.inlineContent,
             tableCellCanExportInlineMarkdown(cell)
         else {
-            return escapedMarkdownPlainText(cell.plainText)
+            return inlineMarkdown(from: AttributedString(cell.plainText))
         }
 
         if tableCellInlineContentContainsUnsafeLink(inlineContent) {
@@ -258,7 +258,7 @@ extension NativeEditorMarkdownParser {
             guard case .text(_, let marks) = item else { return false }
             return marks.contains { mark in
                 guard case .link(let href, _) = mark else { return false }
-                return href.isEmpty == false && NativeEditorDocument.safeLinkURL(from: href) == nil
+                return href.isEmpty == false && NativeEditorDocument.preservedLink(href: href) == nil
             }
         }
     }
@@ -286,7 +286,7 @@ extension NativeEditorMarkdownParser {
         marks.compactMap { mark -> String? in
             guard case .link(let href, _) = mark,
                   href.isEmpty == false,
-                  NativeEditorDocument.safeLinkURL(from: href) == nil else {
+                  NativeEditorDocument.preservedLink(href: href) == nil else {
                 return nil
             }
 

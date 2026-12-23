@@ -17,28 +17,16 @@ extension NativeEditorMarkdownParser {
     private static func imageMarkdownBlocksWithTrailingText(from line: String) -> [NativeEditorBlock]? {
         guard
             line.hasPrefix("!["),
-            let closeAltIndex = line.firstIndex(of: "]")
+            let link = markdownLinkParts(in: line, labelStart: line.index(after: line.startIndex))
         else {
             return nil
         }
 
-        let openDestinationIndex = line.index(after: closeAltIndex)
-        guard
-            openDestinationIndex < line.endIndex,
-            line[openDestinationIndex] == "(",
-            let closeDestinationIndex = closingMarkdownLinkDestinationIndex(
-                in: line[...],
-                startingAt: line.index(after: openDestinationIndex)
-            )
-        else {
-            return nil
-        }
-
-        let trailingStartIndex = line.index(after: closeDestinationIndex)
+        let trailingStartIndex = line.index(after: link.closeIndex)
         let trailingText = String(line[trailingStartIndex...]).trimmingCharacters(in: .whitespaces)
         guard trailingText.isEmpty == false else { return nil }
 
-        let imageMarkdown = String(line[...closeDestinationIndex])
+        let imageMarkdown = String(line[...link.closeIndex])
         guard let imageBlock = imageMarkdownBlock(from: imageMarkdown) else { return nil }
 
         return [

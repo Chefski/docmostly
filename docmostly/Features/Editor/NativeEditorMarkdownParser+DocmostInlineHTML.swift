@@ -135,7 +135,7 @@ extension NativeEditorMarkdownParser {
             }
             guard let closeRange = nextCloseRange else { return nil }
 
-            if codeSpans.contains(closeRange.lowerBound) {
+            if codeSpans.isLiteral(at: closeRange.lowerBound) {
                 searchStart = closeRange.upperBound
                 continue
             }
@@ -171,7 +171,7 @@ extension NativeEditorMarkdownParser {
 
         while currentSearchStart < upperBound,
               let openRange = markdown[currentSearchStart..<upperBound].range(of: "<span", options: .caseInsensitive) {
-            if codeSpans.contains(openRange.lowerBound) {
+            if codeSpans.isLiteral(at: openRange.lowerBound) {
                 currentSearchStart = openRange.upperBound
                 continue
             }

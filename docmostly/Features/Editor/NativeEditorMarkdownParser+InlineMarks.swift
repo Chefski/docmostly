@@ -17,76 +17,15 @@ extension NativeEditorMarkdownParser {
 
     static func attributedInlineMarkdown(
         from markdown: String,
-        autolinksBareWebURLs: Bool = true
+        autolinksBareWebURLs: Bool = true,
+        autolinksBareDomains: Bool = true
     ) -> AttributedString {
-        var scanner = InlineMarkdownScanner(markdown[...], autolinksBareWebURLs: autolinksBareWebURLs)
+        var scanner = InlineMarkdownScanner(
+            markdown[...],
+            autolinksBareWebURLs: autolinksBareWebURLs,
+            autolinksBareDomains: autolinksBareDomains
+        )
         return scanner.attributedText()
-    }
-
-    static func inlineRunMarkdown(from run: AttributedString.Runs.Run, text: String) -> String {
-        var output = escapedMarkdownPlainText(text)
-        let intent = run.inlinePresentationIntent ?? []
-
-        if intent.contains(.code) {
-            output = codeMarkdown(from: text)
-        } else {
-            if intent.contains(.stronglyEmphasized) {
-                output = "**\(output)**"
-            }
-
-            if intent.contains(.emphasized) {
-                output = "*\(output)*"
-            }
-
-            if intent.contains(.strikethrough) {
-                output = "~~\(output)~~"
-            }
-        }
-
-        if let href = run[NativeEditorLinkAttribute.self]?.href ?? run.link?.absoluteString {
-            output = "[\(output)](\(href))"
-        }
-
-        return output
-    }
-
-    static func scriptUnderlineMarkdown(
-        from run: AttributedString.Runs.Run,
-        body: String
-    ) -> String {
-        var output = body
-
-        if let baselineOffset = run.baselineOffset, baselineOffset != 0 {
-            let tagName = baselineOffset > 0 ? "sup" : "sub"
-            output = "<\(tagName)>\(output)</\(tagName)>"
-        }
-
-        if run.underlineStyle != nil {
-            output = "<u>\(output)</u>"
-        }
-
-        return output
-    }
-
-    private static func codeMarkdown(from text: String) -> String {
-        let delimiter = String(repeating: "`", count: longestBacktickRunLength(in: text) + 1)
-        return "\(delimiter)\(text)\(delimiter)"
-    }
-
-    private static func longestBacktickRunLength(in text: String) -> Int {
-        var longestRunLength = 0
-        var currentRunLength = 0
-
-        for character in text {
-            if character == "`" {
-                currentRunLength += 1
-                longestRunLength = max(longestRunLength, currentRunLength)
-            } else {
-                currentRunLength = 0
-            }
-        }
-
-        return longestRunLength
     }
 
     private static func inlineMarkdownInputRuleChanged(

@@ -156,6 +156,11 @@ struct NativeEditorMarkdownParityTests {
         "---",
         "----",
         "====",
+        "#",
+        ">",
+        "<strong>literal tag</strong>",
+        "<u>literal tag</u>",
+        "&amp; written out",
         #"path\name"#
     ])
     func literalMarkdownSyntaxRoundTripsAsParagraph(_ source: String) throws {
@@ -165,6 +170,51 @@ struct NativeEditorMarkdownParityTests {
 
         #expect(imported.kind == .paragraph)
         #expect(String(imported.text.characters) == source)
+    }
+
+    @Test func emptyHeadingsAndQuotesKeepTheirKind() {
+        let kinds: [NativeEditorBlockKind] = [.heading(level: 2), .blockquote, .paragraph]
+        let blocks = kinds.map { kind in
+            NativeEditorBlock(kind: kind, text: AttributedString(kind == .paragraph ? "End" : ""), alignment: .left)
+        }
+
+        let imported = NativeEditorMarkdownParser.blocks(from: NativeEditorMarkdownParser.markdown(from: blocks))
+
+        #expect(imported.map(\.kind) == kinds)
+        #expect(imported.map { String($0.text.characters) } == ["", "", "End"])
+    }
+
+    @Test(arguments: ["  5. five", "    four spaces", "\t- dash"])
+    func leadingSpacesDoNotTurnAParagraphIntoAnotherBlock(_ source: String) throws {
+        let block = NativeEditorBlock(kind: .paragraph, text: AttributedString(source), alignment: .left)
+        let imported = try #require(NativeEditorMarkdownParser.blocks(
+            from: NativeEditorMarkdownParser.markdown(from: [block])
+        ).first)
+
+        #expect(imported.kind == .paragraph)
+        #expect(String(imported.text.characters) == source.trimmingCharacters(in: .whitespaces))
+    }
+
+    @Test func textAfterALinkIsNotPartOfAFileLink() throws {
+        let blocks = NativeEditorMarkdownParser.blocks(from: "[Docs](https://example.com) and v1.2 (beta)")
+        let block = try #require(blocks.first)
+
+        #expect(blocks.count == 1)
+        #expect(block.kind == .paragraph)
+        #expect(String(block.text.characters) == "Docs and v1.2 (beta)")
+    }
+
+    @Test func imageWithBracketsInItsDescriptionStaysAnImage() throws {
+        let markdown = #"![Chart \[draft\]](/files/chart.png)"#
+        let block = try #require(NativeEditorMarkdownParser.blocks(from: markdown).first)
+
+        guard case .image(let image) = block.kind else {
+            Issue.record("Expected an image block.")
+            return
+        }
+        #expect(image.source == "/files/chart.png")
+        #expect(image.alternativeText == "Chart [draft]")
+        #expect(NativeEditorMarkdownParser.markdown(from: [block]) == markdown)
     }
 
     private func linkDestination(in run: AttributedString.Runs.Run) -> String? {

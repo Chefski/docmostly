@@ -38,7 +38,7 @@ extension NativeEditorMarkdownParser {
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<mark", options: .caseInsensitive) {
-            guard codeSpans.contains(openRange.lowerBound) == false else {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
                 searchStart = openRange.upperBound
                 continue
             }
@@ -80,7 +80,7 @@ extension NativeEditorMarkdownParser {
 
         while searchStart < markdown.endIndex,
               let closeRange = markdown[searchStart...].range(of: "</mark>", options: .caseInsensitive) {
-            guard codeSpans.contains(closeRange.lowerBound) == false else {
+            guard codeSpans.isLiteral(at: closeRange.lowerBound) == false else {
                 searchStart = closeRange.upperBound
                 continue
             }

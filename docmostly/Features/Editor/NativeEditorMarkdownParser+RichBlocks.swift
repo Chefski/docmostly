@@ -240,28 +240,15 @@ extension NativeEditorMarkdownParser {
     static func imageMarkdownBlock(from line: String) -> NativeEditorBlock? {
         guard
             line.hasPrefix("!["),
-            let closeAltIndex = line.firstIndex(of: "]")
+            let link = markdownLinkParts(in: line, labelStart: line.index(after: line.startIndex)),
+            link.closeIndex == line.index(before: line.endIndex)
         else {
             return nil
         }
 
-        let openDestinationIndex = line.index(after: closeAltIndex)
-        guard
-            openDestinationIndex < line.endIndex,
-            line[openDestinationIndex] == "(",
-            let closeDestinationIndex = line.lastIndex(of: ")"),
-            closeDestinationIndex > openDestinationIndex,
-            closeDestinationIndex == line.index(before: line.endIndex)
-        else {
-            return nil
-        }
-
-        let altStartIndex = line.index(line.startIndex, offsetBy: 2)
-        let altText = unescapedMarkdownLinkText(String(line[altStartIndex..<closeAltIndex]))
-        let destinationStartIndex = line.index(after: openDestinationIndex)
-        let destination = String(line[destinationStartIndex..<closeDestinationIndex])
-        let source = markdownLinkSource(from: destination)
-        let title = markdownLinkTitle(from: destination)
+        let altText = unescapedMarkdownLinkText(link.label)
+        let source = markdownLinkSource(from: link.destination)
+        let title = markdownLinkTitle(from: link.destination)
         let attachmentID = docmostAttachmentID(from: source)
         guard source.isEmpty == false else { return nil }
 
@@ -286,25 +273,14 @@ extension NativeEditorMarkdownParser {
     private static func linkedFileMarkdownBlock(from line: String) -> NativeEditorBlock? {
         guard
             line.hasPrefix("["),
-            let closeTitleIndex = line.firstIndex(of: "]")
+            let link = markdownLinkParts(in: line, labelStart: line.startIndex),
+            link.closeIndex == line.index(before: line.endIndex)
         else {
             return nil
         }
 
-        let openDestinationIndex = line.index(after: closeTitleIndex)
-        guard
-            openDestinationIndex < line.endIndex,
-            line[openDestinationIndex] == "(",
-            let closeDestinationIndex = line.lastIndex(of: ")"),
-            closeDestinationIndex == line.index(before: line.endIndex)
-        else {
-            return nil
-        }
-
-        let titleStartIndex = line.index(after: line.startIndex)
-        let title = unescapedMarkdownLinkText(String(line[titleStartIndex..<closeTitleIndex]))
-        let destinationStartIndex = line.index(after: openDestinationIndex)
-        let source = markdownLinkSource(from: String(line[destinationStartIndex..<closeDestinationIndex]))
+        let title = unescapedMarkdownLinkText(link.label)
+        let source = markdownLinkSource(from: link.destination)
         guard source.isEmpty == false, let kind = linkedFileBlockKind(title: title, source: source) else {
             return nil
         }
@@ -395,7 +371,8 @@ extension NativeEditorMarkdownParser {
         }
 
         let titlePart = markdownLinkTitlePart(from: media.title)
-        return "![\(escapedMarkdownLinkText(media.alternativeText ?? ""))](\(source)\(titlePart))"
+        let altText = escapedMarkdownLinkText(media.alternativeText ?? "")
+        return "![\(altText)](\(markdownLinkDestination(for: source, isWholeLine: true))\(titlePart))"
     }
 
     private static func mediaLinkMarkdown(from media: NativeEditorMediaBlock, fallbackTitle: String) -> String {
@@ -440,7 +417,7 @@ extension NativeEditorMarkdownParser {
 
     private static func linkMarkdown(title: String, url: String?) -> String {
         guard let url, url.isEmpty == false else { return title }
-        return "[\(escapedMarkdownLinkText(title))](\(url))"
+        return "[\(escapedMarkdownLinkText(title))](\(markdownLinkDestination(for: url, isWholeLine: true)))"
     }
 
     private static func markdownLinkDisplayName(from source: String?) -> String? {

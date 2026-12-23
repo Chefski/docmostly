@@ -57,6 +57,24 @@ struct NativeEditorInlineMarkdownImportTests {
         #expect(code.link?.absoluteString == "https://example.com")
     }
 
+    @Test func fileNamesNextToCodeDoNotBecomeLinks() throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(
+            from: "Set `x` in config.yaml, then open www.example.com"
+        ).first)
+
+        #expect(block.text.runs.compactMap(\.link).map(\.absoluteString) == ["http://www.example.com"])
+    }
+
+    @Test func formattingTagsImportAsFormatting() throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(
+            from: #"<strong>bold *both*</strong> <em>italic</em> <s>old</s> \<b>text\</b>"#
+        ).first)
+
+        #expect(block.text.runs.map { marked($0, in: block.text) } == [
+            "*bold ", "*_both", " ", "_italic", " ", "~old", " <b>text</b>"
+        ])
+    }
+
     @Test func bareURLStopsAtTheEmphasisAroundIt() throws {
         let block = try #require(NativeEditorMarkdownParser.blocks(
             from: "`c` **see https://example.com/a_b_c** now"

@@ -164,7 +164,7 @@ enum NativeEditorMarkdownParser {
             return NativeEditorBlock(kind: .divider, text: AttributedString("Divider"), alignment: .left)
         }
 
-        if let rule = inputRule(from: trimmedLine) {
+        if let rule = inputRule(from: blockLineKeepingBareMarker(trimmedLine)) {
             return NativeEditorBlock(
                 kind: rule.kind,
                 text: inlineText(from: rule.text),
@@ -174,6 +174,12 @@ enum NativeEditorMarkdownParser {
         }
 
         return NativeEditorBlock(kind: .paragraph, text: inlineText(from: trimmedLine), alignment: .left)
+    }
+
+    /// An empty heading or quote is only its marker. Trimming takes the space that makes it one, so put it back.
+    private static func blockLineKeepingBareMarker(_ trimmedLine: String) -> String {
+        let isHeadingMarker = trimmedLine.count <= 6 && trimmedLine.allSatisfy { $0 == "#" }
+        return isHeadingMarker || trimmedLine == ">" ? trimmedLine + " " : trimmedLine
     }
 
     private static func fencedCodeBlock(
@@ -445,36 +451,6 @@ enum NativeEditorMarkdownParser {
         }
 
         return min(columns / 2, 8)
-    }
-
-    static func inlineMarkdown(from text: AttributedString) -> String {
-        var output = ""
-
-        for run in text.runs {
-            let runText = String(text[run.range].characters)
-            let runMarkdown: String
-            if let status = run[NativeEditorStatusAttribute.self] {
-                runMarkdown = statusMarkdown(from: status)
-            } else if let math = run[NativeEditorMathInlineAttribute.self] {
-                runMarkdown = "$\(math.text.replacing("$", with: "\\$"))$"
-            } else if let mention = run[NativeEditorMentionAttribute.self] {
-                runMarkdown = mentionMarkdown(from: mention, fallbackText: runText)
-            } else {
-                let scriptMarkdown = scriptUnderlineMarkdown(
-                    from: run,
-                    body: inlineRunMarkdown(from: run, text: runText)
-                )
-                let coloredMarkdown = textColorMarkdown(
-                    from: run,
-                    body: scriptMarkdown
-                )
-                runMarkdown = highlightMarkdown(from: run, body: coloredMarkdown)
-            }
-
-            output += commentMarkdown(from: run.nativeEditorInlineComments, body: runMarkdown)
-        }
-
-        return output
     }
 }
 
