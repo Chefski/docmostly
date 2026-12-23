@@ -41,9 +41,9 @@ enum NativeEditorMarkdownParser {
                 continue
             }
 
-            if let table = tableBlock(in: lines, startingAt: index) {
-                blocks.append(table.block)
-                index = table.endIndex
+            if let tables = tableBlocks(in: lines, startingAt: index) {
+                blocks.append(contentsOf: tables.blocks)
+                index = tables.endIndex
                 continue
             }
 
@@ -116,7 +116,7 @@ enum NativeEditorMarkdownParser {
         guard
             fencedCodeBlock(in: lines, startingAt: index) == nil,
             richBlock(in: lines, startingAt: index) == nil,
-            tableBlock(in: lines, startingAt: index) == nil,
+            tableBlocks(in: lines, startingAt: index) == nil,
             editableHTMLBlock(from: lines[index]) == nil,
             let block = block(from: lines[index]),
             block.kind == .paragraph
