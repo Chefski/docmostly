@@ -245,7 +245,7 @@ nonisolated extension NativeEditorDocument {
             return true
         }
 
-        return (node.content ?? []).count != 1
+        return node.content?.map(\.type) != ["paragraph"]
     }
 
     private static func codeBlockAttrsNeedRawPreservation(_ node: ProseMirrorNode) -> Bool {

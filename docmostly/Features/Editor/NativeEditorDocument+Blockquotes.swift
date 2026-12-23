@@ -3,23 +3,38 @@ import Foundation
 nonisolated extension NativeEditorDocument {
     static func blockquoteNode(from block: NativeEditorBlock) -> ProseMirrorNode {
         let textNode = blockquoteTextContainerNode(from: block)
-        guard block.rawNode?.type == "blockquote" else {
+        guard let rawNode = block.rawNode, rawNode.type == "blockquote" else {
             return ProseMirrorNode(type: "blockquote", content: [textNode])
         }
 
-        var content = block.rawNode?.content ?? []
+        var content = rawNode.content ?? []
         if let textIndex = content.firstIndex(where: isBlockquoteTextContainer) {
             content[textIndex] = textNode
+        } else if block.text.characters.elementsEqual(textBlock(kind: block.kind, node: rawNode).text.characters) {
+            return rawNode
         } else {
-            content.insert(textNode, at: content.startIndex)
+            content = [textNode] + contentBesidesText(of: rawNode)
         }
 
-        let attrs = block.rawNode?.attrs ?? [:]
+        let attrs = rawNode.attrs ?? [:]
         return ProseMirrorNode(
             type: "blockquote",
             attrs: attrs.isEmpty ? nil : attrs,
             content: content
         )
+    }
+
+    /// The children of a quote or list item that the block's text does not show.
+    ///
+    /// The block shows the first paragraph, heading, or code. A quote may have none, for example when it holds only a
+    /// list, and then the block shows the text of everything inside.
+    static func contentBesidesText(of node: ProseMirrorNode) -> [ProseMirrorNode] {
+        var children = node.content ?? []
+        guard let textIndex = children.firstIndex(where: isBlockquoteTextContainer) else {
+            return children.filter { plainText(in: [$0]).isEmpty }
+        }
+        children.remove(at: textIndex)
+        return children
     }
 
     private static func blockquoteTextContainerNode(from block: NativeEditorBlock) -> ProseMirrorNode {

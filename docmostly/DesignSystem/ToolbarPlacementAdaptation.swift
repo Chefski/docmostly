@@ -23,12 +23,12 @@ extension View {
         #endif
     }
 
-    /// Places a sheet at the side when the screen has room, so the page stays readable next to it.
+    /// Places a sheet over the list when the screen has room, so the page stays readable next to it.
     @ViewBuilder
     func presentedBesidePage() -> some View {
         #if os(iOS) && compiler(>=6.4.4)
         if #available(iOS 27.0, *) {
-            presentationPlacement(.trailing)
+            presentationPlacement(.leading)
         } else {
             self
         }

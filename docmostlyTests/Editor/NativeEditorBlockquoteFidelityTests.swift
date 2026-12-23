@@ -37,4 +37,54 @@ struct NativeEditorBlockquoteFidelityTests {
         #expect(encodedContent[0].content?.first?.text == "Edited quote")
         #expect(encodedContent[1] == trailingParagraph)
     }
+
+    @Test(arguments: [
+        [Self.list(["One", "Two"])],
+        [ProseMirrorNode(type: "heading", attrs: ["level": .int(2)], content: [Self.text("Title")])],
+        [Self.image, Self.list(["One"])]
+    ])
+    func keepsAQuoteThatDoesNotStartWithAParagraph(content: [ProseMirrorNode]) {
+        let original = ProseMirrorDocument(content: [ProseMirrorNode(type: "blockquote", content: content)])
+
+        #expect(NativeEditorDocument(proseMirrorDocument: original).proseMirrorDocument == original)
+    }
+
+    @Test func editingAQuoteThatHoldsOnlyAListReplacesOnlyWhatItShowed() {
+        var document = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [
+            ProseMirrorNode(type: "blockquote", content: [Self.list(["One"]), Self.image])
+        ]))
+
+        document.blocks[0].text = AttributedString("Edited")
+
+        #expect(document.proseMirrorDocument.content == [
+            ProseMirrorNode(type: "blockquote", content: [
+                ProseMirrorNode(type: "paragraph", content: [Self.text("Edited")]),
+                Self.image
+            ])
+        ])
+    }
+
+    @Test func turningAQuoteThatHoldsOnlyAListIntoAParagraphDoesNotRepeatTheList() {
+        var document = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [
+            ProseMirrorNode(type: "blockquote", content: [Self.list(["One"])])
+        ]))
+
+        document.changeKind(ofBlockAt: 0, to: .paragraph)
+
+        #expect(document.blocks.map { String($0.text.characters) } == ["One"])
+    }
+
+    private static let image = ProseMirrorNode(type: "image", attrs: ["src": .string("/api/files/1/a.png")])
+
+    private static func text(_ text: String) -> ProseMirrorNode {
+        ProseMirrorNode(type: "text", text: text)
+    }
+
+    private static func list(_ items: [String]) -> ProseMirrorNode {
+        ProseMirrorNode(type: "bulletList", content: items.map { item in
+            ProseMirrorNode(type: "listItem", content: [
+                ProseMirrorNode(type: "paragraph", content: [text(item)])
+            ])
+        })
+    }
 }

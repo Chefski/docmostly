@@ -25,6 +25,8 @@ struct PageReaderSupplementaryPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            #if os(macOS)
+            // On iPhone and iPad the panel is a sheet with a title bar of its own.
             HStack {
                 Text(panel.title)
                     .font(.headline)
@@ -37,6 +39,7 @@ struct PageReaderSupplementaryPanelView: View {
             }
 
             Divider()
+            #endif
 
             switch panel {
             case .details:

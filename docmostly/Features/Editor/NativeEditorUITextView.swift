@@ -13,6 +13,9 @@ final class NativeEditorUITextView: UITextView {
 
     let pageUndoManager = NativeEditorPageUndoManager()
 
+    private var isEndingEditing = false
+    private var resumesEditingInWindow = false
+
     /// Shake, the three-finger gestures, and the system undo shortcuts ask the first responder for its undo manager.
     override var undoManager: UndoManager? {
         pageUndoManager
@@ -25,7 +28,40 @@ final class NativeEditorUITextView: UITextView {
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        guard window != nil else {
+            // Leaving the window ends editing in the same step.
+            resumeEditingIfReturned(isEndingEditing)
+            return
+        }
+
         requestFirstResponderIfPossible()
+        if resumesEditingInWindow {
+            resumesEditingInWindow = false
+            becomeFirstResponder()
+        }
+    }
+
+    override func resignFirstResponder() -> Bool {
+        if isFirstResponder {
+            isEndingEditing = true
+            Task { @MainActor [weak self] in
+                self?.isEndingEditing = false
+            }
+        }
+        return super.resignFirstResponder()
+    }
+
+    /// Continues editing if the text view comes straight back.
+    ///
+    /// When the window changes between one and several columns, as when iPhone Duo opens or closes, SwiftUI takes the
+    /// page out of the window and puts it back. That must not close the keyboard while someone is typing.
+    private func resumeEditingIfReturned(_ wasEditing: Bool) {
+        guard wasEditing else { return }
+        resumesEditingInWindow = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            self?.resumesEditingInWindow = false
+        }
     }
 
     func requestFirstResponderIfPossible() {
