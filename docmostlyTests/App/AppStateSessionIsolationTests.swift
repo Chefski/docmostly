@@ -149,6 +149,34 @@ struct AppStateSessionIsolationTests {
         #expect(await harness.loader.requestedPaths.filter { $0 == "/api/auth/login" }.count == 1)
     }
 
+    @Test func aWaitingLoginIsNotSentToAnotherServerChosenMeanwhile() async throws {
+        let gate = RequestGate()
+        let harness = SessionTestHarness { request in
+            if request.path == "/api/auth/login" {
+                await gate.pass()
+            }
+            return request.path == "/api/users/me" ? .user("user-1") : .empty
+        }
+        harness.appState.apiClient = harness.appState.makeAPIClient(baseURL: SessionTestHarness.baseURL)
+
+        let first = Task { try await harness.appState.login(email: "one@example.com", password: "secret") }
+        await gate.waitForArrivals()
+        let second = Task { try await harness.appState.login(email: "one@example.com", password: "secret") }
+        for _ in 0..<100 {
+            await Task.yield()
+        }
+        // What choosing another server in a third window does.
+        harness.appState.endSession()
+        let otherServer = try #require(URL(string: "https://other.example.com"))
+        harness.appState.apiClient = harness.appState.makeAPIClient(baseURL: otherServer)
+        await gate.open()
+
+        await #expect(throws: CancellationError.self) { try await first.value }
+        await #expect(throws: CancellationError.self) { try await second.value }
+        #expect(await harness.loader.requestedPaths.filter { $0 == "/api/auth/login" }.count == 1)
+        #expect(harness.appState.currentUser == nil)
+    }
+
     @Test func lateResponseCannotReplaceTheNextSessionsCookies() async throws {
         let gate = RequestGate()
         let harness = SessionTestHarness { _ in

@@ -115,6 +115,14 @@ final class LoginViewModel {
 
     func login(appState: AppState) async {
         guard canSubmit else { return }
+        // Another Mac window may have chosen a different server since, and the password must not go there.
+        guard validatedWorkspaceURLString == appState.serverURLString else {
+            validatedWorkspaceURLString = nil
+            password = ""
+            workspaceErrorMessage = "Another window chose a different server. Check the address and try again."
+            return
+        }
+
         isLoggingIn = true
         errorMessage = nil
         defer { isLoggingIn = false }

@@ -18,31 +18,38 @@ extension AppState {
     /// Signs in, one attempt at a time. On the Mac two windows can both show the login screen, and attempts that
     /// overlap would share their cookies and erase each other's session.
     func login(email: String, password: String) async throws {
+        guard let client = apiClient else {
+            throw ServerURLValidationError.empty
+        }
+
+        // The password is for this server. While this attempt waits, another window can choose a different one.
+        let generation = sessionGeneration
         while let loginTask {
             _ = await loginTask.result
         }
-        guard currentUser == nil else { throw CancellationError() }
+        guard generation == sessionGeneration, currentUser == nil else { throw CancellationError() }
 
         let task = Task {
             // Cleared before the task ends, so an attempt that waits for it never finds it finished but still here.
             defer { loginTask = nil }
-            try await performLogin(email: email, password: password)
+            try await performLogin(email: email, password: password, client: client, generation: generation)
         }
         loginTask = task
         try await task.value
     }
 
-    private func performLogin(email: String, password: String) async throws {
-        guard let apiClient else {
-            throw ServerURLValidationError.empty
-        }
-
+    private func performLogin(
+        email: String,
+        password: String,
+        client: DocmostAPIClient,
+        generation: Int
+    ) async throws {
         // Finish removing the previous account's credentials, so that cannot erase the new ones.
         await credentialWork?.value
-        let generation = sessionGeneration
+        guard generation == sessionGeneration else { throw CancellationError() }
         let response = try await authService.login(
             credentials: AuthCredentials(email: email, password: password),
-            client: apiClient
+            client: client
         )
         guard generation == sessionGeneration else {
             await clearCredentials()

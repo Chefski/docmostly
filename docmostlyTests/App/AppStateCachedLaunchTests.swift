@@ -107,6 +107,22 @@ struct AppStateCachedLaunchTests {
         #expect(harness.appState.isOffline == false)
     }
 
+    @Test func aCancelledIdentityCheckDoesNotBlockTheSession() async throws {
+        let server = ReachableServer()
+        let harness = SessionTestHarness { request in
+            guard await server.isReachable else { throw URLError(.cancelled) }
+            return request.path == "/api/spaces" ? .list([ScriptedHTTPResponse.space("fresh")]) : .user("user-1")
+        }
+        try await harness.sessionStore.save(harness.storedSession())
+        await harness.appState.restore()
+        await harness.appState.sessionValidationTask?.value
+
+        await server.connect()
+
+        #expect(await harness.appState.loadSpaces())
+        #expect(harness.appState.needsIdentityCheck == false)
+    }
+
     private actor ReachableServer {
         private(set) var isReachable = false
 

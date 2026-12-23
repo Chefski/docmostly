@@ -121,11 +121,10 @@ extension AppState {
         do {
             user = try await apiClient.send(.currentUser)
         } catch {
-            guard generation == sessionGeneration, Self.isCancellation(error) == false else {
-                throw CancellationError()
-            }
+            guard generation == sessionGeneration else { throw CancellationError() }
             // The next request asks again.
             identityCheck = nil
+            guard Self.isCancellation(error) == false else { throw CancellationError() }
             if case APIError.httpStatus(401...403, _) = error {
                 await invalidateSession()
                 throw CancellationError()

@@ -36,6 +36,24 @@ struct LoginViewModelTests {
         #expect(viewModel.password.isEmpty)
     }
 
+    /// Every Mac window has a login screen of its own, but they share the chosen server.
+    @Test func thePasswordIsNotSentToAServerChosenInAnotherWindow() async {
+        let harness = SessionTestHarness { _ in .empty }
+        harness.appState.apiClient = harness.appState.makeAPIClient(baseURL: SessionTestHarness.baseURL)
+        harness.appState.serverURLString = "https://other.example.com"
+        let viewModel = LoginViewModel()
+        viewModel.validatedWorkspaceURLString = "https://docs.example.com"
+        viewModel.email = "chef@example.com"
+        viewModel.password = "secret"
+
+        await viewModel.login(appState: harness.appState)
+
+        #expect(await harness.loader.requestedPaths.isEmpty)
+        #expect(viewModel.password.isEmpty)
+        #expect(viewModel.canShowAccount == false)
+        #expect(viewModel.workspaceErrorMessage != nil)
+    }
+
     @Test func serverDisplayPrefersHostWithFullURLSubtitle() {
         #expect(LoginServerDisplay.title(for: "https://docs.example.com") == "docs.example.com")
         #expect(LoginServerDisplay.subtitle(for: "https://docs.example.com") == "https://docs.example.com")
