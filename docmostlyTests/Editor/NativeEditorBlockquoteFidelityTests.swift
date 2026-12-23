@@ -74,13 +74,13 @@ struct NativeEditorBlockquoteFidelityTests {
         #expect(document.blocks.map { String($0.text.characters) } == ["One"])
     }
 
-    private static let image = ProseMirrorNode(type: "image", attrs: ["src": .string("/api/files/1/a.png")])
+    nonisolated private static let image = ProseMirrorNode(type: "image", attrs: ["src": .string("/api/files/1/a.png")])
 
-    private static func text(_ text: String) -> ProseMirrorNode {
+    nonisolated private static func text(_ text: String) -> ProseMirrorNode {
         ProseMirrorNode(type: "text", text: text)
     }
 
-    private static func list(_ items: [String]) -> ProseMirrorNode {
+    nonisolated private static func list(_ items: [String]) -> ProseMirrorNode {
         ProseMirrorNode(type: "bulletList", content: items.map { item in
             ProseMirrorNode(type: "listItem", content: [
                 ProseMirrorNode(type: "paragraph", content: [text(item)])
