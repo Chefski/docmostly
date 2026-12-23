@@ -3,29 +3,30 @@ import Testing
 @testable import docmostly
 
 @MainActor
+@Suite(.timeLimit(.minutes(5)))
 struct NativeEditorAutosaveCoordinatorTests {
     @Test func debounceCoalescesRapidEditRequests() async {
         let delay = ControlledAutosaveDelay()
         let coordinator = NativeEditorAutosaveCoordinator(waitForDebounce: delay.wait)
-        var operationCount = 0
+        let operations = EventCounter()
 
         coordinator.schedule {
-            operationCount += 1
+            operations.increment()
         }
         await delay.waitForWaiterCount(1)
         coordinator.schedule {
-            operationCount += 1
+            operations.increment()
         }
         await delay.waitForWaiterCount(2)
         coordinator.schedule {
-            operationCount += 1
+            operations.increment()
         }
         await delay.waitForWaiterCount(3)
 
         delay.resumeAll()
-        await waitUntil { operationCount == 1 }
+        await operations.wait()
 
-        #expect(operationCount == 1)
+        #expect(operations.count == 1)
     }
 
     @Test func inFlightPersistenceIsNotCancelledAndRunsOneFollowUp() async {
@@ -62,28 +63,28 @@ struct NativeEditorAutosaveCoordinatorTests {
         #expect(saver.cancellationAtCompletion == [false])
 
         saver.completeNext()
-        await waitUntil { saver.cancellationAtCompletion.count == 2 }
+        await saver.completions.wait(for: 2)
         #expect(saver.cancellationAtCompletion == [false, false])
     }
 
     @Test func flushStartsImmediatelyAndInvalidatesPendingDebounce() async {
         let delay = ControlledAutosaveDelay()
         let coordinator = NativeEditorAutosaveCoordinator(waitForDebounce: delay.wait)
-        var operationCount = 0
+        let operations = EventCounter()
 
         coordinator.schedule {
-            operationCount += 1
+            operations.increment()
         }
         await delay.waitForWaiterCount(1)
         coordinator.flush {
-            operationCount += 1
+            operations.increment()
         }
-        await waitUntil { operationCount == 1 }
+        await operations.wait()
 
         delay.resumeAll()
         await Task.yield()
 
-        #expect(operationCount == 1)
+        #expect(operations.count == 1)
     }
 
     @Test func boundedWaitCompletesWithPersistence() async {
@@ -122,36 +123,31 @@ struct NativeEditorAutosaveCoordinatorTests {
         #expect(saver.invocationCount == 1)
         #expect(saver.cancellationAtStart == [false])
         saver.completeNext()
-        await waitUntil { saver.cancellationAtCompletion.count == 1 }
+        await saver.completions.wait()
         #expect(saver.cancellationAtCompletion == [false])
-    }
-
-    private func waitUntil(_ condition: @MainActor () -> Bool) async {
-        for _ in 0..<100 where condition() == false {
-            await Task.yield()
-        }
     }
 }
 
 @MainActor
 private final class ControlledAutosaveDelay {
-    private(set) var continuations: [CheckedContinuation<Void, Never>] = []
+    private var continuations: [CheckedContinuation<Void, Never>] = []
+    private let waiters = EventCounter()
 
     func wait() async throws {
         await withCheckedContinuation { continuation in
             continuations.append(continuation)
+            waiters.increment()
         }
     }
 
     func waitForWaiterCount(_ count: Int) async {
-        for _ in 0..<100 where continuations.count < count {
-            await Task.yield()
-        }
+        await waiters.wait(for: count)
     }
 
     func resumeAll() {
         let pendingContinuations = continuations
         continuations.removeAll()
+        waiters.reset()
         for continuation in pendingContinuations {
             continuation.resume()
         }
@@ -160,24 +156,28 @@ private final class ControlledAutosaveDelay {
 
 @MainActor
 private final class ControlledAutosaveSaver {
-    private(set) var invocationCount = 0
+    private let invocations = EventCounter()
+    let completions = EventCounter()
     private(set) var cancellationAtStart: [Bool] = []
     private(set) var cancellationAtCompletion: [Bool] = []
     private var continuations: [CheckedContinuation<Void, Never>] = []
 
+    var invocationCount: Int {
+        invocations.count
+    }
+
     func save() async {
-        invocationCount += 1
         cancellationAtStart.append(Task.isCancelled)
         await withCheckedContinuation { continuation in
             continuations.append(continuation)
+            invocations.increment()
         }
         cancellationAtCompletion.append(Task.isCancelled)
+        completions.increment()
     }
 
     func waitForInvocationCount(_ count: Int) async {
-        for _ in 0..<100 where invocationCount < count {
-            await Task.yield()
-        }
+        await invocations.wait(for: count)
     }
 
     func completeNext() {
