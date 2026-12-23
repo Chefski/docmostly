@@ -2,19 +2,6 @@ import Foundation
 import SwiftUI
 
 extension NativeEditorMarkdownParser {
-    static func inlineMarkdownInputRuleText(from text: String) -> AttributedString? {
-        if let inlineMathText = inlineMathInputRuleText(from: text) {
-            return inlineMathText
-        }
-
-        let attributedText = attributedInlineMarkdown(
-            from: text,
-            autolinksBareWebURLs: text.last?.isWhitespace == true
-        )
-        guard inlineMarkdownInputRuleChanged(attributedText, from: text) else { return nil }
-        return attributedText
-    }
-
     static func attributedInlineMarkdown(
         from markdown: String,
         autolinksBareWebURLs: Bool = true
@@ -99,19 +86,6 @@ extension NativeEditorMarkdownParser {
         }
 
         return longestRunLength
-    }
-
-    private static func inlineMarkdownInputRuleChanged(
-        _ attributedText: AttributedString,
-        from text: String
-    ) -> Bool {
-        if String(attributedText.characters) != text {
-            return true
-        }
-
-        return attributedText.runs.contains { run in
-            run[NativeEditorLinkAttribute.self] != nil || run.link != nil
-        }
     }
 
     private struct InlineMarkdownMatch {

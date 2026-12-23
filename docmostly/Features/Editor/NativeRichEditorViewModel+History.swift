@@ -107,9 +107,10 @@ extension NativeRichEditorViewModel {
         refreshSearchMatches()
     }
 
-    /// The next edit starts a new undo step.
+    /// The next edit starts a new undo step, and no longer continues a block shortcut.
     func endTypingRun() {
         typingUndoGroup = nil
+        consumedShortcutPrefix = nil
     }
 
     func makeHistorySnapshot() -> NativeEditorHistorySnapshot {
@@ -133,19 +134,14 @@ extension NativeRichEditorViewModel {
             return
         }
 
-        if applyingInputRules {
-            applyMarkdownInputRuleIfNeeded()
-            applySmartTypographyIfNeeded()
-            applyInlineMarkdownInputRuleIfNeeded()
-        }
-
+        let didApplyInputRule = applyingInputRules && applyInputRules(since: before.document)
         let after = makeHistorySnapshot()
         guard after != before else {
             recalculateDirty()
             return
         }
 
-        let typedBlockID = Self.typedBlockID(from: before, to: after)
+        let typedBlockID = didApplyInputRule ? nil : Self.typedBlockID(from: before, to: after)
         if continueTypingUndoGroup(in: typedBlockID) == false {
             appendUndoSnapshot(Self.undoSnapshot(from: before, to: after, typedIn: typedBlockID))
         }

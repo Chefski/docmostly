@@ -69,46 +69,6 @@ extension NativeRichEditorViewModel {
         NativeEditorClipboard.write(markdownForActiveBlock())
     }
 
-    func applyMarkdownInputRuleIfNeeded() {
-        guard
-            let index = activeBlockIndex,
-            let rule = NativeEditorMarkdownParser.inputRule(
-                from: String(document.blocks[index].text.characters)
-            )
-        else {
-            return
-        }
-
-        document.blocks[index].kind = rule.kind
-        document.blocks[index].text = AttributedString(rule.text)
-        document.blocks[index].selection = AttributedTextSelection()
-    }
-
-    func applyInlineMarkdownInputRuleIfNeeded() {
-        guard
-            let index = activeBlockIndex,
-            document.blocks[index].kind.allowsInlineMarkdownInputRules,
-            let attributedText = NativeEditorMarkdownParser.inlineMarkdownInputRuleText(
-                from: String(document.blocks[index].text.characters)
-            )
-        else {
-            return
-        }
-
-        document.blocks[index].text = attributedText
-        document.blocks[index].selection = AttributedTextSelection()
-    }
-
-    func applySmartTypographyIfNeeded() {
-        guard let index = activeBlockIndex, document.blocks[index].kind.allowsSmartTypography else { return }
-
-        let text = String(document.blocks[index].text.characters)
-        let transformedText = NativeEditorSmartTypography.transform(text)
-        guard transformedText != text else { return }
-
-        document.blocks[index].text = AttributedString(transformedText)
-    }
-
     private func markdownPasteIndex() -> Array<NativeEditorBlock>.Index {
         guard
             let activeBlockID,
@@ -276,24 +236,6 @@ private extension NativeEditorBlockKind {
             true
         default:
             false
-        }
-    }
-
-    var allowsSmartTypography: Bool {
-        switch self {
-        case .codeBlock:
-            false
-        default:
-            true
-        }
-    }
-
-    var allowsInlineMarkdownInputRules: Bool {
-        switch self {
-        case .codeBlock:
-            false
-        default:
-            isEditable
         }
     }
 }

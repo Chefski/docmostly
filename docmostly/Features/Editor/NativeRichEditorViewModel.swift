@@ -16,7 +16,7 @@ final class NativeRichEditorViewModel {
         }
     }
     /// Changes whenever the view model puts text into a block that a focused text view could mistake for a late echo
-    /// of its own typing: undo and redo.
+    /// of its own typing: undo, redo, and a block shortcut removing its prefix.
     ///
     /// A text view that sees a new value must reload its text and selection from the bound block, even if the text
     /// matches something typed a moment ago. The value itself has no meaning, and ordinary typing never changes it.
@@ -103,6 +103,7 @@ final class NativeRichEditorViewModel {
     @ObservationIgnored var lastKnownSnapshot: NativeEditorHistorySnapshot?
     @ObservationIgnored var isApplyingHistory = false
     @ObservationIgnored var typingUndoGroup: NativeEditorTypingUndoGroup?
+    @ObservationIgnored var consumedShortcutPrefix: NativeEditorConsumedShortcutPrefix?
     @ObservationIgnored var documentBatchDepth = 0
     @ObservationIgnored var hasStaleDerivedDocumentState = false
     @ObservationIgnored let now: () -> ContinuousClock.Instant
