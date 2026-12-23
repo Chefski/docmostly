@@ -10,28 +10,14 @@ struct NativeEditorImageBlockView: View {
         VStack(alignment: .leading, spacing: 10) {
             Group {
                 if let sourceURL {
-                    AsyncImage(url: sourceURL) { phase in
-                        switch phase {
-                        case .empty:
-                            ProgressView("Loading image")
-                                .frame(maxWidth: .infinity, minHeight: 120)
-                        case .success(let image):
-                            image
-                                .resizable()
-                                .scaledToFit()
-                        case .failure:
-                            unavailableImage
-                        @unknown default:
-                            unavailableImage
-                        }
+                    NativeEditorMediaWidthLayout(width: media.width) {
+                        NativeEditorRemoteImageView(url: sourceURL, accessibilityLabel: accessibilityLabel)
+                            // Another image starts loading from scratch, and never shows the previous one.
+                            .id(sourceURL)
                     }
-                    .containerRelativeFrame(.horizontal) { length, _ in
-                        resolvedWidth(containerWidth: length)
-                    }
-                    .frame(maxWidth: .infinity, alignment: frameAlignment)
                     .clipShape(.rect(cornerRadius: 8))
                 } else {
-                    unavailableImage
+                    NativeEditorUnavailableImageView()
                 }
             }
             .frame(maxWidth: .infinity, alignment: frameAlignment)
@@ -41,14 +27,12 @@ struct NativeEditorImageBlockView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(media.alternativeText ?? "Image")
+        .accessibilityLabel(accessibilityLabel)
     }
 
-    private var unavailableImage: some View {
-        Label("Image unavailable", systemImage: "photo")
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, minHeight: 120)
-            .background(.quaternary.opacity(0.12), in: .rect(cornerRadius: 8))
+    private var accessibilityLabel: String {
+        guard let alternativeText = media.alternativeText, alternativeText.isEmpty == false else { return "Image" }
+        return alternativeText
     }
 
     private var sourceURL: URL? {
@@ -65,17 +49,62 @@ struct NativeEditorImageBlockView: View {
         default: .center
         }
     }
+}
 
-    private func resolvedWidth(containerWidth: CGFloat) -> CGFloat {
-        guard let width = media.width?.trimmingCharacters(in: .whitespacesAndNewlines), width.isEmpty == false else {
-            return containerWidth
+/// An image from the signed-in server, decoded for the width it is shown at.
+private struct NativeEditorRemoteImageView: View {
+    @Environment(AppState.self) private var appState
+    @Environment(\.displayScale) private var displayScale
+    @State private var image: CGImage?
+    @State private var hasFailed = false
+    @State private var displayWidth: CGFloat?
+
+    let url: URL
+    let accessibilityLabel: String
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(image, scale: displayScale, label: Text(accessibilityLabel))
+                    .resizable()
+                    .scaledToFit()
+            } else if hasFailed {
+                NativeEditorUnavailableImageView()
+            } else {
+                ProgressView("Loading image")
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            }
         }
-        if width.hasSuffix("%"), let percentage = Double(width.dropLast()) {
-            return containerWidth * CGFloat(min(max(percentage, 1), 100) / 100)
+        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width in
+            displayWidth = width
         }
-        if let pixels = Double(width) {
-            return min(containerWidth, CGFloat(max(pixels, 44)))
+        .task(id: request) {
+            await load()
         }
-        return containerWidth
+    }
+
+    private var request: NativeEditorImageRequest? {
+        guard let displayWidth, displayWidth > 0 else { return nil }
+        return NativeEditorImageRequest(url: url, displayWidth: displayWidth, displayScale: displayScale)
+    }
+
+    private func load() async {
+        guard let request else { return }
+        do {
+            image = try await appState.loadEditorImage(request)
+        } catch {
+            guard Task.isCancelled == false, AppState.isCancellation(error) == false else { return }
+            // Keep a smaller version on screen when only a sharper one fails to load.
+            hasFailed = true
+        }
+    }
+}
+
+private struct NativeEditorUnavailableImageView: View {
+    var body: some View {
+        Label("Image unavailable", systemImage: "photo")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, minHeight: 120)
+            .background(.quaternary.opacity(0.12), in: .rect(cornerRadius: 8))
     }
 }
