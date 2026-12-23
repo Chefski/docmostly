@@ -5,7 +5,7 @@ extension NativeRichEditorViewModel {
     func setActiveBlockKind(_ kind: NativeEditorBlockKind) {
         performUndoableEdit {
             guard let index = activeBlockIndex else { return }
-            document.blocks[index].kind = kind
+            document.changeKind(ofBlockAt: index, to: kind)
         }
     }
 
@@ -28,11 +28,14 @@ extension NativeRichEditorViewModel {
                     return
                 }
 
-                document.blocks[index] = replacementBlock
+                document.blocks.replaceSubrange(
+                    index...index,
+                    with: [replacementBlock] + document.additionalBlocks(inBlockAt: index)
+                )
                 return
             }
 
-            document.blocks[index].kind = command.blockKind
+            document.changeKind(ofBlockAt: index, to: command.blockKind)
             if let slashContext {
                 document.blocks[index].text.replaceSubrange(slashContext.range, with: AttributedString(""))
                 document.blocks[index].selection = AttributedTextSelection()
@@ -89,7 +92,10 @@ extension NativeRichEditorViewModel {
                 return
             }
 
-            document.blocks[index] = replacementBlock
+            document.blocks.replaceSubrange(
+                index...index,
+                with: [replacementBlock] + document.additionalBlocks(inBlockAt: index)
+            )
             insertedBlockID = replacementBlock.id
         }
 
