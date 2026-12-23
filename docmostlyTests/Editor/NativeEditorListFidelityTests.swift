@@ -48,6 +48,31 @@ struct NativeEditorListFidelityTests {
         #expect(paragraphs[1].content?.first?.text == "Keep rollout notes attached")
     }
 
+    @Test(arguments: [false, true])
+    func itemKeepsEveryNestedList(hasAdditionalContent: Bool) {
+        func paragraph(_ text: String) -> ProseMirrorNode {
+            ProseMirrorNode(type: "paragraph", content: [ProseMirrorNode(type: "text", text: text)])
+        }
+        let bullets = ProseMirrorNode(type: "bulletList", content: [
+            ProseMirrorNode(type: "listItem", content: [paragraph("Nested bullet")])
+        ])
+        let numbers = ProseMirrorNode(type: "orderedList", content: [
+            ProseMirrorNode(type: "listItem", content: [paragraph("Nested number")])
+        ])
+        let additionalContent = hasAdditionalContent ? [paragraph("Between")] : []
+        let source = ProseMirrorDocument(content: [ProseMirrorNode(type: "bulletList", content: [
+            ProseMirrorNode(type: "listItem", content: [paragraph("Parent"), bullets] + additionalContent + [numbers])
+        ])])
+
+        let saved = NativeEditorDocument(proseMirrorDocument: source).proseMirrorDocument
+
+        let item = saved.content.first?.content?.first
+        #expect(item?.content?.map(\.type) == ["paragraph", "bulletList"] +
+            (hasAdditionalContent ? ["paragraph"] : []) + ["orderedList"])
+        #expect(NativeEditorDocument.plainText(in: saved.content) ==
+            "ParentNested bullet" + (hasAdditionalContent ? "Between" : "") + "Nested number")
+    }
+
     @Test func editingListItemPreservesAdditionalContentAndNestedLists() throws {
         let original = try JSONDecoder().decode(
             ProseMirrorDocument.self,
