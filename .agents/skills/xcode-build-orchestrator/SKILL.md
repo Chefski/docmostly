@@ -3,6 +3,8 @@ name: xcode-build-orchestrator
 description: Orchestrate Xcode build optimization by benchmarking first, running the specialist analysis skills, prioritizing findings, requesting explicit approval, delegating approved fixes to xcode-build-fixer, and re-benchmarking after changes. Use when a developer wants an end-to-end build optimization workflow, asks to speed up Xcode builds, wants a full build audit, or needs a recommend-first optimization pass covering compilation, project settings, and packages.
 ---
 
+Do not run Apple builds or tests (including Swift package tests), Xcode snippets, simulator launches or boots, or preview renders unless the user explicitly requests them. Tool availability and a general request to verify do not grant that authorization. For an audit without execution authority, perform source/configuration inspection and report the missing runtime evidence; do not automatically benchmark.
+
 # Xcode Build Orchestrator
 
 Use this skill as the recommend-first entrypoint for end-to-end Xcode build optimization work.

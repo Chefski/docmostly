@@ -3,6 +3,8 @@ name: xcode-compilation-analyzer
 description: Analyze Swift and mixed-language compile hotspots using build timing summaries and Swift frontend diagnostics, then produce a recommend-first source-level optimization plan. Use when a developer reports slow compilation, type-checking warnings, expensive clean-build compile phases, long CompileSwiftSources tasks, warn-long-function-bodies output, or wants to speed up Swift type checking.
 ---
 
+Do not run Apple builds or tests (including Swift package tests), Xcode snippets, simulator launches or boots, or preview renders unless the user explicitly requests them. Tool availability and a general request to verify do not grant that authorization. For an audit without execution authority, perform source/configuration inspection and report the missing runtime evidence; do not automatically benchmark.
+
 # Xcode Compilation Analyzer
 
 Use this skill when compile time, not just general project configuration, looks like the bottleneck.

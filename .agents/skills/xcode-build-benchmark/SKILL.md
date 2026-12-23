@@ -3,6 +3,8 @@ name: xcode-build-benchmark
 description: Benchmark Xcode clean and incremental builds with repeatable inputs, timing summaries, and timestamped `.build-benchmark/` artifacts. Use when a developer wants a baseline, wants to compare before and after changes, asks to measure build performance, mentions build times, build duration, how long builds take, or wants to know if builds got faster or slower.
 ---
 
+Do not run Apple builds or tests (including Swift package tests), Xcode snippets, simulator launches or boots, or preview renders unless the user explicitly requests them. Tool availability and a general request to verify do not grant that authorization. For an audit without execution authority, perform source/configuration inspection and report the missing runtime evidence; do not automatically benchmark.
+
 # Xcode Build Benchmark
 
 Use this skill to produce a repeatable Xcode build baseline before anyone tries to optimize build times.

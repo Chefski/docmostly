@@ -8,6 +8,8 @@ description: >
   just "build".
 ---
 
+Do not run Apple builds or tests (including Swift package tests), Xcode snippets, simulator launches or boots, or preview renders unless the user explicitly requests them. Tool availability and a general request to verify do not grant that authorization. For an audit without execution authority, perform source/configuration inspection and report the missing runtime evidence; do not automatically benchmark.
+
 # Build macOS App
 
 Build any native macOS Xcode project from the command line using `xcodebuild`.

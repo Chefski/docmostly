@@ -3,6 +3,8 @@ name: xcode-project-analyzer
 description: Audit Xcode project configuration, build settings, scheme behavior, and script phases to find build-time improvements with explicit approval gates. Use when a developer wants project-level build analysis, slow incremental builds, guidance on target dependencies, build settings review, run script phase analysis, parallelization improvements, or module-map and DEFINES_MODULE configuration.
 ---
 
+Do not run Apple builds or tests (including Swift package tests), Xcode snippets, simulator launches or boots, or preview renders unless the user explicitly requests them. Tool availability and a general request to verify do not grant that authorization. For an audit without execution authority, perform source/configuration inspection and report the missing runtime evidence; do not automatically benchmark.
+
 # Xcode Project Analyzer
 
 Use this skill for project- and target-level build inefficiencies that are unlikely to be solved by source edits alone.
