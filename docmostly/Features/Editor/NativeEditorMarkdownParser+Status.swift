@@ -34,6 +34,9 @@ extension NativeEditorMarkdownParser {
 
             let contentStart = markdown.index(after: openTagEnd)
             guard let closeRange = matchingCloseSpanRange(in: markdown, bodyStart: contentStart) else {
+                guard markdown[contentStart...].range(of: "</span>", options: .caseInsensitive) != nil else {
+                    return nil
+                }
                 searchStart = contentStart
                 continue
             }

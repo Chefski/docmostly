@@ -35,7 +35,8 @@ extension NativeEditorMarkdownParser {
         var remaining = markdown[...]
         var didAppendAtom = consumeDocmostInlineHTML(in: &remaining, appendingTo: &result)
 
-        while let link = nextDocmostPageMarkdownLink(in: remaining) {
+        let linkLabels = MarkdownLinkLabels(in: remaining)
+        while let link = nextDocmostPageMarkdownLink(in: remaining, labels: linkLabels) {
             appendMarkdownTextWithBareDocmostPageLinks(
                 String(remaining[..<link.range.lowerBound]),
                 to: &result,
@@ -291,33 +292,29 @@ extension NativeEditorMarkdownParser {
         return String(attributedText.characters)
     }
 
-    private static func nextDocmostPageMarkdownLink(in markdown: Substring) -> DocmostMarkdownLink? {
+    private static func nextDocmostPageMarkdownLink(
+        in markdown: Substring,
+        labels: MarkdownLinkLabels
+    ) -> DocmostMarkdownLink? {
         var searchStart = markdown.startIndex
-        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
-        while searchStart < markdown.endIndex,
-              let openLabelIndex = markdown[searchStart...].firstIndex(of: "[") {
-            if isImageMarkdownMarker(before: openLabelIndex, in: markdown) || codeSpans.contains(openLabelIndex) {
-                searchStart = markdown.index(after: openLabelIndex)
-                continue
-            }
-
+        while let openLabelIndex = markdown[searchStart...].firstIndex(of: "[") {
+            let labelStartIndex = markdown.index(after: openLabelIndex)
             guard
-                let closeLabelIndex = markdown[markdown.index(after: openLabelIndex)...].firstIndex(of: "]"),
-                markdown.index(after: closeLabelIndex) < markdown.endIndex,
-                markdown[markdown.index(after: closeLabelIndex)] == "(",
+                isImageMarkdownMarker(before: openLabelIndex, in: markdown) == false,
+                let closeLabelIndex = labels.end(ofLabelStartingAt: openLabelIndex),
                 let closeDestinationIndex = closingMarkdownLinkDestinationIndex(
                     in: markdown,
                     startingAt: markdown.index(after: markdown.index(after: closeLabelIndex))
                 )
             else {
-                return nil
+                searchStart = labelStartIndex
+                continue
             }
 
             let destinationStartIndex = markdown.index(after: markdown.index(after: closeLabelIndex))
             let destination = String(markdown[destinationStartIndex..<closeDestinationIndex])
             if let pageLink = docmostPageLink(from: destination) {
-                let labelStartIndex = markdown.index(after: openLabelIndex)
                 return DocmostMarkdownLink(
                     range: openLabelIndex..<markdown.index(after: closeDestinationIndex),
                     label: String(markdown[labelStartIndex..<closeLabelIndex]),

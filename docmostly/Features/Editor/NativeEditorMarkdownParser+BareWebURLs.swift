@@ -35,7 +35,7 @@ extension NativeEditorMarkdownParser {
                 continue
             }
 
-            return InlineMarkdownMatch(range: searchStart..<urlEnd, priority: 5) {
+            return InlineMarkdownMatch(range: searchStart..<urlEnd) {
                 var text = AttributedString(visibleHref)
                 NativeEditorDocument.applyLinkMark(href: link.href, isInternal: false, to: &text)
                 return text
@@ -45,22 +45,33 @@ extension NativeEditorMarkdownParser {
         return nil
     }
 
-    /// Cheaply rules out ordinary words. Every accepted link starts with a scheme or a domain label, and both are
-    /// letters, numbers and hyphens followed by `:` or `.`.
+    /// Cheaply rules out text that `normalizedSafeWebLink` would reject: only a known scheme, or a host with a dot that
+    /// ends the text or is followed by a path, query, fragment or trailing punctuation, can be a link.
     private static func startsLikeBareWebURL(_ start: String.Index, in markdown: Substring) -> Bool {
         guard markdown[start].isLetter || markdown[start].isNumber else { return false }
 
+        var hasDot = false
         var index = start
         while index < markdown.endIndex {
             let character = markdown[index]
-            guard character.isLetter || character.isNumber || character == "-" else {
-                let scalar = character.unicodeScalars.first
-                return scalar == "." || scalar == ":"
+            if character == "." {
+                hasDot = true
+            } else if hasDot == false, character.unicodeScalars.first == ":" {
+                return ["http", "https", "mailto"].contains(markdown[start..<index].lowercased())
+            } else if "/?#".contains(character) {
+                return hasDot
+            } else if character.isLetter == false, character.isNumber == false, character != "-" {
+                let nextCharacter = markdown[index...].first { isBareWebURLTrailingPunctuation($0) == false }
+                return hasDot && nextCharacter.map(isBareWebURLCharacter) != true
             }
             index = markdown.index(after: index)
         }
 
-        return false
+        return hasDot
+    }
+
+    private static func isBareWebURLTrailingPunctuation(_ character: Character) -> Bool {
+        ".,;:!?)]}".contains(character)
     }
 
     private static func isBareWebURLBoundary(_ character: Character) -> Bool {

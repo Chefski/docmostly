@@ -98,6 +98,9 @@ extension NativeEditorMarkdownParser {
                 bodyStart: contentStart,
                 tagName: tagName
             ) else {
+                guard html[contentStart...].range(of: "</\(tagName)", options: .caseInsensitive) != nil else {
+                    return nil
+                }
                 searchStart = openRange.upperBound
                 continue
             }

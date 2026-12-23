@@ -34,22 +34,6 @@ extension NativeEditorMarkdownParser {
             .joined(separator: "\n")
     }
 
-    static func firstUnescapedRange(
-        of delimiter: String,
-        in markdown: Substring,
-        startingAt startIndex: String.Index? = nil
-    ) -> Range<String.Index>? {
-        var searchStart = startIndex ?? markdown.startIndex
-        while searchStart < markdown.endIndex,
-              let range = markdown[searchStart...].range(of: delimiter) {
-            if isEscapedMarkdownCharacter(at: range.lowerBound, in: markdown) == false {
-                return range
-            }
-            searchStart = range.upperBound
-        }
-        return nil
-    }
-
     static func isEscapedMarkdownCharacter(
         at index: String.Index,
         in markdown: Substring

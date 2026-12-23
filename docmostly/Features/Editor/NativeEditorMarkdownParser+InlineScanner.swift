@@ -4,271 +4,193 @@ import SwiftUI
 extension NativeEditorMarkdownParser {
     struct InlineMarkdownMatch {
         var range: Range<String.Index>
-        var priority: Int
-        /// Styles the matched text. Only the match that wins pays for this.
+        /// Builds the text to show for the match.
         var makeText: () -> AttributedString
-
-        func precedes(_ other: InlineMarkdownMatch) -> Bool {
-            if range.lowerBound == other.range.lowerBound {
-                return priority < other.priority
-            }
-
-            return range.lowerBound < other.range.lowerBound
-        }
     }
 
-    /// Finds the inline Markdown spans of one text from left to right.
-    ///
-    /// Every matcher decides its result from the first opener it finds, so that result stays valid until the opener has
-    /// been consumed. Keeping it avoids searching the rest of the text again for each span.
+    /// Reads the code spans, links, emphasis and bare web URLs of one text in a single pass from left to right.
     struct InlineMarkdownScanner {
+        private let markdown: Substring
         private let autolinksBareWebURLs: Bool
-        private var results = [InlineMarkdownSearchResult?](repeating: nil, count: inlineMarkdownSearches.count)
+        private let atoms: [InlineMarkdownMatch]
+        private let markers: [EmphasisMarker]
 
-        init(autolinksBareWebURLs: Bool) {
+        private var output = AttributedString("")
+        private var index: String.Index
+        private var openMarkers: [(marker: EmphasisMarker, outerIntent: InlinePresentationIntent)] = []
+        private var intent: InlinePresentationIntent = []
+        private var ignoredSpanIDs: Set<Int> = []
+
+        init(_ markdown: Substring, autolinksBareWebURLs: Bool) {
+            self.markdown = markdown
             self.autolinksBareWebURLs = autolinksBareWebURLs
+            atoms = inlineMarkdownAtoms(in: markdown)
+            markers = emphasisMarkers(in: markdown, outside: atoms.map(\.range))
+            index = markdown.startIndex
         }
 
-        mutating func nextMatch(in remaining: Substring) -> InlineMarkdownMatch? {
-            var firstMatch: InlineMarkdownMatch?
+        mutating func attributedText() -> AttributedString {
+            var atomIndex = atoms.startIndex
+            var markerIndex = markers.startIndex
 
-            for index in results.indices {
-                guard let match = result(at: index, in: remaining).match else { continue }
-                if firstMatch.map(match.precedes) ?? true {
-                    firstMatch = match
+            while atomIndex < atoms.endIndex || markerIndex < markers.endIndex {
+                let atomStart = atomIndex < atoms.endIndex ? atoms[atomIndex].range.lowerBound : markdown.endIndex
+                if markerIndex < markers.endIndex, markers[markerIndex].range.lowerBound < atomStart {
+                    consume(markers[markerIndex])
+                    markerIndex += 1
+                } else {
+                    consume(atoms[atomIndex])
+                    atomIndex += 1
                 }
             }
 
-            guard autolinksBareWebURLs else { return firstMatch }
-            let bareWebURLMatch = bareWebURLInlineMarkdownMatch(
-                in: remaining,
-                before: firstMatch?.range.lowerBound ?? remaining.endIndex
-            )
-            return bareWebURLMatch ?? firstMatch
+            appendText(before: markdown.endIndex)
+            return output
         }
 
-        private mutating func result(at index: Int, in remaining: Substring) -> InlineMarkdownSearchResult {
-            if let result = results[index], result.openerStart >= remaining.startIndex {
-                return result
+        private mutating func consume(_ atom: InlineMarkdownMatch) {
+            appendText(before: atom.range.lowerBound)
+            // A bare URL that started earlier may already have taken this text.
+            guard atom.range.lowerBound >= index else { return }
+
+            append(atom.makeText())
+            index = atom.range.upperBound
+        }
+
+        private mutating func consume(_ marker: EmphasisMarker) {
+            appendText(before: marker.range.lowerBound)
+            guard marker.range.lowerBound >= index, ignoredSpanIDs.contains(marker.spanID) == false else {
+                ignoredSpanIDs.insert(marker.spanID)
+                return
             }
 
-            let result = inlineMarkdownSearches[index](remaining)
-            results[index] = result
-            return result
-        }
-    }
-
-    private struct InlineMarkdownSearchResult {
-        /// The first opener considered, or the end of the text when there is none left.
-        var openerStart: String.Index
-        var match: InlineMarkdownMatch?
-    }
-
-    private static let inlineMarkdownSearches: [@MainActor (Substring) -> InlineMarkdownSearchResult] = [
-        codeInlineMarkdownSearch,
-        linkedInlineMarkdownSearch,
-        { delimitedInlineMarkdownSearch(in: $0, delimiter: "**", intent: .stronglyEmphasized, priority: 2) },
-        { delimitedInlineMarkdownSearch(in: $0, delimiter: "__", intent: .stronglyEmphasized, priority: 2) },
-        { delimitedInlineMarkdownSearch(in: $0, delimiter: "~~", intent: .strikethrough, priority: 3) },
-        { delimitedInlineMarkdownSearch(in: $0, delimiter: "*", intent: .emphasized, priority: 4) },
-        { delimitedInlineMarkdownSearch(in: $0, delimiter: "_", intent: .emphasized, priority: 4) }
-    ]
-
-    private static func codeInlineMarkdownSearch(in markdown: Substring) -> InlineMarkdownSearchResult {
-        guard let openingRun = nextBacktickRun(in: markdown, startingAt: markdown.startIndex) else {
-            return InlineMarkdownSearchResult(openerStart: markdown.endIndex)
+            if marker.isOpening {
+                openMarkers.append((marker, intent))
+                intent.formUnion(marker.intent)
+            } else if let opening = openMarkers.popLast() {
+                intent = opening.outerIntent
+            }
+            index = marker.range.upperBound
         }
 
-        var result = InlineMarkdownSearchResult(openerStart: openingRun.lowerBound)
-        guard let closingRun = nextMatchingBacktickRun(in: markdown, after: openingRun) else { return result }
+        /// Appends the text up to `end`. Only a bare URL may reach past it, but never past the emphasis it is in.
+        private mutating func appendText(before end: String.Index) {
+            let emphasisEnd = openMarkers.last?.marker.partnerStart ?? markdown.endIndex
 
-        result.match = InlineMarkdownMatch(range: openingRun.lowerBound..<closingRun.upperBound, priority: 0) {
-            var text = AttributedString(String(markdown[openingRun.upperBound..<closingRun.lowerBound]))
-            text.inlinePresentationIntent = .code
-            return text
-        }
-        return result
-    }
-
-    private static func nextMatchingBacktickRun(
-        in markdown: Substring,
-        after openingRun: Range<String.Index>
-    ) -> Range<String.Index>? {
-        let openingLength = markdown.distance(from: openingRun.lowerBound, to: openingRun.upperBound)
-        var searchStart = openingRun.upperBound
-
-        while let run = nextBacktickRun(in: markdown, startingAt: searchStart) {
-            if markdown.distance(from: run.lowerBound, to: run.upperBound) == openingLength {
-                return run
+            while autolinksBareWebURLs, index < end,
+                  let match = bareWebURLInlineMarkdownMatch(in: markdown[index..<emphasisEnd], before: end) {
+                appendPlainText(before: match.range.lowerBound)
+                append(match.makeText())
+                index = match.range.upperBound
             }
 
-            searchStart = run.upperBound
+            appendPlainText(before: end)
         }
 
-        return nil
-    }
-
-    private static func nextBacktickRun(
-        in markdown: Substring,
-        startingAt searchStart: String.Index
-    ) -> Range<String.Index>? {
-        guard searchStart < markdown.endIndex else { return nil }
-        var runStart = searchStart
-        while runStart < markdown.endIndex {
-            if markdown[runStart] == "`", isEscapedMarkdownCharacter(at: runStart, in: markdown) == false {
-                break
-            }
-            runStart = markdown.index(after: runStart)
-        }
-        guard runStart < markdown.endIndex else { return nil }
-
-        var runEnd = runStart
-        while runEnd < markdown.endIndex, markdown[runEnd] == "`" {
-            runEnd = markdown.index(after: runEnd)
+        private mutating func appendPlainText(before end: String.Index) {
+            guard index < end else { return }
+            append(AttributedString(unescapedMarkdownPlainText(String(markdown[index..<end]))))
+            index = end
         }
 
-        return runStart..<runEnd
-    }
-
-    private static func linkedInlineMarkdownSearch(in markdown: Substring) -> InlineMarkdownSearchResult {
-        var searchStart = markdown.startIndex
-        var firstOpenerStart: String.Index?
-
-        while searchStart < markdown.endIndex,
-              let openLabelRange = firstUnescapedRange(of: "[", in: markdown, startingAt: searchStart) {
-            let openLabelIndex = openLabelRange.lowerBound
-            if isImageMarker(before: openLabelIndex, in: markdown) {
-                searchStart = markdown.index(after: openLabelIndex)
-                continue
+        private mutating func append(_ text: AttributedString) {
+            guard intent.isEmpty == false else {
+                output += text
+                return
             }
 
-            let openerStart = firstOpenerStart ?? openLabelIndex
-            firstOpenerStart = openerStart
-            guard
-                let closeLabelIndex = closingInlineMarkdownLabelIndex(in: markdown, after: openLabelIndex),
-                markdown.index(after: closeLabelIndex) < markdown.endIndex,
-                markdown[markdown.index(after: closeLabelIndex)] == "(",
-                let closeDestinationIndex = closingMarkdownLinkDestinationIndex(
-                    in: markdown,
-                    startingAt: markdown.index(after: markdown.index(after: closeLabelIndex))
-                )
-            else {
-                return InlineMarkdownSearchResult(openerStart: openerStart)
-            }
-
-            let labelRange = markdown.index(after: openLabelIndex)..<closeLabelIndex
-            let destinationStartIndex = markdown.index(after: markdown.index(after: closeLabelIndex))
-            let destination = markdownLinkSource(
-                from: String(markdown[destinationStartIndex..<closeDestinationIndex])
-            )
-
-            guard labelRange.isEmpty == false, let url = URL(string: destination) else {
-                searchStart = markdown.index(after: closeDestinationIndex)
-                continue
-            }
-
-            let range = openLabelIndex..<markdown.index(after: closeDestinationIndex)
-            return InlineMarkdownSearchResult(
-                openerStart: openerStart,
-                match: InlineMarkdownMatch(range: range, priority: 1) {
-                    linkedInlineMarkdownText(label: String(markdown[labelRange]), destination: destination, url: url)
-                }
-            )
+            var text = text
+            insertInlineIntent(intent, into: &text)
+            output += text
         }
-
-        return InlineMarkdownSearchResult(openerStart: firstOpenerStart ?? markdown.endIndex)
     }
 
-    private static func linkedInlineMarkdownText(label: String, destination: String, url: URL) -> AttributedString {
-        var text = attributedInlineMarkdown(from: label)
-        text.link = url
-        if let link = NativeEditorDocument.preservedLink(href: destination) {
-            text[NativeEditorLinkAttribute.self] = link
+    /// Adds the intent to every run, keeping the ones that are already there.
+    static func insertInlineIntent(_ intent: InlinePresentationIntent, into text: inout AttributedString) {
+        for range in text.runs.map(\.range) {
+            text[range].inlinePresentationIntent = (text[range].inlinePresentationIntent ?? []).union(intent)
         }
-        return text
     }
 
-    private static func closingInlineMarkdownLabelIndex(
-        in markdown: Substring,
-        after openLabelIndex: String.Index
-    ) -> String.Index? {
-        var index = markdown.index(after: openLabelIndex)
+    // MARK: - Code spans and links
+
+    private static func inlineMarkdownAtoms(in markdown: Substring) -> [InlineMarkdownMatch] {
+        var atoms: [InlineMarkdownMatch] = []
+        let labels = MarkdownLinkLabels(in: markdown)
+        var index = markdown.startIndex
+
         while index < markdown.endIndex {
-            if markdown[index] == "`", let codeRange = inlineCodeSpanRange(in: markdown, startingAt: index) {
-                index = codeRange.upperBound
-                continue
+            let nextIndex = markdown.index(after: index)
+            switch markdown[index] {
+            case "\\":
+                index = nextIndex < markdown.endIndex ? markdown.index(after: nextIndex) : nextIndex
+            case "!" where nextIndex < markdown.endIndex && markdown[nextIndex] == "[":
+                index = markdown.index(after: nextIndex)
+            case "`":
+                let run = backtickRun(in: markdown, startingAt: index)
+                let codeSpan = markdownCodeSpan(in: markdown, openingRun: run)
+                if let codeSpan {
+                    atoms.append(InlineMarkdownMatch(range: codeSpan) {
+                        inlineCodeText(in: markdown[codeSpan], delimiterLength: markdown[run].count)
+                    })
+                }
+                index = codeSpan?.upperBound ?? run.upperBound
+            case "[":
+                if let labelEnd = labels.end(ofLabelStartingAt: index),
+                   let link = inlineMarkdownLink(in: markdown, labelStart: index, labelEnd: labelEnd) {
+                    atoms.append(link)
+                    index = link.range.upperBound
+                } else {
+                    index = nextIndex
+                }
+            default:
+                index = nextIndex
             }
-            if markdown[index] == "]", isEscapedMarkdownCharacter(at: index, in: markdown) == false {
-                return index
-            }
-            index = markdown.index(after: index)
         }
-        return nil
+
+        return atoms
     }
 
-    private static func inlineCodeSpanRange(
+    private static func inlineMarkdownLink(
         in markdown: Substring,
-        startingAt openingStart: String.Index
-    ) -> Range<String.Index>? {
-        var openingEnd = openingStart
-        while openingEnd < markdown.endIndex, markdown[openingEnd] == "`" {
-            openingEnd = markdown.index(after: openingEnd)
-        }
-        let delimiter = String(markdown[openingStart..<openingEnd])
-        guard let closeRange = markdown[openingEnd...].range(of: delimiter) else { return nil }
-        return openingStart..<closeRange.upperBound
-    }
-
-    private static func delimitedInlineMarkdownSearch(
-        in markdown: Substring,
-        delimiter: String,
-        intent: InlinePresentationIntent,
-        priority: Int
-    ) -> InlineMarkdownSearchResult {
-        guard let openRange = firstUnescapedRange(of: delimiter, in: markdown) else {
-            return InlineMarkdownSearchResult(openerStart: markdown.endIndex)
-        }
-
-        var result = InlineMarkdownSearchResult(openerStart: openRange.lowerBound)
-        if delimiter.count == 1, isPartOfRepeatedDelimiter(openRange, delimiter: delimiter, in: markdown) {
-            return result
-        }
-
+        labelStart: String.Index,
+        labelEnd: String.Index
+    ) -> InlineMarkdownMatch? {
+        let parenthesisIndex = markdown.index(after: labelEnd)
         guard
-            let closeRange = firstUnescapedRange(of: delimiter, in: markdown, startingAt: openRange.upperBound),
-            openRange.upperBound < closeRange.lowerBound
+            let destinationEnd = closingMarkdownLinkDestinationIndex(
+                in: markdown,
+                startingAt: markdown.index(after: parenthesisIndex)
+            )
         else {
-            return result
+            return nil
         }
 
-        result.match = InlineMarkdownMatch(
-            range: openRange.lowerBound..<closeRange.upperBound,
-            priority: priority
-        ) {
-            var text = attributedInlineMarkdown(from: String(markdown[openRange.upperBound..<closeRange.lowerBound]))
-            text.inlinePresentationIntent = (text.inlinePresentationIntent ?? []).union(intent)
+        let labelRange = markdown.index(after: labelStart)..<labelEnd
+        let destination = markdownLinkSource(
+            from: String(markdown[markdown.index(after: parenthesisIndex)..<destinationEnd])
+        )
+        guard labelRange.isEmpty == false, let url = URL(string: destination) else { return nil }
+
+        return InlineMarkdownMatch(range: labelStart..<markdown.index(after: destinationEnd)) {
+            var text = attributedInlineMarkdown(from: String(markdown[labelRange]))
+            text.link = url
+            if let link = NativeEditorDocument.preservedLink(href: destination) {
+                text[NativeEditorLinkAttribute.self] = link
+            }
             return text
         }
-        return result
     }
 
-    private static func isPartOfRepeatedDelimiter(
-        _ range: Range<String.Index>,
-        delimiter: String,
-        in markdown: Substring
-    ) -> Bool {
-        guard let delimiterCharacter = delimiter.first else { return false }
-
-        if range.lowerBound > markdown.startIndex,
-           markdown[markdown.index(before: range.lowerBound)] == delimiterCharacter {
-            return true
+    private static func inlineCodeText(in span: Substring, delimiterLength: Int) -> AttributedString {
+        var content = span.dropFirst(delimiterLength).dropLast(delimiterLength)
+        // One space on each side separates the delimiters from code that starts or ends with a backtick.
+        if content.first == " ", content.last == " ", content.contains(where: { $0 != " " }) {
+            content = content.dropFirst().dropLast()
         }
 
-        return range.upperBound < markdown.endIndex && markdown[range.upperBound] == delimiterCharacter
-    }
-
-    private static func isImageMarker(before index: String.Index, in markdown: Substring) -> Bool {
-        guard index > markdown.startIndex else { return false }
-        return markdown[markdown.index(before: index)] == "!"
+        var text = AttributedString(String(content))
+        text.inlinePresentationIntent = .code
+        return text
     }
 }

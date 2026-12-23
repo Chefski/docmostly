@@ -19,18 +19,8 @@ extension NativeEditorMarkdownParser {
         from markdown: String,
         autolinksBareWebURLs: Bool = true
     ) -> AttributedString {
-        var output = AttributedString("")
-        var remaining = markdown[...]
-        var scanner = InlineMarkdownScanner(autolinksBareWebURLs: autolinksBareWebURLs)
-
-        while let match = scanner.nextMatch(in: remaining) {
-            output += AttributedString(unescapedMarkdownPlainText(String(remaining[..<match.range.lowerBound])))
-            output += match.makeText()
-            remaining = remaining[match.range.upperBound...]
-        }
-
-        output += AttributedString(unescapedMarkdownPlainText(String(remaining)))
-        return output
+        var scanner = InlineMarkdownScanner(markdown[...], autolinksBareWebURLs: autolinksBareWebURLs)
+        return scanner.attributedText()
     }
 
     static func inlineRunMarkdown(from run: AttributedString.Runs.Run, text: String) -> String {

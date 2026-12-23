@@ -53,31 +53,34 @@ extension NativeEditorMarkdownParser {
 
         /// Reads the span that starts at `searchIndex`. A run that is never closed is literal text.
         private mutating func resolveSpan() {
-            let spanStart = searchIndex
-            let openingLength = consumeBacktickRun()
-            let contentStart = searchIndex
-
-            while searchIndex < markdown.endIndex {
-                guard markdown[searchIndex] == "`" else {
-                    searchIndex = markdown.index(after: searchIndex)
-                    continue
-                }
-                if consumeBacktickRun() == openingLength {
-                    ranges.append(spanStart..<searchIndex)
-                    return
-                }
+            let openingRun = backtickRun(in: markdown, startingAt: searchIndex)
+            if let span = markdownCodeSpan(in: markdown, openingRun: openingRun) {
+                ranges.append(span)
+                searchIndex = span.upperBound
+            } else {
+                searchIndex = openingRun.upperBound
             }
+        }
+    }
 
-            searchIndex = contentStart
+    static func backtickRun(in markdown: Substring, startingAt start: String.Index) -> Range<String.Index> {
+        start..<(markdown[start...].firstIndex { $0 != "`" } ?? markdown.endIndex)
+    }
+
+    /// The span that `openingRun` opens. It ends at the next run of the same length, and backslashes inside it are
+    /// ordinary characters.
+    static func markdownCodeSpan(in markdown: Substring, openingRun: Range<String.Index>) -> Range<String.Index>? {
+        let openingLength = markdown[openingRun].count
+        var searchStart = openingRun.upperBound
+
+        while let runStart = markdown[searchStart...].firstIndex(of: "`") {
+            let run = backtickRun(in: markdown, startingAt: runStart)
+            if markdown[run].count == openingLength {
+                return openingRun.lowerBound..<run.upperBound
+            }
+            searchStart = run.upperBound
         }
 
-        private mutating func consumeBacktickRun() -> Int {
-            var length = 0
-            while searchIndex < markdown.endIndex, markdown[searchIndex] == "`" {
-                length += 1
-                searchIndex = markdown.index(after: searchIndex)
-            }
-            return length
-        }
+        return nil
     }
 }
