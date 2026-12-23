@@ -21,7 +21,7 @@ final class CommentComposerState {
     }
 
     var isEmpty: Bool {
-        body.isEmpty
+        plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var hasSelection: Bool {

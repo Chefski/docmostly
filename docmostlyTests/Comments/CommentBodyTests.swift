@@ -23,6 +23,14 @@ struct CommentBodyTests {
         #expect(decoded == draft.body.document)
     }
 
+    @Test(arguments: ["", " ", "\n \t\n", "a", " a\n", "👍"])
+    func composerIsEmptyExactlyWhenItsDocumentIs(text: String) {
+        let draft = CommentComposerState()
+        draft.text = AttributedString(text)
+
+        #expect(draft.isEmpty == draft.body.isEmpty)
+    }
+
     @Test func composerRejectsUnsafeLinksWithoutChangingText() throws {
         let draft = CommentComposerState(body: CommentBody(plainText: "Open"))
         draft.selection = AttributedTextSelection(range: draft.text.startIndex..<draft.text.endIndex)

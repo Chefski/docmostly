@@ -22,7 +22,8 @@ final class PageReaderViewModel {
     var isLoadingSharingState = false
     var isUpdatingShare = false
     var draftComment = CommentComposerState()
-    var replyDraftsByCommentID: [String: CommentComposerState] = [:]
+    /// Not observed, because views create missing drafts while they render. The drafts themselves are observable.
+    @ObservationIgnored var replyDraftsByCommentID: [String: CommentComposerState] = [:]
     var editDraftsByCommentID: [String: CommentComposerState] = [:]
     var commentErrorsByID: [String: String] = [:]
     var isPostingComment = false
