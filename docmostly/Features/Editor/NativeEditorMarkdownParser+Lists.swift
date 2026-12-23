@@ -56,7 +56,11 @@ extension NativeEditorMarkdownParser {
             return nil
         }
 
-        return textAfterDroppingColumns(contentColumn, from: line)
+        var text = textAfterDroppingColumns(contentColumn, from: line)
+        while text.last?.isWhitespace == true {
+            text.removeLast()
+        }
+        return text
     }
 
     private static func listContentColumn(from line: String, trimmedLine: String) -> Int? {

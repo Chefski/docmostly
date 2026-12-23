@@ -227,7 +227,7 @@ extension NativeEditorMarkdownParser {
     ) {
         guard markdown.isEmpty == false else { return }
         if usesFoundationMarkdownParser {
-            result += (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
+            result += foundationInlineText(from: markdown)
         } else {
             result += attributedInlineMarkdown(from: markdown)
         }
@@ -288,8 +288,14 @@ extension NativeEditorMarkdownParser {
     }
 
     private static func plainMarkdownText(from markdown: String) -> String {
-        let attributedText = (try? AttributedString(markdown: markdown)) ?? AttributedString(markdown)
-        return String(attributedText.characters)
+        String(foundationInlineText(from: markdown).characters)
+    }
+
+    /// The block syntax is already removed here. Reading the text as a document of its own would drop a leading `1.`,
+    /// `-` or `#` that belongs to it, as in `## 1. Introduction`.
+    private static func foundationInlineText(from markdown: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
     }
 
     private static func nextDocmostPageMarkdownLink(

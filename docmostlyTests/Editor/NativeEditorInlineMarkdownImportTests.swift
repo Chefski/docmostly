@@ -68,6 +68,20 @@ struct NativeEditorInlineMarkdownImportTests {
         #expect(link.inlinePresentationIntent == .stronglyEmphasized)
     }
 
+    @Test(arguments: [
+        ("## 1. Introduction", "1. Introduction"),
+        ("### - dash", "- dash"),
+        ("- 2024. A good year", "2024. A good year"),
+        ("- 1) first", "1) first"),
+        ("> 3. third", "3. third"),
+        ("2) not a list here", "2) not a list here")
+    ])
+    func textKeepsAPrefixThatLooksLikeAnotherBlock(_ markdown: String, _ expected: String) throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(from: markdown).first)
+
+        #expect(String(block.text.characters) == expected)
+    }
+
     /// Prefixes the run with `*` for bold, `_` for italic, `~` for strikethrough and a backtick for code.
     private func marked(_ run: AttributedString.Runs.Run, in text: AttributedString) -> String {
         let intent = run.inlinePresentationIntent ?? []
