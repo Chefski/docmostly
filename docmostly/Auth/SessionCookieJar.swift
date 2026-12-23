@@ -2,6 +2,9 @@ import Foundation
 
 actor SessionCookieJar {
     private var storedCookies: [StoredHTTPCookie]
+    /// Changes when a session's cookies are replaced or cleared, so a late response from the previous session
+    /// cannot write its cookies into the next one.
+    private(set) var generation = 0
     private static let cookieMonthNumbers = [
         "jan": 1,
         "feb": 2,
@@ -22,6 +25,7 @@ actor SessionCookieJar {
     }
 
     func replaceAll(_ cookies: [StoredHTTPCookie]) {
+        generation += 1
         storedCookies = cookies.filter { $0.isExpired == false }
     }
 
@@ -38,7 +42,9 @@ actor SessionCookieJar {
         return Self.cookieHeader(from: cookies)
     }
 
-    func ingestCookies(from response: HTTPURLResponse, requestURL: URL) {
+    /// Stores the cookies `response` sets, unless `generation` names a session that has since been replaced.
+    func ingestCookies(from response: HTTPURLResponse, requestURL: URL, generation: Int? = nil) {
+        guard generation == nil || generation == self.generation else { return }
         let responseCookies = HTTPCookie.cookies(
             withResponseHeaderFields: Self.headerFields(from: response),
             for: requestURL
@@ -62,6 +68,7 @@ actor SessionCookieJar {
     }
 
     func clear() {
+        generation += 1
         storedCookies = []
     }
 

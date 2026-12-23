@@ -170,6 +170,7 @@ nonisolated enum Endpoint: Sendable {
 
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
+        request.timeoutInterval = timeoutInterval
         request.httpShouldHandleCookies = false
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try bodyData()
@@ -177,6 +178,18 @@ nonisolated enum Endpoint: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
         return request
+    }
+
+    private var timeoutInterval: TimeInterval {
+        switch self {
+        case .logout:
+            DocmostRequestTimeout.logout
+        case .exportPage, .duplicatePage:
+            // The server copies or packages whole page trees before it answers.
+            DocmostRequestTimeout.transfer
+        default:
+            DocmostRequestTimeout.standard
+        }
     }
 
     private var path: String {
