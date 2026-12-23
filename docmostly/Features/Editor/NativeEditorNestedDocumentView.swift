@@ -1,40 +1,20 @@
 import SwiftUI
 
 struct NativeEditorNestedDocumentView: View {
-    @State private var viewModel: NativeRichEditorViewModel
+    @State private var editor = NativeEditorNestedEditor()
     @FocusState private var focusedField: NativeEditorFocus?
 
+    let blockID: UUID
     let target: NativeEditorNestedContentTarget
     let content: [ProseMirrorNode]
     let serverURLString: String?
-    let presenceProjection: NativeEditorRemotePresenceProjection?
-    let presenceScope: [NativeEditorRemotePresenceScope]
+    var presenceProjection: NativeEditorRemotePresenceProjection?
+    var presenceScope: [NativeEditorRemotePresenceScope] = []
     let update: ([ProseMirrorNode]) -> Void
 
-    init(
-        blockID: UUID,
-        target: NativeEditorNestedContentTarget,
-        content: [ProseMirrorNode],
-        serverURLString: String?,
-        presenceProjection: NativeEditorRemotePresenceProjection? = nil,
-        presenceScope: [NativeEditorRemotePresenceScope] = [],
-        update: @escaping ([ProseMirrorNode]) -> Void
-    ) {
-        let model = NativeRichEditorViewModel(pageID: "nested-\(blockID.uuidString)")
-        model.document = NativeEditorDocument(
-            proseMirrorDocument: ProseMirrorDocument(content: content)
-        )
-        model.lastSavedDocument = model.document
-        self.target = target
-        self.content = content
-        self.serverURLString = serverURLString
-        self.presenceProjection = presenceProjection
-        self.presenceScope = presenceScope
-        self.update = update
-        _viewModel = State(initialValue: model)
-    }
-
     var body: some View {
+        let viewModel = editor.viewModel(blockID: blockID, content: content)
+
         NativeEditorBodyView(
             viewModel: viewModel,
             focusedField: $focusedField,
@@ -45,20 +25,12 @@ struct NativeEditorNestedDocumentView: View {
             presenceProjection: presenceProjection,
             presenceScope: presenceScope
         )
-        .onChange(of: viewModel.document) { previousDocument, updatedDocument in
-            guard previousDocument != updatedDocument,
-                  updatedDocument.proseMirrorDocument.content != content else {
-                return
-            }
-            update(updatedDocument.proseMirrorDocument.content)
+        .onChange(of: viewModel.document) {
+            guard let editedContent = editor.editedContent(comparedTo: content) else { return }
+            update(editedContent)
         }
         .onChange(of: content) { _, updatedContent in
-            guard viewModel.document.proseMirrorDocument.content != updatedContent else { return }
-            let updatedDocument = NativeEditorDocument(
-                proseMirrorDocument: ProseMirrorDocument(content: updatedContent)
-            )
-            viewModel.document = updatedDocument
-            viewModel.lastSavedDocument = updatedDocument
+            editor.reload(updatedContent)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Nested block content")
@@ -87,7 +59,8 @@ struct NativeEditorNestedDocumentPreview: View {
         )
 
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(document.blocks) { block in
+            // Decoding gives every block a new ID, so identify them by position to keep their state.
+            ForEach(document.blocks.enumerated(), id: \.offset) { _, block in
                 HStack(alignment: .top, spacing: 8) {
                     if NativeEditorBlockRowPolicy.hasVisiblePrefix(kind: block.kind) {
                         NativeEditorBlockPrefix(kind: block.kind)
