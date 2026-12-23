@@ -38,6 +38,21 @@ struct NativeEditorLocalAwarenessUpdateTests {
         #expect(await iterator?.next() != nil)
     }
 
+    @Test func caretUpdatesReachTheNextConnectionAfterAReconnect() async {
+        let viewModel = NativeRichEditorViewModel(pageID: "page-1", initialTitle: "Page")
+        let firstUpdates = viewModel.localAwarenessUpdates()
+        let firstConnection = Task {
+            for await _ in firstUpdates { }
+        }
+        firstConnection.cancel()
+        await firstConnection.value
+
+        var secondConnection = viewModel.localAwarenessUpdates().makeAsyncIterator()
+        viewModel.handleLocalSelectionChanged()
+
+        #expect(await secondConnection.next() != nil)
+    }
+
     @Test func receiveOnlyCollaborationSessionSuppressesLocalAwarenessUpdates() {
         let blockID = UUID()
         let viewModel = NativeRichEditorViewModel(pageID: "page-1", initialTitle: "Page")

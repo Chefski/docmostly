@@ -203,7 +203,9 @@ extension NativeRichEditorViewModel {
 
         crdtOperationGeneration += 1
         let previousTask = crdtLocalChangeTask
-        let flushTask = Task { [crdtSyncCoordinator, previousTask] in
+        let revision = localEditRevision
+        let sourceID = crdtSessionAttachmentID
+        let flushTask = Task { [weak self, crdtSyncCoordinator, previousTask] in
             do {
                 try await previousTask?.value
             } catch is CancellationError {
@@ -212,10 +214,18 @@ extension NativeRichEditorViewModel {
                 // A full snapshot flush can repair a failed predecessor in the local chain.
             }
             try Task.checkCancellation()
-            return try await crdtSyncCoordinator.flushPendingLocalChanges(
-                title: title,
-                document: document
-            )
+            do {
+                let result = try await crdtSyncCoordinator.flushPendingLocalChanges(
+                    title: title,
+                    document: document,
+                    from: sourceID
+                )
+                self?.markLocalEditsIntegrated(through: revision)
+                return result
+            } catch {
+                self?.stopEditingIfUnsupported(error)
+                throw error
+            }
         }
         crdtLocalChangeTask = Task { [flushTask] in
             _ = try await flushTask.value
@@ -234,6 +244,8 @@ extension NativeRichEditorViewModel {
 
         crdtOperationGeneration += 1
         let previousTask = crdtLocalChangeTask
+        // Callers record the edit right after queueing it.
+        let revision = localEditRevision + 1
         let change = NativeEditorCRDTLocalChange(before: before, after: after)
         crdtLocalChangeTask = Task { [weak self, crdtSyncCoordinator, change, previousTask] in
             do {
@@ -247,11 +259,13 @@ extension NativeRichEditorViewModel {
             guard let self, self.pendingRemoteCRDTSnapshot == nil else { return }
 
             do {
-                try await crdtSyncCoordinator.integrateLocalChange(change)
+                try await crdtSyncCoordinator.integrateLocalChange(change, from: crdtSessionAttachmentID)
+                markLocalEditsIntegrated(through: revision)
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
                 realtimeStatus = .failed(error.localizedDescription)
+                stopEditingIfUnsupported(error)
                 throw error
             }
         }
