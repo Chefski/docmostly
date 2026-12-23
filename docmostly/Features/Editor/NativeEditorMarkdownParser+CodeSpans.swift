@@ -16,30 +16,59 @@ extension NativeEditorMarkdownParser {
 
         mutating func contains(_ index: String.Index) -> Bool {
             while searchIndex <= index, searchIndex < markdown.endIndex {
-                if markdown[searchIndex] == "`" {
+                switch markdown[searchIndex] {
+                case "`":
                     resolveSpan()
-                } else {
+                case "\\":
+                    // An escaped backtick does not open a span.
+                    searchIndex = markdown.index(searchIndex, offsetBy: 2, limitedBy: markdown.endIndex)
+                        ?? markdown.endIndex
+                default:
                     searchIndex = markdown.index(after: searchIndex)
                 }
             }
 
-            return isInsideMarkdownCodeSpan(index, ranges: ranges)
+            return isInsideResolvedSpan(index)
         }
 
-        /// Reads the span that starts at `searchIndex`. Without a closing run it reaches to the end of the text.
+        private func isInsideResolvedSpan(_ index: String.Index) -> Bool {
+            var low = ranges.startIndex
+            var high = ranges.endIndex
+
+            while low < high {
+                let mid = low + (high - low) / 2
+                let range = ranges[mid]
+
+                if index < range.lowerBound {
+                    high = mid
+                } else if index >= range.upperBound {
+                    low = mid + 1
+                } else {
+                    return true
+                }
+            }
+
+            return false
+        }
+
+        /// Reads the span that starts at `searchIndex`. A run that is never closed is literal text.
         private mutating func resolveSpan() {
             let spanStart = searchIndex
             let openingLength = consumeBacktickRun()
+            let contentStart = searchIndex
 
             while searchIndex < markdown.endIndex {
                 guard markdown[searchIndex] == "`" else {
                     searchIndex = markdown.index(after: searchIndex)
                     continue
                 }
-                if consumeBacktickRun() == openingLength { break }
+                if consumeBacktickRun() == openingLength {
+                    ranges.append(spanStart..<searchIndex)
+                    return
+                }
             }
 
-            ranges.append(spanStart..<searchIndex)
+            searchIndex = contentStart
         }
 
         private mutating func consumeBacktickRun() -> Int {

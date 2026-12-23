@@ -12,9 +12,15 @@ extension NativeEditorMarkdownParser {
         in markdown: Substring
     ) -> (range: Range<String.Index>, status: NativeEditorStatusBadge)? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
+            guard codeSpans.contains(openRange.lowerBound) == false else {
+                searchStart = openRange.upperBound
+                continue
+            }
+
             guard let openTagEnd = markdown[openRange.upperBound...].firstIndex(of: ">") else {
                 return nil
             }

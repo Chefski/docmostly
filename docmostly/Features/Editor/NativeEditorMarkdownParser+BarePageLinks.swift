@@ -3,11 +3,14 @@ import Foundation
 extension NativeEditorMarkdownParser {
     static func nextBareDocmostPageLink(in markdown: Substring) -> DocmostMarkdownLink? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let tokenRange = nextMarkdownTokenRange(in: markdown, startingAt: searchStart) {
             let candidateRange = trimmedBareLinkRange(tokenRange, in: markdown)
-            if candidateRange.isEmpty == false, mayContainDocmostPagePath(markdown[candidateRange]) {
+            if candidateRange.isEmpty == false,
+               mayContainDocmostPagePath(markdown[candidateRange]),
+               codeSpans.contains(candidateRange.lowerBound) == false {
                 let candidate = String(markdown[candidateRange])
                 if let pageLink = docmostPageLink(from: candidate) {
                     return DocmostMarkdownLink(

@@ -293,10 +293,11 @@ extension NativeEditorMarkdownParser {
 
     private static func nextDocmostPageMarkdownLink(in markdown: Substring) -> DocmostMarkdownLink? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openLabelIndex = markdown[searchStart...].firstIndex(of: "[") {
-            if isImageMarkdownMarker(before: openLabelIndex, in: markdown) {
+            if isImageMarkdownMarker(before: openLabelIndex, in: markdown) || codeSpans.contains(openLabelIndex) {
                 searchStart = markdown.index(after: openLabelIndex)
                 continue
             }
@@ -332,9 +333,15 @@ extension NativeEditorMarkdownParser {
 
     private static func nextDocmostMentionHTML(in markdown: Substring) -> DocmostMentionHTML? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
+            guard codeSpans.contains(openRange.lowerBound) == false else {
+                searchStart = openRange.upperBound
+                continue
+            }
+
             guard let openTagEnd = markdown[openRange.upperBound...].firstIndex(of: ">") else {
                 return nil
             }
@@ -363,9 +370,15 @@ extension NativeEditorMarkdownParser {
 
     private static func nextDocmostCommentHTML(in markdown: Substring) -> DocmostCommentHTML? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
+            guard codeSpans.contains(openRange.lowerBound) == false else {
+                searchStart = openRange.upperBound
+                continue
+            }
+
             guard let openTagEnd = markdown[openRange.upperBound...].firstIndex(of: ">") else {
                 return nil
             }
@@ -442,20 +455,20 @@ extension NativeEditorMarkdownParser {
         guard source.isEmpty == false else { return nil }
 
         let components = URLComponents(string: source)
+        let isAbsoluteURL = components?.scheme != nil
+        guard isAbsoluteURL || source.hasPrefix("/") else { return nil }
+
         let path = components?.path ?? source.components(separatedBy: "#").first ?? source
         let anchorID = components?.fragment?
             .components(separatedBy: "#")
             .first
             .flatMap { $0.isEmpty ? nil : $0 }
         let pathComponents = path.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
-        guard
-            let pageMarkerIndex = pathComponents.lastIndex(of: "p"),
-            pathComponents.index(after: pageMarkerIndex) < pathComponents.endIndex
-        else {
+        guard let slugIndex = docmostPageSlugIndex(in: pathComponents, isAbsoluteURL: isAbsoluteURL) else {
             return nil
         }
 
-        let routeSlug = pathComponents[pathComponents.index(after: pageMarkerIndex)]
+        let routeSlug = pathComponents[slugIndex]
         let slugID = extractDocmostPageSlugID(from: routeSlug)
         guard slugID.isEmpty == false else { return nil }
 
@@ -464,6 +477,18 @@ extension NativeEditorMarkdownParser {
             label: docmostPageLinkLabel(from: routeSlug, slugID: slugID),
             anchorID: anchorID
         )
+    }
+
+    /// Docmost serves pages at `/s/<space>/p/<slug>` and, within the same site, at `/p/<slug>`. Other sites use `/p/`
+    /// too, so an absolute URL needs the space.
+    private static func docmostPageSlugIndex(in pathComponents: [String], isAbsoluteURL: Bool) -> Int? {
+        guard let pageMarkerIndex = pathComponents.lastIndex(of: "p"),
+              pathComponents.indices.contains(pageMarkerIndex + 1) else {
+            return nil
+        }
+
+        let hasSpace = pageMarkerIndex >= 2 && pathComponents[pageMarkerIndex - 2] == "s"
+        return hasSpace || isAbsoluteURL == false ? pageMarkerIndex + 1 : nil
     }
 
     private static func markdownLinkDestination(from destination: String) -> String {

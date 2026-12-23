@@ -153,14 +153,14 @@ extension NativeEditorMarkdownParser {
     private static func splitMarkdownTableCells(from line: String) -> [String] {
         var cells = [""]
         var isEscaped = false
-        let codeSpanRanges = markdownCodeSpanRanges(in: line[...], bodyStart: line.startIndex)
+        var codeSpans = MarkdownCodeSpans(in: line[...], startingAt: line.startIndex)
         var index = line.startIndex
 
         while index < line.endIndex {
             let character = line[index]
             defer { index = line.index(after: index) }
 
-            if isInsideMarkdownCodeSpan(index, ranges: codeSpanRanges) {
+            if codeSpans.contains(index) {
                 cells[cells.count - 1].append(character)
                 continue
             }

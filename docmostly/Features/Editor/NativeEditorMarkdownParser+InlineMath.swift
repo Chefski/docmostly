@@ -5,9 +5,9 @@ extension NativeEditorMarkdownParser {
     static func inlineText(from markdown: String) -> AttributedString {
         var result = AttributedString("")
         var remaining = markdown[...]
-        let codeSpanRanges = markdownCodeSpanRanges(in: remaining, bodyStart: remaining.startIndex)
+        var codeSpans = MarkdownCodeSpans(in: remaining, startingAt: remaining.startIndex)
 
-        while let inlineDelimiter = nextInlineMathDelimiter(in: remaining, codeSpanRanges: codeSpanRanges) {
+        while let inlineDelimiter = nextInlineMathDelimiter(in: remaining, codeSpans: &codeSpans) {
             let openRange = inlineDelimiter.range
             appendMarkdownText(
                 String(remaining[..<openRange.lowerBound]),
@@ -137,14 +137,14 @@ extension NativeEditorMarkdownParser {
 
     private static func nextInlineMathDelimiter(
         in markdown: Substring,
-        codeSpanRanges: [Range<String.Index>]
+        codeSpans: inout MarkdownCodeSpans
     ) -> (range: Range<String.Index>, value: String)? {
         var searchStart = markdown.startIndex
 
         while searchStart < markdown.endIndex,
               let dollarIndex = markdown[searchStart...].firstIndex(of: "$") {
             let singleDollarRange = dollarIndex..<markdown.index(after: dollarIndex)
-            guard isInsideMarkdownCodeSpan(dollarIndex, ranges: codeSpanRanges) == false else {
+            guard codeSpans.contains(dollarIndex) == false else {
                 searchStart = singleDollarRange.upperBound
                 continue
             }

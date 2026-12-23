@@ -51,9 +51,15 @@ extension NativeEditorMarkdownParser {
 
     private static func nextDocmostAnchorHTML(in markdown: Substring) -> DocmostAnchorHTML? {
         var searchStart = markdown.startIndex
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<a", options: .caseInsensitive) {
+            guard codeSpans.contains(openRange.lowerBound) == false else {
+                searchStart = openRange.upperBound
+                continue
+            }
+
             let tagNameEnd = markdown.index(openRange.lowerBound, offsetBy: 2)
             guard isHTMLAnchorBoundary(tagNameEnd, in: markdown) else {
                 searchStart = markdown.index(after: openRange.lowerBound)
