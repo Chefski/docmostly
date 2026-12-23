@@ -99,9 +99,12 @@ jobs:
 
           exit "$test_status"
 
+  # The other jobs use Xcode 26, which leaves out the code for iPhone Duo.
   ipad-build:
     name: iPad build
-    runs-on: macos-26
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - name: Checkout
         uses: actions/checkout@v7

@@ -4,13 +4,21 @@ struct MainShellDetailView: View {
     @Environment(AppState.self) private var appState
 
     var body: some View {
-        Group {
-            if let selectedPageID = appState.selectedPageID {
-                PageReaderView(pageID: selectedPageID)
-            } else {
-                RecentPagesView()
+        @Bindable var appState = appState
+
+        NavigationStack(path: $appState.subpagePath) {
+            Group {
+                if let selectedPageID = appState.selectedPageID {
+                    PageReaderView(pageID: selectedPageID)
+                } else {
+                    RecentPagesView()
+                }
+            }
+            .navigationDestination(for: PageOpenTarget.self) { target in
+                PageReaderView(pageID: target.slugId, initialCommentID: target.commentId)
             }
         }
-        .navigationSplitViewColumnWidth(min: 420, ideal: 720)
+        .providesToolbarPlacement()
+        .navigationSplitViewColumnWidth(min: MainShellLayout.minimumDetailWidth, ideal: 720)
     }
 }

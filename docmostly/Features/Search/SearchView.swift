@@ -15,7 +15,6 @@ struct SearchView: View {
         .task(id: viewModel.taskKey(provider: appState)) {
             await viewModel.search(provider: appState, debounce: .milliseconds(300))
         }
-        .pageOpenDestination()
     }
 }
 

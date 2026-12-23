@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceMembersSettingsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.placesToolbarOnSide) private var placesToolbarOnSide
     @Bindable var viewModel: SettingsManagementViewModel
     @State private var searchText = ""
     @State private var memberToRemove: DocmostUser?
@@ -58,16 +59,14 @@ struct WorkspaceMembersSettingsView: View {
         .navigationTitle("Members")
         .searchable(text: $searchText, prompt: "Search members")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu("Member Actions", systemImage: "ellipsis.circle") {
-                    Button("Invite People", systemImage: "envelope.badge") {
-                        showInviteSheet()
-                    }
-                    .disabled(viewModel.canManageWorkspace == false)
-
-                    Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
-                        .disabled(viewModel.isLoading)
+            ScreenActionsToolbarContent("Member Actions", isOnSide: placesToolbarOnSide) {
+                Button("Invite People", systemImage: "envelope.badge") {
+                    showInviteSheet()
                 }
+                .disabled(viewModel.canManageWorkspace == false)
+
+                Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+                    .disabled(viewModel.isLoading)
             }
         }
         .task {

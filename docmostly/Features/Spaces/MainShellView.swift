@@ -5,12 +5,13 @@ struct MainShellView: View {
     @Environment(\.scenePhase) private var scenePhase
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var layout = MainShellLayout()
     #endif
     #if os(macOS)
+    @State private var columnVisibility = NavigationSplitViewVisibility.all
     @Environment(MacDesktopCommandController.self) private var commandController
     @State private var isShowingSpaceSettings = false
     #endif
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
     @State private var notificationStore = NotificationStore()
 
     var body: some View {
@@ -39,7 +40,7 @@ struct MainShellView: View {
                 }
             }
             #else
-            NavigationSplitView(columnVisibility: $columnVisibility) {
+            NavigationSplitView(columnVisibility: $layout.columnVisibility, preferredCompactColumn: compactColumn) {
                 SidebarRootView()
             } content: {
                 MainShellContentView()
@@ -47,10 +48,18 @@ struct MainShellView: View {
                 MainShellDetailView()
             }
             .navigationSplitViewStyle(.balanced)
-            .environment(
-                \.pageOpenPresentation,
-                horizontalSizeClass == .compact ? .stack : .detailColumn
-            )
+            .onGeometryChange(for: Bool.self) { geometry in
+                geometry.size.width >= MainShellLayout.threeColumnWidth
+            } action: { fitsThreeColumns in
+                layout.update(fitsThreeColumns: fitsThreeColumns)
+            }
+            .environment(\.showsSingleColumn, showsSingleColumn)
+            .onChange(of: showsSingleColumn) {
+                guard showsSingleColumn == false else { return }
+                // The list has a column of its own now, so it should show a space.
+                appState.isBrowsingSpaces = false
+                appState.selectDefaultSpaceIfNeeded()
+            }
             #endif
         }
         .environment(notificationStore)
@@ -74,6 +83,29 @@ struct MainShellView: View {
     private func loadSpacesIfNeeded() async {
         await appState.loadSpaces()
     }
+
+    #if os(iOS)
+    private var showsSingleColumn: Bool {
+        horizontalSizeClass == .compact
+    }
+
+    /// Follows what is open. The split view writes to it when the reader goes back.
+    private var compactColumn: Binding<NavigationSplitViewColumn> {
+        Binding {
+            MainShellLayout.compactColumn(
+                hasOpenPage: appState.selectedPageID != nil,
+                hasDestination: appState.selectedSidebarDestination != nil
+            )
+        } set: { column in
+            guard showsSingleColumn else { return }
+            if column == .sidebar {
+                appState.returnToSpaces()
+            } else if column == .content {
+                appState.clearSelectedPage()
+            }
+        }
+    }
+    #endif
 
     #if os(macOS)
     private var selectedSpace: DocmostSpace? {

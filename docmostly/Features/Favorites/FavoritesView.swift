@@ -73,7 +73,6 @@ struct FavoritesView: View {
         .navigationDestination(for: DocmostFavorite.self) { favorite in
             FavoriteDestinationView(favorite: favorite)
         }
-        .pageOpenDestination()
     }
 
     private func retry() {

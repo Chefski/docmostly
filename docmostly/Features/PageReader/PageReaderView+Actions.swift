@@ -393,7 +393,9 @@ extension PageReaderView {
         do {
             try await appState.movePageToSpace(pageId: editorViewModel.currentPageID, spaceId: targetSpaceID)
             appState.selectSpace(id: targetSpaceID)
+            #if os(macOS)
             dismiss()
+            #endif
             return nil
         } catch {
             return error.localizedDescription
@@ -406,8 +408,10 @@ extension PageReaderView {
         Task {
             do {
                 try await appState.deletePage(pageId: editorViewModel.currentPageID)
-                appState.clearSelectedPage()
+                appState.closePage(pageID)
+                #if os(macOS)
                 dismiss()
+                #endif
             } catch {
                 pageActionErrorMessage = error.localizedDescription
             }

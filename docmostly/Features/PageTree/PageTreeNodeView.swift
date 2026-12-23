@@ -1,8 +1,6 @@
 import SwiftUI
 
 struct PageTreeNodeView: View {
-    @Environment(\.pageOpenPresentation) private var pageOpenPresentation
-
     let node: PageTreeNode
     let depth: Int
     let isExpanded: Bool
@@ -26,28 +24,13 @@ struct PageTreeNodeView: View {
                     toggle: toggleNode
                 )
 
-                #if os(macOS)
                 Button(action: openNodeInDetailColumn) {
                     PageTreeNodeLabel(node: node)
+                        .pageOpenIndicator()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(node.title)
                 .accessibilityIdentifier(pageAccessibilityIdentifier)
-                #else
-                if pageOpenPresentation == .stack {
-                    NavigationLink(value: node) {
-                        PageTreeNodeLabel(node: node)
-                    }
-                    .accessibilityIdentifier(pageAccessibilityIdentifier)
-                } else {
-                    Button(action: openNodeInDetailColumn) {
-                        PageTreeNodeLabel(node: node)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(node.title)
-                    .accessibilityIdentifier(pageAccessibilityIdentifier)
-                }
-                #endif
             }
             .padding(.leading, CGFloat(depth) * PageTreeSidebarMetrics.depthIndent)
             .frame(maxWidth: .infinity, minHeight: PageTreeSidebarMetrics.rowHeight, alignment: .leading)

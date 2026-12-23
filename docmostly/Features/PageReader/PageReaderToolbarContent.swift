@@ -5,19 +5,26 @@ extension PageReaderView {
     var pageReaderToolbar: some ToolbarContent {
         if let editorViewModel, editorViewModel.errorMessage == nil {
             #if os(iOS)
-            ToolbarItem(placement: .principal) {
-                pageModePicker(editorViewModel: editorViewModel)
-            }
-
-            ToolbarItem(placement: .primaryAction) {
-                pageActionsMenu(editorViewModel: editorViewModel)
+            if placesToolbarOnSide {
+                // The picker needs a bar across the top, which would take height from the page.
+                ToolbarItem(placement: .primaryAction) {
+                    pageModeButton(editorViewModel: editorViewModel)
+                }
+                .staysVisibleLongest()
+            } else {
+                ToolbarItem(placement: .principal) {
+                    pageModePicker(editorViewModel: editorViewModel)
+                }
             }
             #else
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 pageModePicker(editorViewModel: editorViewModel)
-                pageActionsMenu(editorViewModel: editorViewModel)
             }
             #endif
+
+            ScreenActionsToolbarContent("Page Actions", isOnSide: placesToolbarOnSide) {
+                pageActions(editorViewModel: editorViewModel)
+            }
         }
     }
 
@@ -33,8 +40,16 @@ extension PageReaderView {
         .accessibilityIdentifier("PageModePicker")
     }
 
-    private func pageActionsMenu(editorViewModel: NativeRichEditorViewModel) -> some View {
-        PageReaderPageActionsMenu(
+    private func pageModeButton(editorViewModel: NativeRichEditorViewModel) -> some View {
+        Button(readerMode.other.title, systemImage: readerMode.other.systemImage) {
+            readerMode = readerMode.other
+        }
+        .disabled(editorViewModel.canEdit == false)
+        .accessibilityIdentifier("PageModeButton")
+    }
+
+    private func pageActions(editorViewModel: NativeRichEditorViewModel) -> some View {
+        PageReaderPageActions(
             pageShareURL: pageShareURL,
             activePanel: activePanel,
             usesFullWidth: $usesFullWidth,

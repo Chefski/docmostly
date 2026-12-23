@@ -4,9 +4,13 @@ import UniformTypeIdentifiers
 struct PageReaderView: View {
     #if os(macOS)
     @Environment(\.openWindow) var openWindow
-    #endif
-    @Environment(AppState.self) var appState
     @Environment(\.dismiss) var dismiss
+    #endif
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
+    @Environment(\.placesToolbarOnSide) var placesToolbarOnSide
+    @Environment(AppState.self) var appState
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion
     @State var viewModel = PageReaderViewModel()
@@ -116,7 +120,8 @@ struct PageReaderView: View {
         }
         .scrollPosition($scrollPosition)
         #if os(iOS)
-        .safeAreaPadding(.bottom, 72)
+        // In landscape the keyboard and toolbar leave too little height to give any away.
+        .safeAreaPadding(.bottom, verticalSizeClass == .compact ? 0 : 72)
         #endif
         .navigationTitle(navigationChromeTitle)
         #if os(iOS)
@@ -327,6 +332,7 @@ struct PageReaderView: View {
                     }
                 }
                 .presentationDetents(panel == .details ? [.large] : [.medium, .large])
+                .presentedBesidePage()
             }
         }
         #endif

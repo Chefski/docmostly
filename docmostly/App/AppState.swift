@@ -10,9 +10,26 @@ final class AppState {
     var serverURLString: String
     var currentUser: CurrentUserResponse?
     var spaces: [DocmostSpace] = []
-    var selectedSidebarDestination: SidebarDestination?
+    var selectedSidebarDestination: SidebarDestination? {
+        didSet {
+            if selectedSidebarDestination != nil {
+                isBrowsingSpaces = false
+            }
+        }
+    }
+    /// Whether the reader went back to the list of spaces, so that reloading the spaces does not open one again.
+    @ObservationIgnored var isBrowsingSpaces = false
     var selectedSpaceID: String?
-    var selectedPageID: String?
+    /// The page opened from a list. Opening another one leaves the subpages opened from it.
+    var selectedPageID: String? {
+        didSet {
+            if subpagePath.isEmpty == false {
+                subpagePath = []
+            }
+        }
+    }
+    /// Pages opened from links inside the selected page, in the order they were opened.
+    var subpagePath: [PageOpenTarget] = []
     var selectedCommentID: String?
     var favoriteRevision = 0
     private(set) var pageDiscoveryRevision = 0

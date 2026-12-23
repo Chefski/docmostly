@@ -1,6 +1,25 @@
 import SwiftUI
 
 struct PageTreeSpaceActionsMenu: View {
+    let space: DocmostSpace
+    let viewModel: PageTreeViewModel
+    let showTrash: () -> Void
+    let showSpaceSettings: () -> Void
+
+    var body: some View {
+        Menu("Space Actions", systemImage: "ellipsis") {
+            PageTreeSpaceActions(
+                space: space,
+                viewModel: viewModel,
+                showTrash: showTrash,
+                showSpaceSettings: showSpaceSettings
+            )
+        }
+        .labelStyle(.iconOnly)
+    }
+}
+
+struct PageTreeSpaceActions: View {
     @Environment(AppState.self) private var appState
 
     let space: DocmostSpace
@@ -9,20 +28,17 @@ struct PageTreeSpaceActionsMenu: View {
     let showSpaceSettings: () -> Void
 
     var body: some View {
-        Menu("Space Actions", systemImage: "ellipsis") {
-            Button(favoriteTitle, systemImage: favoriteSystemImage, action: toggleFavorite)
-                .disabled(viewModel.isTogglingSpaceFavorite || viewModel.isLoadingSpaceActions)
+        Button(favoriteTitle, systemImage: favoriteSystemImage, action: toggleFavorite)
+            .disabled(viewModel.isTogglingSpaceFavorite || viewModel.isLoadingSpaceActions)
 
-            Button(watchTitle, systemImage: watchSystemImage, action: toggleWatch)
-                .disabled(viewModel.isTogglingSpaceWatch || viewModel.isLoadingSpaceActions)
+        Button(watchTitle, systemImage: watchSystemImage, action: toggleWatch)
+            .disabled(viewModel.isTogglingSpaceWatch || viewModel.isLoadingSpaceActions)
 
-            Divider()
+        Divider()
 
-            Button("Space Settings", systemImage: "gearshape", action: showSpaceSettings)
+        Button("Space Settings", systemImage: "gearshape", action: showSpaceSettings)
 
-            Button("Trash", systemImage: "trash", role: .destructive, action: showTrash)
-        }
-        .labelStyle(.iconOnly)
+        Button("Trash", systemImage: "trash", role: .destructive, action: showTrash)
     }
 
     private var favoriteTitle: String {

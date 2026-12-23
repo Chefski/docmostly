@@ -51,7 +51,6 @@ struct PageBrowserHomeView: View {
         .refreshable {
             await viewModel.load(space: space, provider: appState)
         }
-        .pageOpenDestination()
     }
 
     private var pageBrowserTaskKey: PageBrowserTaskKey {

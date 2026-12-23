@@ -16,7 +16,7 @@ struct NativeEditorSubpagesView: View {
             }
 
             ForEach(pages) { page in
-                PageOpenLink(target: PageOpenTarget(page: page, revealSpaceInSidebar: true)) {
+                PageOpenLink(target: PageOpenTarget(page: page, revealSpaceInSidebar: true), isSubpage: true) {
                     PageListRowView(page: page, systemImage: page.hasChildren == true ? "doc.on.doc" : "doc.text")
                 }
             }
@@ -36,7 +36,6 @@ struct NativeEditorSubpagesView: View {
         .task(id: taskID) {
             await load()
         }
-        .pageOpenDestination()
     }
 
     private var taskID: String {

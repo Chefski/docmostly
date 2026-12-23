@@ -6,11 +6,7 @@ struct FavoriteDestinationView: View {
     var body: some View {
         switch favorite.type {
         case .page:
-            if let target = PageOpenTarget(favorite: favorite) {
-                PageOpenDestinationView(target: target)
-            } else {
-                ContentUnavailableView("Page unavailable", systemImage: "doc.text")
-            }
+            ContentUnavailableView("Page unavailable", systemImage: "doc.text")
         case .space:
             if let targetID = favorite.targetID {
                 SpaceDestinationView(spaceID: targetID)

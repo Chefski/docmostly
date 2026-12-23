@@ -31,11 +31,9 @@ struct RecentPagesView: View {
         .navigationTitle("Recent")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Menu("Recent Actions", systemImage: "ellipsis.circle") {
-                    Button("Refresh", systemImage: "arrow.clockwise") {
-                        Task {
-                            await viewModel.load(appState: appState)
-                        }
+                Button("Refresh", systemImage: "arrow.clockwise") {
+                    Task {
+                        await viewModel.load(appState: appState)
                     }
                 }
             }
@@ -46,6 +44,5 @@ struct RecentPagesView: View {
         .refreshable {
             await viewModel.load(appState: appState)
         }
-        .pageOpenDestination()
     }
 }

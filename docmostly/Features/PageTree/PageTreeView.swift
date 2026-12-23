@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PageTreeView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @Environment(\.placesToolbarOnSide) private var placesToolbarOnSide
     @Environment(AppState.self) private var appState
     @State private var viewModel = PageTreeViewModel()
     @State private var browserViewModel = PageBrowserViewModel()
@@ -54,7 +55,7 @@ struct PageTreeView: View {
                             node: visibleNode.node,
                             depth: visibleNode.depth,
                             isExpanded: visibleNode.isExpanded,
-                            isSelected: appState.selectedPageID == visibleNode.node.slugId,
+                            isSelected: appState.visiblePageID == visibleNode.node.slugId,
                             toggle: toggleNode,
                             openInDetailColumn: openInDetailColumn,
                             openInNewWindow: nil,
@@ -82,26 +83,32 @@ struct PageTreeView: View {
         }
         .environment(\.defaultMinListRowHeight, PageTreeSidebarMetrics.rowHeight)
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                if viewModel.isPerformingAction || viewModel.isPerformingSpaceAction {
+            if viewModel.isPerformingAction || viewModel.isPerformingSpaceAction {
+                ToolbarItem(placement: .primaryAction) {
                     ProgressView()
                 }
+                .movesToSide()
+            }
 
-                PageTreeSpaceActionsMenu(
+            ScreenActionsToolbarContent("Space Actions", systemImage: "ellipsis", isOnSide: placesToolbarOnSide) {
+                PageTreeSpaceActions(
                     space: space,
                     viewModel: viewModel,
                     showTrash: showTrash,
                     showSpaceSettings: showSpaceSettings
                 )
-                #if !os(iOS)
-                Button("New Page", systemImage: "plus", action: beginCreateRoot)
-                #endif
             }
+
             #if os(iOS)
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
             ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
                 Button("New Page", systemImage: "square.and.pencil", action: beginCreateRoot)
+            }
+            .staysVisibleLongest()
+            #else
+            ToolbarItem(placement: .primaryAction) {
+                Button("New Page", systemImage: "plus", action: beginCreateRoot)
             }
             #endif
         }
@@ -125,10 +132,6 @@ struct PageTreeView: View {
         }
         .task(id: searchTaskKey) {
             await searchViewModel.search(provider: searchProvider, debounce: .milliseconds(300))
-        }
-        .pageOpenDestination()
-        .navigationDestination(for: PageTreeNode.self) { node in
-            PageReaderDestinationView(pageID: node.slugId)
         }
         .navigationDestination(item: $navigationState.spaceSettingsSpaceID) { spaceID in
             SpaceSettingsDestinationView(spaceID: spaceID)

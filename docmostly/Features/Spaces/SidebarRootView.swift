@@ -32,7 +32,7 @@ struct SidebarRootView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar(content: toolbarContent)
-        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
+        .navigationSplitViewColumnWidth(min: 220, ideal: MainShellLayout.sidebarWidth, max: 320)
         .refreshable {
             _ = await appState.loadSpaces()
             await loadPageBrowser()
@@ -40,7 +40,6 @@ struct SidebarRootView: View {
         .task(id: pageBrowserTaskKey) {
             await loadPageBrowser()
         }
-        .pageOpenDestination()
     }
 
     private var sidebarSelection: Binding<SidebarDestination?> {

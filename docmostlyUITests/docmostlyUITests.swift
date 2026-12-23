@@ -45,6 +45,43 @@ final class DocmostlyUITests: XCTestCase {
         XCTAssertTrue(waitForEnabledState(false, element: title, timeout: 3))
     }
 
+    /// Turning a large iPhone changes the width class in the same way as opening and closing iPhone Duo.
+    @MainActor
+    func testOpenPageSurvivesAChangeOfSize() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-MainShellPreview"]
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .portrait
+        app.launch()
+
+        let roadmap = app.buttons["PageTreeNode.roadmap"]
+        XCTAssertTrue(roadmap.waitForExistence(timeout: 5))
+        roadmap.tap()
+
+        let title = app.textFields["Page title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+
+        // The panel belongs to the page's view, so it closes if another view takes over.
+        app.buttons["Page Actions"].tap()
+        app.buttons["Show Table of Contents"].tap()
+        let panel = app.navigationBars["Table of Contents"]
+        XCTAssertTrue(panel.waitForExistence(timeout: 5))
+
+        for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = orientation
+            XCTAssertFalse(panel.waitForNonExistence(timeout: 2))
+        }
+
+        panel.buttons["Done"].tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(roadmap.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+
+        roadmap.tap()
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+    }
+
     @MainActor
     func testSettingsRowsOpenTheirDestinations() throws {
         let app = XCUIApplication()

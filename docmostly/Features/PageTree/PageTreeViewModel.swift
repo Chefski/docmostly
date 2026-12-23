@@ -291,9 +291,7 @@ final class PageTreeViewModel {
             invalidatePendingTreeLoads()
             nodes = nodes.removing(id: node.id)
             rebuildVisibleNodes()
-            if appState.selectedPageID == node.slugId {
-                appState.clearSelectedPage()
-            }
+            appState.closePage(node.slugId)
             return ()
         }
     }
