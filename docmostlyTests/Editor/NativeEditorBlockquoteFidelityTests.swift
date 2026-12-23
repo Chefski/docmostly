@@ -51,8 +51,9 @@ struct NativeEditorBlockquoteFidelityTests {
 
     @Test func editingAQuoteThatHoldsOnlyAListReplacesOnlyWhatItShowed() {
         var document = NativeEditorDocument(proseMirrorDocument: ProseMirrorDocument(content: [
-            ProseMirrorNode(type: "blockquote", content: [Self.list(["One"]), Self.image])
+            ProseMirrorNode(type: "blockquote", content: [Self.list(["One", "Two"]), Self.image])
         ]))
+        #expect(String(document.blocks[0].text.characters) == "One\nTwo")
 
         document.blocks[0].text = AttributedString("Edited")
 

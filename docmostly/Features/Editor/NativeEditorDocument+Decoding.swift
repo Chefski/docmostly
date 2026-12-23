@@ -233,7 +233,11 @@ nonisolated extension NativeEditorDocument {
     }
 
     private static func blockquoteBlock(from node: ProseMirrorNode) -> NativeEditorBlock {
-        var block = textBlock(kind: .blockquote, node: firstTextContainer(in: node) ?? node)
+        guard let textContainer = firstTextContainer(in: node) else {
+            return NativeEditorBlock(kind: .blockquote, text: textInside(node), alignment: .left, rawNode: node)
+        }
+
+        var block = textBlock(kind: .blockquote, node: textContainer)
         if blockquoteNeedsRawPreservation(node) {
             block.rawNode = node
         }

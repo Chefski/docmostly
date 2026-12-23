@@ -10,7 +10,7 @@ nonisolated extension NativeEditorDocument {
         var content = rawNode.content ?? []
         if let textIndex = content.firstIndex(where: isBlockquoteTextContainer) {
             content[textIndex] = textNode
-        } else if block.text.characters.elementsEqual(textBlock(kind: block.kind, node: rawNode).text.characters) {
+        } else if block.text.characters.elementsEqual(textInside(rawNode).characters) {
             return rawNode
         } else {
             content = [textNode] + contentBesidesText(of: rawNode)
@@ -35,6 +35,21 @@ nonisolated extension NativeEditorDocument {
         }
         children.remove(at: textIndex)
         return children
+    }
+
+    /// The text of every paragraph, heading, and code block in a node, one per line.
+    static func textInside(_ node: ProseMirrorNode) -> AttributedString {
+        if isBlockquoteTextContainer(node) {
+            return attributedText(from: inlineContent(from: node.content ?? []))
+        }
+        return (node.content ?? []).reduce(into: AttributedString()) { result, child in
+            let text = textInside(child)
+            guard text.characters.isEmpty == false else { return }
+            if result.characters.isEmpty == false {
+                result += AttributedString("\n")
+            }
+            result += text
+        }
     }
 
     private static func blockquoteTextContainerNode(from block: NativeEditorBlock) -> ProseMirrorNode {
