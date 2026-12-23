@@ -252,6 +252,43 @@ struct CacheRepositoryEditablePageTests {
         #expect(links.first?.fileSize == 8_192)
     }
 
+    @Test func savingAPageAgainKeepsAttachmentDetailsTheDocumentDoesNotContain() throws {
+        let repository = makeRepository()
+        let document = ProseMirrorDocument(content: [
+            ProseMirrorNode(
+                type: "attachment",
+                attrs: [
+                    "attachmentId": .string("file-1"),
+                    "url": .string("/api/files/file-1/Plan.pdf"),
+                    "name": .string("Plan.pdf"),
+                    "size": .int(100)
+                ]
+            )
+        ])
+        let createdAt = Date(timeIntervalSince1970: 1_000)
+        try repository.saveAttachmentLinks(
+            [
+                DocmostAttachmentLink(
+                    id: "file-1",
+                    fileName: "Plan.pdf",
+                    path: "/api/files/file-1/Plan.pdf",
+                    fileSize: 50,
+                    fileExt: ".pdf",
+                    createdAt: createdAt
+                )
+            ],
+            pageId: "page-1",
+            scope: scope
+        )
+
+        try repository.saveEditablePage(editablePage(content: document), scope: scope)
+
+        let link = try #require(repository.loadAttachmentLinks(pageId: "page-1", scope: scope).first)
+        #expect(link.fileSize == 100)
+        #expect(link.fileExt == ".pdf")
+        #expect(link.createdAt == createdAt)
+    }
+
     @Test func cachedEditablePagesAreScopedByServerAndUser() throws {
         let repository = makeRepository()
         let otherUserScope = CacheScope(serverBaseURL: "https://docs.example.com", userID: "user-2")

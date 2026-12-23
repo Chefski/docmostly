@@ -454,6 +454,8 @@ nonisolated final class CacheRepository {
 
         for link in links {
             if let existing = existingByID.removeValue(forKey: link.id) {
+                // Links read from a document lack the details the server reported earlier.
+                let link = link.fillingMissingDetails(from: existing.asLink())
                 if existing.matches(link: link) == false {
                     existing.update(link: link)
                     hasChanges = true

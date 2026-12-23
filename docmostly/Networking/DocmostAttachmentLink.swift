@@ -43,6 +43,20 @@ nonisolated struct DocmostAttachmentLink: Identifiable, Hashable, Sendable {
         )
     }
 
+    /// A copy that takes the details this link lacks from an earlier copy of the same attachment.
+    func fillingMissingDetails(from other: DocmostAttachmentLink) -> DocmostAttachmentLink {
+        DocmostAttachmentLink(
+            id: id,
+            fileName: fileName,
+            path: path,
+            fileSize: fileSize ?? other.fileSize,
+            fileExt: fileExt ?? other.fileExt,
+            mimeType: mimeType ?? other.mimeType,
+            createdAt: createdAt ?? other.createdAt,
+            updatedAt: updatedAt ?? other.updatedAt
+        )
+    }
+
     func url(serverURLString: String) -> URL? {
         guard let baseURL = URL(string: serverURLString) else { return nil }
         return URL(string: path, relativeTo: baseURL)?.absoluteURL
