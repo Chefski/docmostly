@@ -62,7 +62,7 @@ struct NativeEditorBodyView: View {
                         blockAccess: NativeEditorBlockAccess(blockID: block.id, in: viewModel),
                         actions: rowActions(for: block.id)
                     )
-                    .equatable()
+                    .skippingEqualUpdates()
                     .id(block.id)
 
                     if authoringIsAvailable, viewModel.selectedBlockID == block.id {

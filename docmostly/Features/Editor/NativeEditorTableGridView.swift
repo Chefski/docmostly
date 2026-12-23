@@ -112,7 +112,7 @@ struct NativeEditorTableEditableGrid: View {
                                 actions: actions,
                                 select: select
                             )
-                            .equatable()
+                            .skippingEqualUpdates()
 
                             ForEach(0..<columnCount, id: \.self) { columnIndex in
                                 if row.cells.indices.contains(columnIndex) {
@@ -137,7 +137,7 @@ struct NativeEditorTableEditableGrid: View {
                                             }
                                         }
                                     )
-                                    .equatable()
+                                    .skippingEqualUpdates()
                                 } else {
                                     NativeEditorTableMissingCell(
                                         rowIndex: rowIndex,
