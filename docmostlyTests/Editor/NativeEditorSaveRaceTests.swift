@@ -5,6 +5,7 @@ import Testing
 @testable import docmostly
 
 @MainActor
+@Suite(.timeLimit(.minutes(5)))
 struct NativeEditorSaveRaceTests {
     @Test func localEditActionsAdvanceAutosaveRevision() {
         let viewModel = makeViewModel(engine: SuspendingSaveCRDTDocumentEngine())
@@ -259,6 +260,7 @@ private final class SuspendingSaveCRDTDocumentEngine: NativeEditorCRDTDocumentEn
     private(set) var flushRequests: [FlushRequest] = []
     private(set) var events: [Event] = []
     private var flushContinuation: CheckedContinuation<NativeEditorCRDTSaveResult, Never>?
+    private let suspendedFlushes = EventCounter()
 
     init(requiresInitialRemoteSnapshot: Bool = false) {
         self.requiresInitialRemoteSnapshot = requiresInitialRemoteSnapshot
@@ -286,18 +288,18 @@ private final class SuspendingSaveCRDTDocumentEngine: NativeEditorCRDTDocumentEn
         flushRequests.append(FlushRequest(title: title, document: document))
         return await withCheckedContinuation { continuation in
             flushContinuation = continuation
+            suspendedFlushes.increment()
         }
     }
 
     func waitUntilFlushSuspends() async {
-        for _ in 0..<100 where flushContinuation == nil {
-            await Task.yield()
-        }
+        await suspendedFlushes.wait()
     }
 
     func resumeFlush(with result: NativeEditorCRDTSaveResult) {
         flushContinuation?.resume(returning: result)
         flushContinuation = nil
+        suspendedFlushes.reset()
     }
 
     private static func bodyText(in document: NativeEditorDocument) -> String {

@@ -4,15 +4,14 @@ import SwiftUI
 
 @MainActor
 final class MacSettingsWindowController: NSWindowController, NSWindowDelegate {
+    private static let frameName = "DocmostlySettingsWindow"
+    private static let defaultSize = CGSize(width: 720, height: 540)
     private static var shared: MacSettingsWindowController?
 
     static func show(
-        tab: MacSettingsTab = .workspace,
         appState: AppState,
         modelContainer: ModelContainer
     ) {
-        MacSettingsNavigation.shared.selectedTab = tab
-
         if shared == nil {
             shared = MacSettingsWindowController(
                 appState: appState,
@@ -25,7 +24,7 @@ final class MacSettingsWindowController: NSWindowController, NSWindowDelegate {
 
     private init(appState: AppState, modelContainer: ModelContainer) {
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: CGSize(width: 720, height: 540)),
+            contentRect: NSRect(origin: .zero, size: Self.defaultSize),
             styleMask: [
                 .titled,
                 .closable,
@@ -63,14 +62,20 @@ final class MacSettingsWindowController: NSWindowController, NSWindowDelegate {
         window.titlebarAppearsTransparent = false
         window.toolbarStyle = .automatic
         window.isMovableByWindowBackground = true
-        window.setFrameAutosaveName("DocmostlySettingsWindow")
         window.minSize = NSSize(width: 640, height: 460)
-        window.center()
         window.delegate = self
         window.contentViewController = NSHostingController(
             rootView: MacSettingsView()
                 .environment(appState)
                 .modelContainer(modelContainer)
         )
+
+        // Setting the content resizes the window, so the frame comes last.
+        shouldCascadeWindows = false
+        if window.setFrameUsingName(Self.frameName) == false {
+            window.setContentSize(Self.defaultSize)
+            window.center()
+        }
+        window.setFrameAutosaveName(Self.frameName)
     }
 }

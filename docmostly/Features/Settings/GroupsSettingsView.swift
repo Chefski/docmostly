@@ -10,22 +10,23 @@ struct GroupsSettingsView: View {
 
     var body: some View {
         List {
+            SettingsMessagesView(errorMessage: viewModel.errorMessage, statusMessage: viewModel.statusMessage)
+
             if viewModel.isLoading {
                 ProgressView("Loading groups")
             }
 
             ForEach(viewModel.filteredGroups(query: searchText)) { group in
-                GroupSettingsRowView(group: group, canManage: viewModel.canManageWorkspace, delete: confirmDelete)
+                GroupSettingsRowView(
+                    group: group,
+                    canManage: viewModel.canManageWorkspace,
+                    isBusy: viewModel.isBusy,
+                    delete: confirmDelete
+                )
             }
 
-            if viewModel.groups.isEmpty, viewModel.isLoading == false {
+            if viewModel.groups.isEmpty, viewModel.isLoading == false, viewModel.errorMessage == nil {
                 ContentUnavailableView("No Groups", systemImage: "person.3")
-            }
-
-            if let message = viewModel.errorMessage {
-                SettingsStatusMessageView(message: message, isError: true)
-            } else if let message = viewModel.statusMessage {
-                SettingsStatusMessageView(message: message, isError: false)
             }
         }
         .navigationTitle("Groups")

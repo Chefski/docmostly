@@ -59,7 +59,7 @@ struct MacPageWindowView: View {
             await appState.restoreIfNeeded()
         }
         .focusedValue(\.macDesktopCommandActions, focusedCommandActions)
-        .focusedValue(\.macFocusedPageRoute, route)
+        .focusedValue(\.macFocusedPageRoute, selectedPageRoute ?? route)
     }
 
     private var commandPaletteItems: [MacCommandPaletteItem] {
@@ -182,7 +182,7 @@ struct MacPageWindowView: View {
 
     private func presentSpaceSettings() {
         commandController.requestSpaceSettingsPresentation()
-        openWindow(id: "main")
+        commandController.showMainWindow(openWindow: openWindow)
     }
 
     private func updateLoadedPageContext(pageID: String, spaceID: String, title: String) {
@@ -217,7 +217,7 @@ struct MacPageWindowView: View {
 
     private func openSearchResult(_ result: DocmostSearchResult) {
         appState.selectPage(id: result.slugId, spaceID: result.space.id, revealSpaceInSidebar: true)
-        openWindow(id: "main")
+        commandController.showMainWindow(openWindow: openWindow)
     }
 
     private func openSearchResultInNewWindow(_ result: DocmostSearchResult) {
@@ -235,7 +235,7 @@ struct MacPageWindowView: View {
 
     private func selectSidebarDestination(_ destination: SidebarDestination) {
         appState.selectSidebarUtilityDestination(destination)
-        openWindow(id: "main")
+        commandController.showMainWindow(openWindow: openWindow)
     }
 
     private func showSettings() {

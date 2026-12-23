@@ -10,6 +10,7 @@ struct MainShellView: View {
     #if os(macOS)
     @State private var columnVisibility = NavigationSplitViewVisibility.all
     @Environment(MacDesktopCommandController.self) private var commandController
+    @Environment(\.macMainWindowID) private var windowID
     @State private var isShowingSpaceSettings = false
     #endif
     @State private var notificationStore = NotificationStore()
@@ -23,11 +24,8 @@ struct MainShellView: View {
                 MacMainShellDetailView()
             }
             .navigationSplitViewStyle(.balanced)
-            .task(id: commandController.spaceSettingsPresentationRequestID) {
-                guard commandController.spaceSettingsPresentationRequestID != nil else { return }
-                defer {
-                    commandController.clearSpaceSettingsPresentationRequest()
-                }
+            .task(id: commandController.spaceSettingsRequest?.id) {
+                guard commandController.claimSpaceSettingsRequest(for: windowID) else { return }
                 guard await appState.loadSpaces() else { return }
                 showSpaceSettings()
             }

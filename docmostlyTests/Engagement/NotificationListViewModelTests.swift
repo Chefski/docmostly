@@ -3,6 +3,7 @@ import Testing
 @testable import docmostly
 
 @MainActor
+@Suite(.timeLimit(.minutes(5)))
 struct NotificationListViewModelTests {
     @Test func defaultsToAllNotifications() {
         let viewModel = NotificationListViewModel()
@@ -57,22 +58,100 @@ struct NotificationListViewModelTests {
         #expect(store.unreadCount == 4)
     }
 
+    @Test func replacementLoadDiscardsAnInFlightNextPage() async {
+        let viewModel = NotificationListViewModel()
+        viewModel.applyInitialPage(response(items: [makeNotification(id: "first")], nextCursor: "cursor-1"))
+        let requests = EventCounter()
+        let gate = RequestGate()
+
+        let nextPage = Task {
+            await viewModel.loadNextPage { _, _ in
+                requests.increment()
+                await gate.pass()
+                return response(items: [makeNotification(id: "stale")])
+            }
+        }
+        await requests.wait()
+        await viewModel.load { _ in
+            response(items: [makeNotification(id: "replacement")], nextCursor: "cursor-2")
+        }
+        #expect(viewModel.isLoadingNextPage == false)
+        await gate.open()
+        await nextPage.value
+
+        #expect(viewModel.notifications.map(\.id) == ["replacement"])
+        #expect(viewModel.hasNextPage)
+        #expect(viewModel.isLoadingNextPage == false)
+    }
+
+    @Test func unreadFilterStopsLoadingOnceEverythingUnreadIsShown() {
+        let viewModel = NotificationListViewModel()
+        viewModel.applyInitialPage(response(items: [makeNotification(id: "unread")], nextCursor: "cursor-1"))
+        #expect(viewModel.loadsNextPageAutomatically(unreadCount: 1))
+
+        viewModel.selectedFilter = .unread
+
+        #expect(viewModel.loadsNextPageAutomatically(unreadCount: 1) == false)
+        #expect(viewModel.loadsNextPageAutomatically(unreadCount: 2))
+    }
+
+    @Test func unreadFilterStopsAfterSeveralPagesWithoutAnythingUnread() async {
+        let viewModel = NotificationListViewModel()
+        viewModel.selectedFilter = .unread
+        viewModel.applyInitialPage(response(items: [], nextCursor: "0"))
+        var page = 0
+        let loadReadPage = {
+            await viewModel.loadNextPage { _, _ in
+                page += 1
+                return response(items: [makeNotification(id: "read-\(page)", readAt: .now)], nextCursor: "\(page)")
+            }
+        }
+
+        while viewModel.loadsNextPageAutomatically(unreadCount: 5), page < 100 {
+            await loadReadPage()
+        }
+        #expect(page == 3)
+
+        // Something unread shows that looking further is worthwhile.
+        await viewModel.loadNextPage { _, _ in
+            response(items: [makeNotification(id: "unread")], nextCursor: "older")
+        }
+        #expect(viewModel.loadsNextPageAutomatically(unreadCount: 5))
+    }
+
+    @Test func refreshingLoadsTheListAndTheCountOnceEach() async throws {
+        let harness = SessionTestHarness { request in
+            request.path.hasSuffix("unread-count") ? .json(#"{"count":4}"#) : .list([])
+        }
+        try await harness.signIn()
+        let viewModel = NotificationListViewModel()
+        let store = NotificationStore()
+
+        await viewModel.load(appState: harness.appState)
+        #expect(await harness.loader.requests.count == 1)
+
+        await viewModel.refresh(appState: harness.appState, store: store)
+        #expect(await harness.loader.requests.count == 3)
+        #expect(store.unreadCount == 4)
+    }
+
     private func response(
-        items: [DocmostNotification]
+        items: [DocmostNotification],
+        nextCursor: String? = nil
     ) -> PaginatedResponse<DocmostNotification> {
         PaginatedResponse(
             items: items,
             meta: PaginationMeta(
                 limit: 30,
-                hasNextPage: false,
+                hasNextPage: nextCursor != nil,
                 hasPrevPage: false,
-                nextCursor: nil,
+                nextCursor: nextCursor,
                 prevCursor: nil
             )
         )
     }
 
-    private func makeNotification(id: String) -> DocmostNotification {
+    private func makeNotification(id: String, readAt: Date? = nil) -> DocmostNotification {
         DocmostNotification(
             id: id,
             userId: "user-1",
@@ -83,7 +162,7 @@ struct NotificationListViewModelTests {
             spaceId: "space-1",
             commentId: nil,
             data: nil,
-            readAt: nil,
+            readAt: readAt,
             emailedAt: nil,
             archivedAt: nil,
             createdAt: .now,

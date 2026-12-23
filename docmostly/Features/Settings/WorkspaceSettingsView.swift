@@ -24,7 +24,7 @@ struct WorkspaceSettingsView: View {
                     }
                 }
             }
-            .disabled(viewModel.canManageWorkspace == false)
+            .disabled(canEdit == false)
 
             Section("Security") {
                 Toggle("Disable public sharing", isOn: $viewModel.workspaceDraft.disablePublicSharing)
@@ -38,7 +38,7 @@ struct WorkspaceSettingsView: View {
                 )
                 .disabled(viewModel.hasWorkspaceFeature(.retention) == false)
             }
-            .disabled(viewModel.canManageWorkspace == false)
+            .disabled(canEdit == false)
 
             Section {
                 Toggle("Member templates", isOn: $viewModel.workspaceDraft.allowMemberTemplates)
@@ -60,7 +60,7 @@ struct WorkspaceSettingsView: View {
                     }
                 }
             }
-            .disabled(viewModel.canManageWorkspace == false)
+            .disabled(canEdit == false)
 
             if let message = viewModel.errorMessage {
                 Section {
@@ -84,9 +84,14 @@ struct WorkspaceSettingsView: View {
         }
     }
 
+    /// Loading replaces the draft, so edits made before it finishes would be lost.
+    private var canEdit: Bool {
+        viewModel.canManageWorkspace && viewModel.isLoading == false
+    }
+
     private var canSave: Bool {
         guard viewModel.workspace != nil else { return false }
-        return viewModel.canManageWorkspace &&
+        return canEdit &&
         viewModel.workspaceDraft.validationMessage == nil &&
         viewModel.hasWorkspaceChanges &&
         viewModel.isSaving == false

@@ -3,6 +3,7 @@ import Testing
 @testable import docmostly
 
 @MainActor
+@Suite(.timeLimit(.minutes(5)))
 struct PageReaderPageSwitchHandoffTests {
     @Test func flushesOutgoingBeforeDetachAndIncomingLoad() async {
         var events: [String] = []
@@ -319,20 +320,18 @@ struct PageReaderPageSwitchHandoffTests {
 
 @MainActor
 private final class ControlledPageSwitchFlush {
-    private var isStarted = false
+    private let starts = EventCounter()
     private var continuation: CheckedContinuation<Bool, Never>?
 
     func run() async -> Bool {
-        isStarted = true
-        return await withCheckedContinuation { continuation in
+        await withCheckedContinuation { continuation in
             self.continuation = continuation
+            starts.increment()
         }
     }
 
     func waitUntilStarted() async {
-        for _ in 0..<100 where isStarted == false {
-            await Task.yield()
-        }
+        await starts.wait()
     }
 
     func complete(with result: Bool) {
@@ -343,12 +342,12 @@ private final class ControlledPageSwitchFlush {
 
 @MainActor
 private final class SharedPageSwitchPersistence {
-    private var startCount = 0
+    private let starts = EventCounter()
     private var isComplete = false
     private var continuations: [CheckedContinuation<PageReaderPageSwitchHandoff.FlushResult, Never>] = []
 
     func waitForCompletion() async -> PageReaderPageSwitchHandoff.FlushResult {
-        startCount += 1
+        starts.increment()
         guard isComplete == false else { return .completed }
 
         return await withCheckedContinuation { continuation in
@@ -357,9 +356,7 @@ private final class SharedPageSwitchPersistence {
     }
 
     func waitUntilStarted(count: Int) async {
-        for _ in 0..<100 where startCount < count {
-            await Task.yield()
-        }
+        await starts.wait(for: count)
     }
 
     func complete() {
