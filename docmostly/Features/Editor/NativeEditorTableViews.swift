@@ -15,7 +15,6 @@ struct NativeEditorTableEditor: View {
     let actions: NativeEditorTableEditingActions
 
     @State private var selection: NativeEditorTableSelection?
-    @State private var dragStartWidths: [Int: CGFloat] = [:]
     @State private var pendingFocus: NativeEditorTableCellCoordinate?
     @FocusState private var focusedCell: NativeEditorTableCellCoordinate?
     #if os(iOS)
@@ -29,7 +28,6 @@ struct NativeEditorTableEditor: View {
                 table: table,
                 actions: actions,
                 selection: $selection,
-                dragStartWidths: $dragStartWidths,
                 focusedCell: $focusedCell,
                 isCompactWidth: isCompactWidth,
                 moveFocus: moveFocus
@@ -64,11 +62,19 @@ struct NativeEditorTableEditor: View {
         _ coordinate: NativeEditorTableCellCoordinate,
         _ direction: NativeEditorTableFocusDirection
     ) {
+        // A cell that has not changed keeps an older copy of this view, so ask the page for the table as it is now.
+        guard let table = actions.currentTable(blockID) else { return }
         guard let destination = NativeEditorTableFocusNavigation.destination(
             from: coordinate,
             direction: direction,
             rowCount: table.rows.count,
-            columnCount: table.columnCount
+            columnCount: table.columnCount,
+            canAppendRow: table.allowsGridChanges,
+            canFocus: { candidate in
+                let cells = table.rows[candidate.rowIndex].cells
+                return cells.indices.contains(candidate.columnIndex) &&
+                    cells[candidate.columnIndex].allowsTextEditing
+            }
         ) else {
             return
         }

@@ -142,7 +142,7 @@ struct NativeEditorBodyView: View {
                 guard authoringIsAvailable else { return }
                 deleteBlockPreservingFocus(blockID)
             },
-            table: tableEditingActions,
+            table: NativeEditorTableEditingActions(viewModel: viewModel),
             richBlock: richBlockEditingActions,
             textInputFocusChanged: { isFocused in
                 textInputFocusChanged(isFocused, blockID: blockID)
@@ -321,26 +321,6 @@ struct NativeEditorBodyView: View {
         requestBlockFocus(destinationBlockID)
     }
 
-    private var tableEditingActions: NativeEditorTableEditingActions {
-        NativeEditorTableEditingActions(
-            updateCell: { blockID, rowIndex, columnIndex, text in
-                viewModel.updateTableCell(
-                    blockID: blockID,
-                    rowIndex: rowIndex,
-                    columnIndex: columnIndex,
-                    text: text
-                )
-            },
-            insertRowAbove: viewModel.insertTableRowAbove,
-            insertRowBelow: viewModel.insertTableRowBelow,
-            deleteRow: viewModel.deleteTableRow,
-            insertColumnBefore: viewModel.insertTableColumnBefore,
-            insertColumnAfter: viewModel.insertTableColumnAfter,
-            deleteColumn: viewModel.deleteTableColumn,
-            updateColumnWidth: viewModel.updateTableColumnWidth
-        )
-    }
-
     private var richBlockEditingActions: NativeEditorRichBlockEditingActions {
         NativeEditorRichBlockEditingActions(
             updateCallout: viewModel.updateCallout,
@@ -350,7 +330,6 @@ struct NativeEditorBodyView: View {
             setColumnCount: viewModel.setColumnCount,
             updateColumnWidth: viewModel.updateColumnWidth,
             updateTransclusionSource: viewModel.updateTransclusionSource,
-            updateTransclusionReference: viewModel.updateTransclusionReference,
             updateMediaBlock: viewModel.updateMediaBlock,
             updatePDFBlock: viewModel.updatePDFBlock,
             updateAttachmentBlock: viewModel.updateAttachmentBlock,

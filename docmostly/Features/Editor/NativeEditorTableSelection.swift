@@ -5,7 +5,7 @@ nonisolated struct NativeEditorTableCellCoordinate: Hashable, Sendable {
     let columnIndex: Int
 }
 
-struct NativeEditorTableSelection: Identifiable, Equatable, Sendable {
+nonisolated struct NativeEditorTableSelection: Identifiable, Equatable, Sendable {
     enum Kind: Sendable {
         case cell
         case row
@@ -25,21 +25,6 @@ struct NativeEditorTableSelection: Identifiable, Equatable, Sendable {
         case .column:
             "column-\(columnIndex ?? 0)"
         }
-    }
-
-    var summaryTitle: String {
-        switch kind {
-        case .cell:
-            "Cell \(displayRow), \(displayColumn)"
-        case .row:
-            "Row \(displayRow)"
-        case .column:
-            "Column \(displayColumn)"
-        }
-    }
-
-    var actionTitle: String {
-        "\(summaryTitle) actions"
     }
 
     static func cell(rowIndex: Int, columnIndex: Int) -> NativeEditorTableSelection {
@@ -63,14 +48,6 @@ struct NativeEditorTableSelection: Identifiable, Equatable, Sendable {
         case .column:
             self.columnIndex == columnIndex
         }
-    }
-
-    private var displayRow: Int {
-        (rowIndex ?? 0) + 1
-    }
-
-    private var displayColumn: Int {
-        (columnIndex ?? 0) + 1
     }
 }
 

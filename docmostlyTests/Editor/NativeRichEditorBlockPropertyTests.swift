@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import docmostly
 
@@ -72,6 +73,7 @@ struct NativeRichEditorBlockPropertyTests {
                 previewText: "Left Right",
                 columnTexts: ["Left", "Right"]
             ),
+            widthEdit: .constant(NativeEditorColumnWidthEdit()),
             actions: noOpRichBlockEditingActions()
         )
 
@@ -215,7 +217,6 @@ struct NativeRichEditorBlockPropertyTests {
             setColumnCount: { _, _ in },
             updateColumnWidth: { _, _, _ in },
             updateTransclusionSource: { _, _, _ in },
-            updateTransclusionReference: { _, _, _ in },
             updateMediaBlock: { _, _ in },
             updatePDFBlock: { _, _, _, _, _ in },
             updateAttachmentBlock: { _, _, _, _ in },

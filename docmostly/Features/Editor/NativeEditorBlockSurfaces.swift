@@ -226,6 +226,7 @@ struct NativeEditorColumnsBlockView: View {
     var presenceProjection: NativeEditorRemotePresenceProjection?
     var parentPresenceScope: [NativeEditorRemotePresenceScope] = []
     var presenceBlockIndex: Int?
+    @State private var widthEdit = NativeEditorColumnWidthEdit()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -247,8 +248,13 @@ struct NativeEditorColumnsBlockView: View {
             }
 
             if let actions {
-                NativeEditorColumnsEditor(blockID: blockID, columns: columns, actions: actions)
-                    .padding(.top, 2)
+                NativeEditorColumnsEditor(
+                    blockID: blockID,
+                    columns: columns,
+                    widthEdit: $widthEdit,
+                    actions: actions
+                )
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -262,7 +268,7 @@ private extension NativeEditorColumnsBlockView {
     var columnWeights: [Double] {
         NativeEditorColumnsLayoutPolicy.weights(
             layout: columns.layout,
-            explicitWidths: columns.normalizedColumnWidths,
+            explicitWidths: widthEdit.applied(to: columns.normalizedColumnWidths),
             count: columnNodes.count
         )
     }

@@ -8,7 +8,6 @@ struct NativeEditorRichBlockEditingActions {
     let setColumnCount: (UUID, Int) -> Void
     let updateColumnWidth: (UUID, Int, Double?) -> Void
     let updateTransclusionSource: (UUID, String, String) -> Void
-    let updateTransclusionReference: (UUID, String, String) -> Void
     let updateMediaBlock: (UUID, NativeEditorMediaBlockUpdate) -> Void
     let updatePDFBlock: (UUID, String, String, String, String) -> Void
     let updateAttachmentBlock: (UUID, String, String, String) -> Void
