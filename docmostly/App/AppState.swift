@@ -47,6 +47,7 @@ final class AppState {
     @ObservationIgnored let crdtDocumentEngineFactory: (any NativeEditorCRDTDocumentEngineFactory)?
     @ObservationIgnored let offlineCRDTSynchronizer: any NativeEditorOfflineCRDTSynchronizing
     @ObservationIgnored var documentSessionRegistry: DocumentSessionRegistry?
+    @ObservationIgnored let editorImageCache = NativeEditorImageCache()
     @ObservationIgnored var cacheRepository: CacheRepository?
     @ObservationIgnored var cacheReader: CacheReadRepository?
     @ObservationIgnored var cacheWriter: CacheWriteRepository?
@@ -200,6 +201,7 @@ final class AppState {
 
     func startSession(for user: CurrentUserResponse) {
         sessionGeneration &+= 1
+        editorImageCache.removeAll()
         currentUser = user
         updateCacheScope()
     }
@@ -215,6 +217,7 @@ final class AppState {
         cancelScheduledCacheWrites()
         cancelOfflineReplay()
         documentSessionRegistry?.removeAll()
+        editorImageCache.removeAll()
         currentUser = nil
         cacheScope = nil
         pendingOfflineMutationCount = 0

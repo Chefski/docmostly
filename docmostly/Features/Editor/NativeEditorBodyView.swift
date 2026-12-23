@@ -55,101 +55,24 @@ struct NativeEditorBodyView: View {
                 )
             }
 
-            ForEach($viewModel.document.blocks) { $block in
+            ForEach(viewModel.document.blocks.enumerated(), id: \.element.id) { index, block in
                 VStack(alignment: .leading, spacing: 6) {
                     NativeEditorBlockRow(
-                        block: $block,
-                        isActive: viewModel.activeBlockID == block.id,
-                        focusRequestID: textInputFocusRequest?.blockID == block.id
-                            ? textInputFocusRequest?.id
-                            : nil,
-                        retainsResponderDuringFocusHandoff: viewModel.activeBlockID != nil &&
-                            viewModel.activeBlockID != block.id,
-                        isSelected: viewModel.selectedBlockID == block.id,
-                        isShowingControls: viewModel.visibleBlockControlsID == block.id,
-                        isReadOnly: authoringIsAvailable == false,
-                        select: {
-                            guard authoringIsAvailable else { return }
-                            viewModel.selectBlock(block.id)
-                        },
-                        showControls: {
-                            guard authoringIsAvailable else { return }
-                            viewModel.showBlockControls(for: block.id)
-                        },
-                        insertBelow: {
-                            guard authoringIsAvailable else { return }
-                            viewModel.insertBlock(after: block.id)
-                            requestActiveBlockFocus()
-                        },
-                        delete: {
-                            guard authoringIsAvailable else { return }
-                            deleteBlockPreservingFocus(block.id)
-                        },
-                        tableActions: authoringIsAvailable ? tableEditingActions : nil,
-                        richBlockActions: authoringIsAvailable ? richBlockEditingActions : nil,
-                        pageID: viewModel.currentPageID,
-                        spaceID: viewModel.currentSpaceID,
-                        serverURLString: serverURLString,
-                        remotePresenceSegments: remotePresenceSegments(for: block.id),
-                        presenceProjection: activePresenceProjection,
-                        presenceScope: presenceScope,
-                        presenceBlockIndex: blockIndex(for: block.id),
-                        textInputFocusChanged: { isFocused in
-                            if isFocused {
-                                guard authoringIsAvailable else { return }
-                                viewModel.textInputDidBeginEditing(blockID: block.id)
-                                completePendingBlockRemoval(focusedBlockID: block.id)
-                            } else {
-                                viewModel.textInputDidEndEditing(blockID: block.id)
-                            }
-                        },
-                        typingInlineMarks: viewModel.typingInlineMarks(for: block.id),
-                        invalidateInlineTypingContext: {
-                            viewModel.invalidateInlineTypingContext(for: block.id)
-                        },
-                        moveBefore: { movedBlockID in
-                            guard authoringIsAvailable else { return }
-                            viewModel.moveBlock(movedBlockID, before: block.id)
-                        },
-                        splitBlock: { characterRange in
-                            guard authoringIsAvailable else { return false }
-                            guard let continuationBlockID = viewModel.splitBlock(
-                                block.id,
-                                replacing: characterRange
-                            ) else {
-                                return false
-                            }
-                            requestBlockFocus(continuationBlockID)
-                            return true
-                        },
-                        insertHardBreak: { characterRange in
-                            guard authoringIsAvailable else { return false }
-                            return viewModel.insertSoftBreak(in: block.id, replacing: characterRange)
-                        },
-                        mergeBlockBackward: {
-                            guard authoringIsAvailable else { return false }
-                            return mergeBlockBackwardPreservingFocus(block.id)
-                        },
-                        blockChanged: {
-                            guard authoringIsAvailable else { return }
-                            viewModel.handleDocumentChanged()
-                        },
-                        selectionChanged: {
-                            guard authoringIsAvailable else { return }
-                            viewModel.handleLocalSelectionChanged()
-                        },
-                        dropText: { text in
-                            guard authoringIsAvailable else { return false }
-                            return viewModel.dropMarkdown(text, before: block.id)
-                        }
+                        inputs: rowInputs(for: block, at: index),
+                        blockAccess: NativeEditorBlockAccess(blockID: block.id, in: viewModel),
+                        actions: rowActions(for: block.id)
                     )
+                    .skippingEqualUpdates()
                     .id(block.id)
 
                     if authoringIsAvailable, viewModel.selectedBlockID == block.id {
                         NativeEditorBlockSelectionBar(delete: deleteSelectedBlock)
                     }
 
-                    if authoringIsAvailable, viewModel.activeBlockID == block.id, viewModel.isShowingSlashCommands {
+                    if authoringIsAvailable,
+                       viewModel.activeBlockID == block.id,
+                       viewModel.isShowingSlashCommands,
+                       NativeEditorSlashMenuPolicy.offersCommands(in: block) {
                         NativeEditorSlashCommandMenu(
                             viewModel: viewModel,
                             importAttachment: importAttachment,
@@ -158,7 +81,6 @@ struct NativeEditorBodyView: View {
                         )
                             .padding(.leading, 34)
                     }
-
                 }
             }
 
@@ -190,19 +112,104 @@ struct NativeEditorBodyView: View {
         isAuthoringEnabled && viewModel.canEdit && viewModel.isResolvingConflict == false
     }
 
-    private var activePresenceProjection: NativeEditorRemotePresenceProjection {
-        presenceProjection ?? viewModel.remotePresenceProjection
-    }
-
-    private func blockIndex(for blockID: UUID) -> Int {
-        viewModel.document.blocks.firstIndex(where: { $0.id == blockID }) ?? 0
-    }
-
-    private func remotePresenceSegments(for blockID: UUID) -> [NativeEditorRemotePresenceSegment] {
-        activePresenceProjection.segments(
-            scope: presenceScope,
-            blockIndex: blockIndex(for: blockID)
+    private func rowInputs(for block: NativeEditorBlock, at index: Int) -> NativeEditorBlockRowInputs {
+        NativeEditorBlockRowInputs(
+            block: block,
+            blockIndex: index,
+            viewModel: viewModel,
+            focusRequestID: textInputFocusRequest?.blockID == block.id ? textInputFocusRequest?.id : nil,
+            isAuthoringEnabled: isAuthoringEnabled,
+            isReadOnly: authoringIsAvailable == false,
+            serverURLString: serverURLString,
+            presenceProjection: presenceProjection ?? viewModel.remotePresenceProjection,
+            presenceScope: presenceScope
         )
+    }
+
+    private func rowActions(for blockID: UUID) -> NativeEditorBlockRowActions {
+        NativeEditorBlockRowActions(
+            select: {
+                guard authoringIsAvailable else { return }
+                viewModel.selectBlock(blockID)
+            },
+            showControls: {
+                guard authoringIsAvailable else { return }
+                viewModel.showBlockControls(for: blockID)
+            },
+            insertBelow: {
+                guard authoringIsAvailable else { return }
+                viewModel.insertBlock(after: blockID)
+                requestActiveBlockFocus()
+            },
+            delete: {
+                guard authoringIsAvailable else { return }
+                deleteBlockPreservingFocus(blockID)
+            },
+            table: NativeEditorTableEditingActions(viewModel: viewModel),
+            richBlock: richBlockEditingActions,
+            textInputFocusChanged: { isFocused in
+                textInputFocusChanged(isFocused, blockID: blockID)
+            },
+            invalidateInlineTypingContext: {
+                viewModel.invalidateInlineTypingContext(for: blockID)
+            },
+            moveBefore: { movedBlockID in
+                guard authoringIsAvailable else { return }
+                viewModel.moveBlock(movedBlockID, before: blockID)
+            },
+            splitBlock: { characterRange in
+                splitBlock(blockID, replacing: characterRange)
+            },
+            insertHardBreak: { characterRange in
+                guard authoringIsAvailable else { return false }
+                return viewModel.insertSoftBreak(in: blockID, replacing: characterRange)
+            },
+            mergeBlockBackward: {
+                guard authoringIsAvailable else { return false }
+                return mergeBlockBackwardPreservingFocus(blockID)
+            },
+            blockChanged: {
+                guard authoringIsAvailable else { return }
+                viewModel.handleDocumentChanged()
+            },
+            selectionChanged: {
+                guard authoringIsAvailable else { return }
+                viewModel.handleLocalSelectionChanged()
+            },
+            dropText: { text in
+                guard authoringIsAvailable else { return false }
+                return viewModel.dropMarkdown(text, before: blockID)
+            },
+            history: historyActions
+        )
+    }
+
+    private var historyActions: NativeEditorHistoryActions {
+        NativeEditorHistoryActions(
+            canUndo: { authoringIsAvailable && viewModel.canUndo },
+            canRedo: { authoringIsAvailable && viewModel.canRedo },
+            undo: viewModel.undo,
+            redo: viewModel.redo
+        )
+    }
+
+    private func textInputFocusChanged(_ isFocused: Bool, blockID: UUID) {
+        guard isFocused else {
+            viewModel.textInputDidEndEditing(blockID: blockID)
+            return
+        }
+        guard authoringIsAvailable else { return }
+        viewModel.textInputDidBeginEditing(blockID: blockID)
+        completePendingBlockRemoval(focusedBlockID: blockID)
+    }
+
+    private func splitBlock(_ blockID: UUID, replacing characterRange: Range<Int>) -> Bool {
+        guard authoringIsAvailable else { return false }
+        guard let continuationBlockID = viewModel.splitBlock(blockID, replacing: characterRange) else {
+            return false
+        }
+        requestBlockFocus(continuationBlockID)
+        return true
     }
 
     private func advanceFromTitle() {
@@ -317,26 +324,6 @@ struct NativeEditorBodyView: View {
         requestBlockFocus(destinationBlockID)
     }
 
-    private var tableEditingActions: NativeEditorTableEditingActions {
-        NativeEditorTableEditingActions(
-            updateCell: { blockID, rowIndex, columnIndex, text in
-                viewModel.updateTableCell(
-                    blockID: blockID,
-                    rowIndex: rowIndex,
-                    columnIndex: columnIndex,
-                    text: text
-                )
-            },
-            insertRowAbove: viewModel.insertTableRowAbove,
-            insertRowBelow: viewModel.insertTableRowBelow,
-            deleteRow: viewModel.deleteTableRow,
-            insertColumnBefore: viewModel.insertTableColumnBefore,
-            insertColumnAfter: viewModel.insertTableColumnAfter,
-            deleteColumn: viewModel.deleteTableColumn,
-            updateColumnWidth: viewModel.updateTableColumnWidth
-        )
-    }
-
     private var richBlockEditingActions: NativeEditorRichBlockEditingActions {
         NativeEditorRichBlockEditingActions(
             updateCallout: viewModel.updateCallout,
@@ -346,7 +333,6 @@ struct NativeEditorBodyView: View {
             setColumnCount: viewModel.setColumnCount,
             updateColumnWidth: viewModel.updateColumnWidth,
             updateTransclusionSource: viewModel.updateTransclusionSource,
-            updateTransclusionReference: viewModel.updateTransclusionReference,
             updateMediaBlock: viewModel.updateMediaBlock,
             updatePDFBlock: viewModel.updatePDFBlock,
             updateAttachmentBlock: viewModel.updateAttachmentBlock,

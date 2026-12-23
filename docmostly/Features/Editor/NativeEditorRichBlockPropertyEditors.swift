@@ -63,6 +63,7 @@ struct NativeEditorDetailsEditor: View {
 struct NativeEditorColumnsEditor: View {
     let blockID: UUID
     let columns: NativeEditorColumnsBlock
+    @Binding var widthEdit: NativeEditorColumnWidthEdit
     let actions: NativeEditorRichBlockEditingActions
 
     private let layouts = NativeEditorColumnsBlock.supportedLayouts
@@ -96,8 +97,11 @@ struct NativeEditorColumnsEditor: View {
                     Text("Column \(index + 1) width")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                    Slider(value: columnWidthBinding(index: index), in: 0.25...4, step: 0.05)
-                        .accessibilityLabel("Column \(index + 1) width")
+                    Slider(value: columnWidthBinding(index: index), in: 0.25...4, step: 0.05) { isSliding in
+                        guard let width = widthEdit.setSliding(isSliding, columnIndex: index) else { return }
+                        actions.updateColumnWidth(blockID, index, width)
+                    }
+                    .accessibilityLabel("Column \(index + 1) width")
                 }
             }
 
@@ -107,6 +111,10 @@ struct NativeEditorColumnsEditor: View {
                 }
             }
             .buttonStyle(.borderless)
+        }
+        .onDisappear {
+            // A slider that goes away while it is held never reports its release.
+            widthEdit = NativeEditorColumnWidthEdit()
         }
     }
 
@@ -141,9 +149,10 @@ struct NativeEditorColumnsEditor: View {
 
     private func columnWidthBinding(index: Int) -> Binding<Double> {
         Binding {
-            guard columns.normalizedColumnWidths.indices.contains(index) else { return 1 }
-            return columns.normalizedColumnWidths[index] ?? 1
+            let widths = widthEdit.applied(to: columns.normalizedColumnWidths)
+            return widths.indices.contains(index) ? widths[index] ?? 1 : 1
         } set: { width in
+            guard let width = widthEdit.change(columnIndex: index, to: width) else { return }
             actions.updateColumnWidth(blockID, index, width)
         }
     }
@@ -162,40 +171,6 @@ struct NativeEditorTransclusionSourceEditor: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
             }
-        }
-    }
-}
-
-struct NativeEditorTransclusionReferenceEditor: View {
-    let blockID: UUID
-    let reference: NativeEditorTransclusionReferenceBlock
-    let actions: NativeEditorRichBlockEditingActions
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            TextField("Source page ID", text: sourcePageBinding)
-                .docmostlyTextInputAutocapitalization(.never)
-                .textFieldStyle(.roundedBorder)
-
-            TextField("Synced block ID", text: transclusionBinding)
-                .docmostlyTextInputAutocapitalization(.never)
-                .textFieldStyle(.roundedBorder)
-        }
-    }
-
-    private var sourcePageBinding: Binding<String> {
-        Binding {
-            reference.sourcePageID ?? ""
-        } set: { sourcePageID in
-            actions.updateTransclusionReference(blockID, sourcePageID, reference.transclusionID ?? "")
-        }
-    }
-
-    private var transclusionBinding: Binding<String> {
-        Binding {
-            reference.transclusionID ?? ""
-        } set: { transclusionID in
-            actions.updateTransclusionReference(blockID, reference.sourcePageID ?? "", transclusionID)
         }
     }
 }

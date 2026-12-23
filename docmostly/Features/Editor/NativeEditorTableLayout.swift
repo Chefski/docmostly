@@ -12,7 +12,7 @@ enum NativeEditorTableLayout {
     nonisolated static let minimumColumnWidth: CGFloat = 128
     static let defaultColumnWidth: CGFloat = 184
     static let compactColumnWidth: CGFloat = 168
-    static let maximumColumnWidth: CGFloat = 480
+    nonisolated static let maximumColumnWidth: CGFloat = 480
     nonisolated static let rowMinimumHeight: CGFloat = 48
     static let columnHandleHeight: CGFloat = 24
     static let rowHandleWidth: CGFloat = 24
@@ -60,6 +60,22 @@ enum NativeEditorTableLayout {
         }
 
         return isCompactWidth ? compactColumnWidth : defaultColumnWidth
+    }
+
+    /// The widths to show while a column is being resized.
+    nonisolated static func columnWidths(
+        _ widths: [CGFloat],
+        applying resize: NativeEditorTableColumnResize?
+    ) -> [CGFloat] {
+        guard let resize, widths.indices.contains(resize.columnIndex) else { return widths }
+        var widths = widths
+        widths[resize.columnIndex] = min(max(CGFloat(resize.width), minimumColumnWidth), maximumColumnWidth)
+        return widths
+    }
+
+    /// The width to store after dragging a column's edge, within the limits that the page accepts.
+    nonisolated static func resizedColumnWidth(from width: CGFloat, translation: CGFloat) -> Int {
+        Int(min(max(width + translation, 96), maximumColumnWidth).rounded())
     }
 
     static func cellBackground(for cell: NativeEditorTableCell) -> Color {

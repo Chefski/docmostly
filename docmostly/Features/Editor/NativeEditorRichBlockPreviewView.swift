@@ -204,6 +204,12 @@ struct NativeEditorRichBlockPreviewView: View {
                     }
                 }
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(NativeEditorBlockCardLabel.text(
+                kind: block.kind.accessibilityLabel,
+                title: title,
+                subtitle: subtitle
+            ))
 
             content()
         }
@@ -215,8 +221,7 @@ struct NativeEditorRichBlockPreviewView: View {
                 .stroke(.quaternary, lineWidth: 1)
         }
         .glassEffect(.regular.tint(.white.opacity(0.08)), in: .rect(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(block.kind.accessibilityLabel)
+        .accessibilityElement(children: .contain)
     }
 
     private func fileDetail(size: Int?, fallback: String?) -> String? {
