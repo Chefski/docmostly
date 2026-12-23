@@ -187,8 +187,8 @@ private extension DocumentSession {
         try await waitForAttachedEditorsToIntegrateLocalChanges()
         try await kernel.validate(update)
         // A draft belongs to the state it was written over. Merged after this update it would undo it.
-        if restoredLocalState {
-            _ = try await promoteRetainedDraftIfPossible()
+        if restoredLocalState, try await promoteRetainedDraftIfPossible() != nil {
+            localChangeDidCommit(from: nil)
         }
         let committed = try await localPeer.append(update, origin: .remote, key: key)
         if committed.wasInserted {
@@ -415,7 +415,8 @@ private extension DocumentSession {
         initialSnapshot = snapshot
         for (sourceID, editor) in attachedEditors where onlyWhereNeeded == false || editor.needsProjection {
             attachedEditors[sourceID]?.needsProjection = false
-            if editor.project(snapshot) == false {
+            // This editor is behind, even if the latest update by itself changed nothing.
+            if editor.project(editor.needsProjection ? snapshot.markingChange(true) : snapshot) == false {
                 detachEditor(sourceID: sourceID)
             }
         }

@@ -261,6 +261,7 @@ extension NativeRichEditorViewModel {
             do {
                 try await crdtSyncCoordinator.integrateLocalChange(change, from: crdtSessionAttachmentID)
                 markLocalEditsIntegrated(through: revision)
+                await moveRemoteCursorsAfterLocalEdit()
             } catch is CancellationError {
                 throw CancellationError()
             } catch {

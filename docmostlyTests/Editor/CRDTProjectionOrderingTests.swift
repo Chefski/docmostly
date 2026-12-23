@@ -89,6 +89,41 @@ struct CRDTProjectionOrderingTests {
         #expect(try page.shared.texts == ["First typed again", "Second typed"])
     }
 
+    @Test func anEditorThatIsBehindCatchesUpOnAnUpdateThatChangesNothing() async throws {
+        let page = try CRDTPageFixture(paragraphs: ["First"])
+        let editor = try await page.openEditor()
+        let recorder = ProjectionRecorder()
+        try await page.session().attachEditor(sourceID: UUID(), editor: .init(
+            integrateLocalEdits: {
+                recorder.attempts += 1
+                if recorder.isBlocked {
+                    throw DocumentSessionError.localEditsStillPending
+                }
+                return true
+            },
+            hasUnintegratedLocalEdits: { false },
+            project: { snapshot in
+                recorder.snapshots.append(snapshot)
+                return true
+            },
+            refuseEditing: { _ in }
+        ))
+        recorder.isBlocked = true
+        editor.type("First typed", inBlock: 0)
+        try await editor.waitForPendingCRDTLocalChange()
+        while recorder.attempts == 0 {
+            await Task.yield()
+        }
+        recorder.isBlocked = false
+        #expect(recorder.snapshots.isEmpty)
+
+        let update = try #require(try await page.peer.pendingLocalUpdates(page.key).first)
+        try await page.receive(update.payload)
+
+        #expect(recorder.snapshots.map(\.changesDocument) == [true])
+        #expect(recorder.snapshots.last?.document.blocks.first?.text == AttributedString("First typed"))
+    }
+
     @Test func aRestoredVersionIsSentBeforeARemoteUpdateIsShown() async throws {
         let page = try CRDTPageFixture(paragraphs: ["First", "Second"])
         let editor = try await page.openEditor()
@@ -99,6 +134,23 @@ struct CRDTProjectionOrderingTests {
         try await page.receive(page.shared.change("paragraph.get(0).insert(0, 'Remote ')"))
 
         #expect(editor.blockTexts == ["Remote First", "Restored"])
+    }
+
+    @Test func typingInFrontOfACollaboratorsCursorMovesIt() async throws {
+        let page = try CRDTPageFixture(paragraphs: ["First"])
+        let editor = try await page.openEditor()
+        let position = NativeEditorRemoteTextPosition(blockIndex: 0, characterOffset: 3)
+        let cursor = try #require(try await page.session().documentEngine.encodeLocalAwarenessCursor(
+            for: NativeEditorLocalTextSelection(anchor: position, head: position)
+        ))
+        editor.remoteCursors = [
+            NativeEditorRemoteCursor(id: "client-2", name: "Alice", colorName: "#2563EB", cursor: cursor)
+        ]
+
+        editor.type("My First", inBlock: 0)
+        try await editor.waitForPendingCRDTLocalChange()
+
+        #expect(editor.resolvedRemoteCursors.map(\.head.characterOffset) == [6])
     }
 
     @Test func reopeningAPageLeavesItEditableAndClean() async throws {
@@ -117,4 +169,7 @@ struct CRDTProjectionOrderingTests {
 @MainActor
 private final class ProjectionRecorder {
     var count = 0
+    var attempts = 0
+    var isBlocked = false
+    var snapshots: [NativeEditorCRDTDocumentSnapshot] = []
 }

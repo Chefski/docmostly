@@ -130,6 +130,12 @@ private final class InterceptingCRDTEngine: NativeEditorCRDTDocumentEngine {
         try await base.encodeLocalAwarenessCursor(for: selection)
     }
 
+    func resolveRemoteCursor(
+        _ cursor: NativeEditorRemoteCursor
+    ) async throws -> NativeEditorResolvedRemoteCursor? {
+        try await base.resolveRemoteCursor(cursor)
+    }
+
     func flushPendingLocalChanges(
         title: String,
         document: NativeEditorDocument

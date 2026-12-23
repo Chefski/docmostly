@@ -46,6 +46,12 @@ extension NativeRichEditorViewModel {
         }
     }
 
+    /// Collaborators' cursors are anchored to the text, so typing in front of one moves it.
+    func moveRemoteCursorsAfterLocalEdit() async {
+        guard remoteCursors.isEmpty == false else { return }
+        await refreshResolvedRemoteCursors()
+    }
+
     /// Shows a snapshot that holds changes from somewhere other than this editor. The session only
     /// calls this while `isHoldingBackRemoteUpdates` is false.
     func projectCRDTDocumentSnapshot(_ snapshot: NativeEditorCRDTDocumentSnapshot) {
