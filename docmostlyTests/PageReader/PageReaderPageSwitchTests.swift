@@ -164,6 +164,26 @@ struct PageReaderPageSwitchTests {
         #expect(viewModel.draftComment.isEmpty)
     }
 
+    @Test func textWrittenWhileACommentIsPostedIsKept() async throws {
+        let gate = RequestGate()
+        let harness = try await signedInHarness(holding: { $0.path.hasSuffix("comments/create") }, at: gate)
+        viewModel.showCompanions(of: "a")
+        viewModel.draftComment.text = AttributedString("First")
+        let post = Task { await viewModel.postComment(pageID: "a", appState: harness.appState) }
+        await gate.waitForArrivals()
+
+        viewModel.showCompanions(of: "b")
+        #expect(viewModel.isPostingComment == false)
+        viewModel.showCompanions(of: "a")
+        #expect(viewModel.isPostingComment)
+        viewModel.draftComment.text = AttributedString("First, and more")
+        await gate.open()
+        await post.value
+
+        #expect(viewModel.isPostingComment == false)
+        #expect(viewModel.draftComment.plainText == "First, and more")
+    }
+
     @Test func unsentCommentStaysWithItsPage() {
         viewModel.showCompanions(of: "a")
         viewModel.draftComment.text = AttributedString("Draft for A")

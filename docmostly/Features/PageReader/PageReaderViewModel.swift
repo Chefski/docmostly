@@ -26,7 +26,7 @@ final class PageReaderViewModel {
     @ObservationIgnored var replyDraftsByCommentID: [String: CommentComposerState] = [:]
     var editDraftsByCommentID: [String: CommentComposerState] = [:]
     var commentErrorsByID: [String: String] = [:]
-    var isPostingComment = false
+    private var postingCommentPageIDs: Set<String> = []
     var postingReplyIDs: Set<String> = []
     var editingCommentIDs: Set<String> = []
     var updatingCommentIDs: Set<String> = []
@@ -173,22 +173,24 @@ final class PageReaderViewModel {
         engagementEditRevision &+= 1
     }
 
+    /// Whether a comment on the page on screen is on its way. It stays true while the reader visits another page.
+    var isPostingComment: Bool {
+        guard let companionPageID else { return postingCommentPageIDs.isEmpty == false }
+        return postingCommentPageIDs.contains(companionPageID)
+    }
+
     func postComment(pageID: String, appState: AppState) async {
         let draft = draftComment
-        guard draft.isEmpty == false else { return }
+        guard draft.isEmpty == false, postingCommentPageIDs.contains(pageID) == false else { return }
         let body = draft.body
 
-        isPostingComment = true
+        postingCommentPageIDs.insert(pageID)
         commentErrorMessage = nil
-        defer {
-            if isShowing(pageID) {
-                isPostingComment = false
-            }
-        }
+        defer { postingCommentPageIDs.remove(pageID) }
 
         do {
             let comment = try await appState.addPageComment(pageId: pageID, body: body)
-            draft.reset()
+            draft.reset(ifStill: body)
             guard isShowing(pageID) else { return }
             applyCreatedComment(comment)
         } catch {
@@ -216,7 +218,7 @@ final class PageReaderViewModel {
                 body: body
             )
             guard isShowing(pageID) else {
-                draft.reset()
+                draft.reset(ifStill: body)
                 return
             }
             applyCreatedReply(reply, parentCommentID: parentComment.id)

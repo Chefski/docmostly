@@ -25,7 +25,6 @@ extension PageReaderViewModel {
         errorMessage = nil
         comments = []
         commentErrorMessage = nil
-        isPostingComment = false
         attachmentLinks = []
         breadcrumbs = []
         labels = []

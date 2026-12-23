@@ -33,6 +33,12 @@ final class CommentComposerState {
         selection = AttributedTextSelection()
     }
 
+    /// Clears the composer after `body` was posted, unless something else was written in the meantime.
+    func reset(ifStill body: CommentBody) {
+        guard self.body == body else { return }
+        reset()
+    }
+
     func toggle(_ format: CommentComposerFormat) {
         guard hasSelection else { return }
         let removesIntent = selectedRuns.allSatisfy { run in
