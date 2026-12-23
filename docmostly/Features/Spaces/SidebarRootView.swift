@@ -3,6 +3,7 @@ import SwiftUI
 struct SidebarRootView: View {
     @Environment(AppState.self) private var appState
     @Environment(NotificationStore.self) private var notificationStore
+    @Environment(\.showsSingleColumn) private var showsSingleColumn
     @State private var pageBrowserViewModel = PageBrowserViewModel()
 
     var body: some View {
@@ -49,7 +50,11 @@ struct SidebarRootView: View {
         Binding {
             appState.selectedSidebarDestination
         } set: { destination in
-            appState.selectSidebarDestination(destination)
+            if destination == nil, showsSingleColumn {
+                appState.returnToSpaces()
+            } else {
+                appState.selectSidebarDestination(destination)
+            }
         }
     }
 

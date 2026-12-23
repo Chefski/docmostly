@@ -87,6 +87,39 @@ final class DocmostlyUITests: XCTestCase {
     }
 
     @MainActor
+    func testGoingBackReturnsToThePreviousScreen() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-MainShellPreview"]
+        app.launch()
+
+        let roadmap = app.buttons["PageTreeNode.roadmap"]
+        let title = app.textFields["Page title"]
+        let back = app.buttons["BackButton"].firstMatch
+        assertExists(roadmap, in: app)
+        roadmap.tap()
+
+        let subpage = app.buttons["PageOpenLink.milestones"]
+        assertExists(subpage, in: app)
+        subpage.tap()
+        assertTitle(title, becomes: "Milestones", in: app)
+
+        back.tap()
+        assertTitle(title, becomes: "Roadmap", in: app)
+
+        back.tap()
+        assertExists(roadmap, in: app)
+
+        // Opening a page from the list of spaces puts the page's own space behind it.
+        back.tap()
+        let architecture = app.buttons["PageOpenLink.architecture"]
+        assertExists(architecture, in: app)
+        architecture.tap()
+        assertTitle(title, becomes: "Architecture", in: app)
+        back.tap()
+        assertExists(app.buttons["PageTreeNode.architecture"], in: app)
+    }
+
+    @MainActor
     func testSettingsRowsOpenTheirDestinations() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-MainShellPreview", "-MainShellPreviewSettings"]
@@ -157,6 +190,13 @@ final class DocmostlyUITests: XCTestCase {
     ) {
         guard element.waitForExistence(timeout: 5) == false else { return }
         XCTFail("\(element) is missing from:\n\(app.debugDescription)", file: file, line: line)
+    }
+
+    @MainActor
+    private func assertTitle(_ title: XCUIElement, becomes expectedTitle: String, in app: XCUIApplication) {
+        let hasTitle = expectation(for: NSPredicate(format: "value == %@", expectedTitle), evaluatedWith: title)
+        guard XCTWaiter.wait(for: [hasTitle], timeout: 5) != .completed else { return }
+        XCTFail("The page \(expectedTitle) is missing from:\n\(app.debugDescription)")
     }
 
     /// Opens or closes iPhone Duo. Other iPhones turn, which gives the largest ones room for several columns.

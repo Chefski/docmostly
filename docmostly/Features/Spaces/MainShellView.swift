@@ -95,12 +95,10 @@ struct MainShellView: View {
                 hasDestination: appState.selectedSidebarDestination != nil
             )
         } set: { column in
-            guard showsSingleColumn else { return }
-            if column == .sidebar {
-                appState.returnToSpaces()
-            } else if column == .content {
-                appState.clearSelectedPage()
-            }
+            // Going back inside a column reports the column before it, although that one does not show. Subpages tell
+            // the two apart here. The sidebar's list loses its selection when the reader really returns to it.
+            guard showsSingleColumn, column == .content, appState.subpagePath.isEmpty else { return }
+            appState.clearSelectedPage()
         }
     }
     #endif
