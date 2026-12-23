@@ -1,12 +1,21 @@
 import Foundation
 
-struct MacPageWindowRoute: Codable, Hashable, Identifiable, Sendable {
+nonisolated struct MacPageWindowRoute: Codable, Hashable, Identifiable, Sendable {
     let pageID: String
     let spaceID: String?
     let title: String?
 
     var id: String {
-        [spaceID, pageID].compactMap(\.self).joined(separator: ":")
+        pageID
+    }
+
+    /// Routes to the same page are equal whatever else they know about it, so that a page has one window.
+    static func == (lhs: MacPageWindowRoute, rhs: MacPageWindowRoute) -> Bool {
+        lhs.pageID == rhs.pageID
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(pageID)
     }
 
     var displayTitle: String {

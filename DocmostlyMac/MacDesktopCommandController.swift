@@ -6,19 +6,43 @@ import SwiftUI
 @Observable
 final class MacDesktopCommandController {
     var sidebarReloadRequestID = UUID()
-    var spaceSettingsPresentationRequestID: UUID?
+    private(set) var spaceSettingsRequest: MacSpaceSettingsRequest?
+    @ObservationIgnored private var claimedSpaceSettingsRequestID: UUID?
+    @ObservationIgnored let mainWindows = MacMainWindowRegistry()
 
     func requestSidebarReload() {
         sidebarReloadRequestID = UUID()
     }
 
+    /// Asks the main window in front to show the space settings, or the next one to open when there is none.
     func requestSpaceSettingsPresentation() {
-        spaceSettingsPresentationRequestID = UUID()
+        requestSpaceSettingsPresentation(in: mainWindows.frontWindowID)
     }
 
-    func clearSpaceSettingsPresentationRequest() {
-        spaceSettingsPresentationRequestID = nil
+    func requestSpaceSettingsPresentation(in windowID: UUID?) {
+        spaceSettingsRequest = MacSpaceSettingsRequest(windowID: windowID)
     }
+
+    /// Returns true once for each request, in the window that should show the settings.
+    func claimSpaceSettingsRequest(for windowID: UUID?) -> Bool {
+        guard let request = spaceSettingsRequest,
+              request.id != claimedSpaceSettingsRequestID,
+              request.windowID == nil || request.windowID == windowID else { return false }
+        claimedSpaceSettingsRequestID = request.id
+        return true
+    }
+
+    /// Brings a main window forward, or opens one when none is open.
+    func showMainWindow(openWindow: OpenWindowAction) {
+        guard mainWindows.bringFrontWindowForward() == false else { return }
+        openWindow(id: "main")
+    }
+}
+
+struct MacSpaceSettingsRequest: Equatable {
+    let id = UUID()
+    /// The main window that should show the settings. Any window may when this is nil.
+    let windowID: UUID?
 }
 
 struct MacDesktopCommandActions {

@@ -28,6 +28,25 @@ struct MacPageWindowRouteTests {
         #expect(MacPageWindowRoute.selectedPageRoute(from: state) == nil)
     }
 
+    @Test func routesToTheSamePageAreEqualWhateverElseTheyKnow() {
+        let fromMenu = MacPageWindowRoute(pageID: "page-slug", spaceID: "space-1", title: nil)
+        let fromSidebar = MacPageWindowRoute(pageID: "page-slug", spaceID: nil, title: "Roadmap")
+        let otherPage = MacPageWindowRoute(pageID: "other-slug", spaceID: "space-1", title: nil)
+
+        #expect(fromMenu == fromSidebar)
+        #expect(Set([fromMenu, fromSidebar, otherPage]).count == 2)
+    }
+
+    @Test func restoredRouteKeepsItsSpaceAndTitle() throws {
+        let route = MacPageWindowRoute(pageID: "page-slug", spaceID: "space-1", title: "Roadmap")
+
+        let restored = try JSONDecoder().decode(MacPageWindowRoute.self, from: JSONEncoder().encode(route))
+
+        #expect(restored == route)
+        #expect(restored.spaceID == "space-1")
+        #expect(restored.title == "Roadmap")
+    }
+
     private func makeAppState() -> AppState {
         let suiteName = "Docmostly.MacPageWindowRouteTests.\(UUID().uuidString)"
         let userDefaults = UserDefaults(suiteName: suiteName) ?? .standard

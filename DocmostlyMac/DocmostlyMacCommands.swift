@@ -105,7 +105,7 @@ struct DocmostlyMacCommands: Commands {
             return
         }
 
-        openWindow(id: "main")
+        commandController.showMainWindow(openWindow: openWindow)
     }
 
     private func presentPageCreation() {
@@ -114,7 +114,7 @@ struct DocmostlyMacCommands: Commands {
             return
         }
 
-        openWindow(id: "main")
+        commandController.showMainWindow(openWindow: openWindow)
     }
 
     private func presentSpaceSettings() {
@@ -124,7 +124,7 @@ struct DocmostlyMacCommands: Commands {
         }
 
         commandController.requestSpaceSettingsPresentation()
-        openWindow(id: "main")
+        commandController.showMainWindow(openWindow: openWindow)
     }
 
     private func showSettings() {
@@ -148,7 +148,7 @@ struct DocmostlyMacCommands: Commands {
         }
 
         appState.selectSidebarUtilityDestination(destination)
-        openWindow(id: "main")
+        commandController.showMainWindow(openWindow: openWindow)
     }
 
     private func openSelectedPageInNewWindow() {
