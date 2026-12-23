@@ -446,7 +446,9 @@ extension PageReaderView {
                 selectedText: inlineCommentContext.selectedText,
                 yjsSelection: yjsSelection
             )
-            viewModel.applyCreatedComment(comment)
+            if viewModel.isShowing(comment.pageId) {
+                viewModel.applyCreatedComment(comment)
+            }
             commentID = comment.id
             pendingInlineCommentID = comment.id
             pendingInlineCommentDraft = body
