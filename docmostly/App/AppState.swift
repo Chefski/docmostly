@@ -30,6 +30,8 @@ final class AppState {
     }
     /// Pages opened from links inside the selected page, in the order they were opened.
     var subpagePath: [PageOpenTarget] = []
+    /// Whether going back has just closed a subpage, which must not close the page below it as well.
+    @ObservationIgnored var isClosingSubpage = false
     var selectedCommentID: String?
     var favoriteRevision = 0
     private(set) var pageDiscoveryRevision = 0

@@ -69,6 +69,23 @@ extension AppState {
         #endif
     }
 
+    /// Follows the navigation stack when the reader goes back through subpages.
+    func showSubpages(_ path: [PageOpenTarget]) {
+        if path.count < subpagePath.count {
+            isClosingSubpage = true
+            Task {
+                isClosingSubpage = false
+            }
+        }
+        subpagePath = path
+    }
+
+    /// Closes the selected page after the reader went back to the list, but not when they only closed a subpage.
+    func returnToList() {
+        guard subpagePath.isEmpty, isClosingSubpage == false else { return }
+        clearSelectedPage()
+    }
+
     /// The page on screen, which is the last subpage opened or else the selected page.
     var visiblePageID: String? {
         subpagePath.last?.slugId ?? selectedPageID
