@@ -433,16 +433,6 @@ extension AppState {
         }
     }
 
-    func loadWatchedSpaceIds() async throws -> PaginatedResponse<String> {
-        guard let apiClient = sessionClient else {
-            throw APIError.connectionFailed("Space watch status requires a network connection.")
-        }
-
-        let response: PaginatedResponse<String> = try await apiClient.send(.watchedSpaceIds)
-        isOffline = false
-        return response
-    }
-
     func watchSpace(spaceId: String) async throws -> WatchStatusResponse {
         guard let apiClient = sessionClient else {
             return try await queueSpaceWatch(spaceId: spaceId, watching: true)

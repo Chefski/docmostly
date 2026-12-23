@@ -45,10 +45,6 @@ extension PageReaderView {
         }
     }
 
-    func uploadImportedAttachment(fileURL: URL, importKind: NativeEditorAttachmentImportKind) {
-        uploadImportedAttachments(fileURLs: [fileURL], importKind: importKind)
-    }
-
     func uploadImportedAttachments(fileURLs: [URL], importKind: NativeEditorAttachmentImportKind) {
         guard fileURLs.isEmpty == false else { return }
 

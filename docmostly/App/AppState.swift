@@ -300,30 +300,6 @@ final class AppState {
         }
     }
 
-    func loadPage(idOrSlugId: String) async throws -> PageLoadResult {
-        guard let apiClient = sessionClient else {
-            let cached = try await requireCachedPage(idOrSlugId: idOrSlugId)
-            return PageLoadResult(page: cached.page, html: cached.htmlContent, isFromCache: true)
-        }
-
-        do {
-            let page: DocmostPage = try await apiClient.send(.pageInfo(pageId: idOrSlugId, format: .html))
-            let html = page.content ?? ""
-            isOffline = false
-            if let cacheScope {
-                scheduleCacheWrite(.savePage(page, htmlContent: html, scope: cacheScope))
-            }
-            return PageLoadResult(page: page, html: html, isFromCache: false)
-        } catch {
-            try prepareCacheFallback(after: error)
-            let cached = try await requireCachedPage(idOrSlugId: idOrSlugId)
-            if let cacheScope {
-                scheduleCacheWrite(.markOpened(idOrSlugId: idOrSlugId, scope: cacheScope))
-            }
-            return PageLoadResult(page: cached.page, html: cached.htmlContent, isFromCache: true)
-        }
-    }
-
     func loadEditablePage(idOrSlugId: String) async throws -> DocmostEditablePage {
         guard let apiClient = sessionClient else {
             return try await requireCachedEditablePage(idOrSlugId: idOrSlugId)
@@ -498,20 +474,6 @@ final class AppState {
             return try await cacheReader.loadPageTree(spaceId: spaceId, parentPageId: pageId, scope: scope)
         }
         return try cacheRepository?.loadPageTree(spaceId: spaceId, parentPageId: pageId, scope: scope) ?? []
-    }
-
-    private func requireCachedPage(idOrSlugId: String) async throws -> CachedPageSnapshot {
-        let scope = try requireCacheScope(message: "This page is not cached for offline reading.")
-        let cached: CachedPageSnapshot?
-        if let cacheReader {
-            cached = try await cacheReader.loadPageSnapshot(idOrSlugId: idOrSlugId, scope: scope)
-        } else {
-            cached = try cacheRepository?.loadPageSnapshot(idOrSlugId: idOrSlugId, scope: scope)
-        }
-        guard let cached else {
-            throw APIError.connectionFailed("This page is not cached for offline reading.")
-        }
-        return cached
     }
 
     private func requireCachedEditablePage(idOrSlugId: String) async throws -> DocmostEditablePage {
