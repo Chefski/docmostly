@@ -38,7 +38,7 @@ extension AppState {
             } catch {
                 statusMessage = error.localizedDescription
             }
-            markPageDiscoveryChanged()
+            recordPageChange(.saved(pageID: page.id, title: page.title))
             return page
         } catch {
             throw error
@@ -102,7 +102,7 @@ extension AppState {
 
         await refreshOfflineMutationCount()
         scheduleOfflineQueueReconciliation()
-        markPageDiscoveryChanged()
+        recordPageChange(.saved(pageID: page.id, title: page.title))
         return CollaborativePagePersistenceResult(
             page: page,
             persistedTitle: page.title,
@@ -158,7 +158,7 @@ private extension AppState {
             title: title,
             document: document
         )
-        markPageDiscoveryChanged()
+        recordPageChange(.saved(pageID: page.id, title: page.title))
         return CollaborativePagePersistenceResult(
             page: page,
             persistedTitle: page.title,
@@ -176,7 +176,7 @@ private extension AppState {
         await refreshOfflineMutationCount()
 
         let page = try await saveLocalEditableDraft(pageId: pageId, title: title, document: document)
-        markPageDiscoveryChanged()
+        recordPageChange(.saved(pageID: page.id, title: page.title))
         return CollaborativePagePersistenceResult(
             page: page,
             persistedTitle: page.title,

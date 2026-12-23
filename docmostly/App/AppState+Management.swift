@@ -16,6 +16,7 @@ extension AppState {
             title: title
         ))
         isOffline = false
+        recordPageChange(.inserted(page))
         return page
     }
 
@@ -29,7 +30,7 @@ extension AppState {
         if let cacheScope {
             scheduleCacheWrite(.upsertEditablePageMetadata(page, scope: cacheScope))
         }
-        markPageDiscoveryChanged()
+        recordPageChange(.iconChanged(pageID: page.id, icon: page.icon ?? icon))
         return page
     }
 
@@ -40,6 +41,10 @@ extension AppState {
 
         try await apiClient.sendVoid(.deletePage(pageId: pageId, permanentlyDelete: permanentlyDelete))
         isOffline = false
+        // A page that is deleted for good was already in the trash.
+        if permanentlyDelete == false {
+            recordPageChange(.removed(pageID: pageId))
+        }
     }
 
     func loadDeletedPages(spaceId: String) async throws -> [DocmostPage] {
@@ -61,10 +66,16 @@ extension AppState {
 
         let page: DocmostPage = try await apiClient.send(.restorePage(pageId: pageId))
         isOffline = false
+        recordPageChange(.inserted(page))
         return page
     }
 
     func movePage(_ payload: PageTreeMovePayload) async throws {
+        try await sendOrQueueMove(payload)
+        recordPageChange(.moved(payload))
+    }
+
+    private func sendOrQueueMove(_ payload: PageTreeMovePayload) async throws {
         let offlinePayload = OfflineMutationPayload.movePage(
             pageId: payload.pageId,
             parentPageId: payload.parentPageId,
@@ -100,6 +111,11 @@ extension AppState {
     }
 
     func movePageToSpace(pageId: String, spaceId: String) async throws {
+        try await sendOrQueueMoveToSpace(pageId: pageId, spaceId: spaceId)
+        recordPageChange(.movedToSpace(pageID: pageId, spaceID: spaceId))
+    }
+
+    private func sendOrQueueMoveToSpace(pageId: String, spaceId: String) async throws {
         let offlinePayload = OfflineMutationPayload.movePageToSpace(pageId: pageId, spaceId: spaceId)
 
         guard let apiClient = sessionClient else {
@@ -133,6 +149,7 @@ extension AppState {
 
         let page: DocmostPage = try await apiClient.send(.duplicatePage(pageId: pageId, spaceId: spaceId))
         isOffline = false
+        recordPageChange(.inserted(page))
         return page
     }
 

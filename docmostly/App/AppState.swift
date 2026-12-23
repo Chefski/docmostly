@@ -16,6 +16,9 @@ final class AppState {
     var selectedCommentID: String?
     var favoriteRevision = 0
     private(set) var pageDiscoveryRevision = 0
+    /// Changes on every page save, so lists sorted by edit time can catch up once editing pauses.
+    private(set) var pageEditRevision = 0
+    private(set) var pageChangeLog = PageChangeLog()
     var savedServerURLStrings: [String]
     var isOffline = false
     var statusMessage: String?
@@ -134,6 +137,16 @@ final class AppState {
         pageDiscoveryRevision &+= 1
     }
 
+    /// Tells the open page trees and page lists about a change this app made.
+    func recordPageChange(_ change: PageChange) {
+        pageChangeLog.record(change)
+        if case .saved = change {
+            pageEditRevision &+= 1
+        } else {
+            markPageDiscoveryChanged()
+        }
+    }
+
     func flushScheduledCacheWrites() async {
         let operations = pendingCacheWrites
         pendingCacheWrites.removeAll(keepingCapacity: true)
@@ -202,6 +215,7 @@ final class AppState {
         cacheScope = nil
         pendingOfflineMutationCount = 0
         clearOfflineProjections()
+        pageChangeLog.removeAll()
         spaces = []
         resetNavigationSelection()
         isOffline = false
