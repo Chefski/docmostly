@@ -7,7 +7,7 @@ extension NativeEditorMarkdownParser {
         startingAt index: Array<String>.Index
     ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
         let line = lines[index]
-        let trimmedLine = line.trimmingCharacters(in: .whitespaces)
+        let trimmedLine = listLineKeepingBareMarker(line.trimmingCharacters(in: .whitespaces))
         guard
             let rule = inputRule(from: trimmedLine),
             isListItem(rule.kind),
@@ -37,6 +37,12 @@ extension NativeEditorMarkdownParser {
         )
     }
 
+    /// An empty item is only its marker. Trimming takes the space that makes it one, so put it back.
+    static func listLineKeepingBareMarker(_ trimmedLine: String) -> String {
+        let paddedLine = trimmedLine + " "
+        return listMarkerWidth(from: paddedLine) == paddedLine.count ? paddedLine : trimmedLine
+    }
+
     static func listItemMarkdown(prefix: String, continuationPrefix: String, text: String) -> String {
         let lines = text.isEmpty ? [""] : text
             .split(separator: "\n", omittingEmptySubsequences: false)
@@ -51,7 +57,7 @@ extension NativeEditorMarkdownParser {
     private static func listContinuationText(from line: String, contentColumn: Int) -> String? {
         guard leadingColumns(in: line) >= contentColumn else { return nil }
 
-        let trimmedLine = line.trimmingCharacters(in: .whitespaces)
+        let trimmedLine = listLineKeepingBareMarker(line.trimmingCharacters(in: .whitespaces))
         if let rule = inputRule(from: trimmedLine), isListItem(rule.kind) {
             return nil
         }

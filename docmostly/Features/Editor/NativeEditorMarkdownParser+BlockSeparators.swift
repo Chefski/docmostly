@@ -5,7 +5,13 @@ extension NativeEditorMarkdownParser {
         var output = ""
         var previousBlock: NativeEditorBlock?
 
-        for block in blocks {
+        // A leading `---` with another one further down would import as front matter.
+        if blocks.first?.kind == .divider, blocks.dropFirst().contains(where: { $0.kind == .divider }) {
+            output = "***"
+            previousBlock = blocks.first
+        }
+
+        for block in previousBlock == nil ? blocks[...] : blocks.dropFirst() {
             if let previousBlock {
                 output += needsBlankLine(between: previousBlock, and: block) ? "\n\n" : "\n"
             }
@@ -28,6 +34,9 @@ extension NativeEditorMarkdownParser {
         case (_, .divider):
             // `---` directly under a line of text is a heading underline.
             block.kind.isHeadingUnderlineSafe == false && block.text.characters.isEmpty == false
+        case (.paragraph, .bulletListItem), (.paragraph, .orderedListItem), (.paragraph, .taskListItem):
+            // An empty item cannot follow text directly.
+            nextBlock.text.characters.first.map(\.isNewline) ?? true
         default:
             false
         }

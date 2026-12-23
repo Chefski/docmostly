@@ -2,7 +2,11 @@ import Foundation
 
 extension NativeEditorMarkdownParser {
     static func escapedMarkdownPlainText(_ text: String) -> String {
-        let escapableCharacters: Set<Character> = ["\\", "`", "*", "_", "[", "]", "<", "~", "!"]
+        var escapableCharacters: Set<Character> = ["\\", "`", "*", "_", "[", "]", "<", "~", "!"]
+        if text.count(where: { $0 == "$" }) > 1 {
+            // Two dollar signs could be read as inline math.
+            escapableCharacters.insert("$")
+        }
         return text.reduce(into: "") { result, character in
             if escapableCharacters.contains(character) {
                 result.append("\\")
@@ -54,6 +58,7 @@ extension NativeEditorMarkdownParser {
         let fixedPrefixes = ["# ", "## ", "### ", "#### ", "##### ", "###### ", "> ", "- ", "+ "]
         let exactMarkers = ["---", "***", "___"]
         let startsFixedSyntax = fixedPrefixes.contains { text.hasPrefix($0) }
+        let isBareListMarker = text == "+" || (text.last == "." && Int(text.dropLast()) != nil)
         let startsFence = text.hasPrefix("```") || text.hasPrefix("~~~")
         let setextCandidate = text.trimmingCharacters(in: .whitespaces)
         let isSetextUnderline = setextCandidate.isEmpty == false &&
@@ -63,6 +68,12 @@ extension NativeEditorMarkdownParser {
         if let orderedListDotIndex = orderedListDotIndex(in: text) {
             var escaped = text
             escaped.insert("\\", at: orderedListDotIndex)
+            return escaped
+        }
+
+        if isBareListMarker, let lastIndex = text.indices.last {
+            var escaped = text
+            escaped.insert("\\", at: lastIndex)
             return escaped
         }
 
