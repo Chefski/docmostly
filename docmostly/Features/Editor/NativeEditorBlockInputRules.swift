@@ -8,8 +8,10 @@ enum NativeEditorBlockInputRules {
         var removedPrefix: String?
     }
 
-    /// Fires only for a plain paragraph whose previous text was not a shortcut already, so editing code, headings, or
-    /// text that happens to start with "1. " never changes the block.
+    private static let checkboxPrefixes = ["[ ] ", "[x] ", "[X] "]
+
+    /// Fires only when the previous text was not a shortcut already, so editing code, headings, or text that happens to
+    /// start with "1. " never changes the block.
     static func apply(
         to block: inout NativeEditorBlock,
         previousText: String,
@@ -17,8 +19,7 @@ enum NativeEditorBlockInputRules {
     ) -> Outcome? {
         let text = String(block.text.characters)
         guard
-            block.kind == .paragraph,
-            let rule = NativeEditorMarkdownParser.inputRule(from: text),
+            let rule = rule(for: block.kind, text: text),
             NativeEditorMarkdownParser.inputRule(from: previousText) == nil
         else {
             return nil
@@ -32,6 +33,10 @@ enum NativeEditorBlockInputRules {
         case _ where rule.kind.isEditable:
             let prefix = String(text.dropLast(rule.text.count))
             block.kind = rule.kind
+            if case .taskListItem = rule.kind, block.rawNode?.type == "listItem" {
+                // The item's other paragraphs and blocks are saved from this node, but only if its type matches.
+                block.rawNode?.type = "taskItem"
+            }
             removePrefix(ofCount: prefix.count, from: &block, change: &change)
             return Outcome(removedPrefix: prefix)
         default:
@@ -48,6 +53,19 @@ enum NativeEditorBlockInputRules {
             block.rawNode = nil
             block.inlineContent = nil
             return Outcome()
+        }
+    }
+
+    /// A paragraph accepts every shortcut. A bullet accepts only a checkbox, because "- [ ] " is already a bullet by
+    /// the time the checkbox is typed.
+    private static func rule(for kind: NativeEditorBlockKind, text: String) -> NativeEditorMarkdownInputRule? {
+        switch kind {
+        case .paragraph:
+            NativeEditorMarkdownParser.inputRule(from: text)
+        case .bulletListItem where checkboxPrefixes.contains(where: text.hasPrefix):
+            NativeEditorMarkdownParser.inputRule(from: text)
+        default:
+            nil
         }
     }
 
