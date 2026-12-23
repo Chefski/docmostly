@@ -39,7 +39,7 @@ extension NativeEditorMarkdownParser {
         result += body
     }
 
-    private static func applyLink(_ link: NativeEditorLink, to text: inout AttributedString) {
+    static func applyLink(_ link: NativeEditorLink, to text: inout AttributedString) {
         let ranges = text.runs.map(\.range)
         for range in ranges {
             text[range][NativeEditorLinkAttribute.self] = link
@@ -66,13 +66,7 @@ extension NativeEditorMarkdownParser {
 
             let openingTag = String(markdown[openRange.lowerBound...openTagEnd])
             let attrs = docmostInlineHTMLAttributes(from: openingTag)
-            guard
-                let href = nonEmptyHTMLAttribute(attrs["href"]),
-                let link = NativeEditorDocument.preservedLink(
-                    href: href,
-                    isInternal: docmostBooleanAttribute(attrs["data-internal"])
-                )
-            else {
+            guard let link = docmostAnchorLink(from: attrs) else {
                 searchStart = markdown.index(after: openRange.lowerBound)
                 continue
             }
@@ -90,6 +84,14 @@ extension NativeEditorMarkdownParser {
         }
 
         return nil
+    }
+
+    static func docmostAnchorLink(from attrs: [String: String]) -> NativeEditorLink? {
+        guard let href = nonEmptyHTMLAttribute(attrs["href"]) else { return nil }
+        return NativeEditorDocument.preservedLink(
+            href: href,
+            isInternal: docmostBooleanAttribute(attrs["data-internal"])
+        )
     }
 
     private static func isHTMLAnchorBoundary(_ index: String.Index, in markdown: Substring) -> Bool {

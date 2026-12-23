@@ -2,7 +2,33 @@ import Foundation
 
 extension NativeEditorMarkdownParser {
     static func htmlTableMarkedInlineMarkdown(from node: ProseMirrorNode) -> String {
-        (node.marks ?? []).reversed().reduce(escapedInlineHTMLText(node.text ?? "")) { body, mark in
+        htmlTableMarkedInlineMarkdown(from: node, body: escapedInlineHTMLText(node.text ?? ""))
+    }
+
+    /// Atoms need their HTML form here, because Markdown inside an HTML block stays literal.
+    static func htmlTableInlineAtomMarkdown(from node: ProseMirrorNode) -> String? {
+        let body: String
+        switch node.type {
+        case "mention":
+            let mention = NativeEditorDocument.mention(from: node)
+            body = mentionHTMLMarkdown(from: mention, fallbackText: mention.displayText)
+        case "status":
+            body = statusMarkdown(from: NativeEditorDocument.statusBadge(from: node))
+        case "mathInline":
+            body = mathInlineHTMLMarkdown(text: node.attrs?["text"]?.stringValue ?? "")
+        default:
+            return nil
+        }
+
+        return htmlTableMarkedInlineMarkdown(from: node, body: body)
+    }
+
+    static func mathInlineHTMLMarkdown(text: String) -> String {
+        #"<span data-type="mathInline" data-katex="true">\#(escapedInlineHTMLText(text))</span>"#
+    }
+
+    private static func htmlTableMarkedInlineMarkdown(from node: ProseMirrorNode, body: String) -> String {
+        (node.marks ?? []).reversed().reduce(body) { body, mark in
             htmlTableMarkedInlineMarkdown(mark: NativeEditorDocument.textMark(from: mark), body: body)
         }
     }

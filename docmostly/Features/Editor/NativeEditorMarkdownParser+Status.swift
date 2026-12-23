@@ -34,14 +34,18 @@ extension NativeEditorMarkdownParser {
 
             return (
                 openRange.lowerBound..<closeRange.upperBound,
-                NativeEditorStatusBadge(
-                    text: unescapedInlineHTMLText(String(markdown[contentStart..<closeRange.lowerBound])),
-                    color: attrs["data-color"]?.trimmedNonEmpty ?? "gray"
-                )
+                statusBadge(from: attrs, fallbackHTMLText: String(markdown[contentStart..<closeRange.lowerBound]))
             )
         }
 
         return nil
+    }
+
+    static func statusBadge(from attrs: [String: String], fallbackHTMLText: String) -> NativeEditorStatusBadge {
+        NativeEditorStatusBadge(
+            text: unescapedInlineHTMLText(fallbackHTMLText),
+            color: attrs["data-color"]?.trimmedNonEmpty ?? "gray"
+        )
     }
 
     static func appendStatus(_ status: NativeEditorStatusBadge, to result: inout AttributedString) {

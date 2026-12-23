@@ -163,7 +163,7 @@ extension NativeEditorMarkdownParser {
             + "</span>"
     }
 
-    private static func mentionHTMLMarkdown(from mention: NativeEditorMention, fallbackText: String) -> String {
+    static func mentionHTMLMarkdown(from mention: NativeEditorMention, fallbackText: String) -> String {
         let attrs: [(String, String?)] = [
             ("data-type", "mention"),
             ("data-id", mention.identifier),
@@ -251,7 +251,7 @@ extension NativeEditorMarkdownParser {
         result += segment
     }
 
-    private static func appendMention(_ mention: NativeEditorMention, to result: inout AttributedString) {
+    static func appendMention(_ mention: NativeEditorMention, to result: inout AttributedString) {
         var segment = AttributedString(mention.displayText)
         segment[NativeEditorMentionAttribute.self] = mention
         result += segment
@@ -268,7 +268,7 @@ extension NativeEditorMarkdownParser {
         result += commentBody
     }
 
-    private static func applyComment(_ comment: NativeEditorInlineCommentMark, to text: inout AttributedString) {
+    static func applyComment(_ comment: NativeEditorInlineCommentMark, to text: inout AttributedString) {
         let ranges = text.runs.map(\.range)
         for range in ranges {
             let comments = text[range].nativeEditorInlineComments.updatingNativeEditorInlineComment(comment)
@@ -372,10 +372,7 @@ extension NativeEditorMarkdownParser {
 
             let openingTag = String(markdown[openRange.lowerBound...openTagEnd])
             let attrs = docmostInlineHTMLAttributes(from: openingTag)
-            guard let commentID = attrs["data-comment-id"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-                .nonEmpty
-            else {
+            guard let comment = docmostCommentMark(from: attrs) else {
                 searchStart = markdown.index(after: openRange.lowerBound)
                 continue
             }
@@ -387,15 +384,26 @@ extension NativeEditorMarkdownParser {
 
             return DocmostCommentHTML(
                 range: openRange.lowerBound..<closeRange.upperBound,
-                comment: NativeEditorInlineCommentMark(
-                    commentID: commentID,
-                    isResolved: docmostCommentResolved(from: attrs["data-resolved"])
-                ),
+                comment: comment,
                 bodyMarkdown: String(markdown[contentStart..<closeRange.lowerBound])
             )
         }
 
         return nil
+    }
+
+    static func docmostCommentMark(from attrs: [String: String]) -> NativeEditorInlineCommentMark? {
+        guard let commentID = attrs["data-comment-id"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .nonEmpty
+        else {
+            return nil
+        }
+
+        return NativeEditorInlineCommentMark(
+            commentID: commentID,
+            isResolved: docmostCommentResolved(from: attrs["data-resolved"])
+        )
     }
 
     private static func docmostCommentResolved(from value: String?) -> Bool {
@@ -407,7 +415,7 @@ extension NativeEditorMarkdownParser {
         return normalizedValue != "false" && normalizedValue != "0"
     }
 
-    private static func mention(from attrs: [String: String], fallbackHTMLText: String) -> NativeEditorMention {
+    static func mention(from attrs: [String: String], fallbackHTMLText: String) -> NativeEditorMention {
         let entityType = attrs["data-entity-type"]?.nonEmpty
         let fallbackLabel = unescapedInlineHTMLText(fallbackHTMLText)
             .trimmingCharacters(in: .whitespacesAndNewlines)

@@ -78,7 +78,8 @@ extension NativeEditorMarkdownParser {
         guard underlineIndex < lines.endIndex,
               text.isEmpty == false,
               inputRule(from: text) == nil,
-              let level = setextHeadingLevel(from: lines[underlineIndex]) else {
+              let level = setextHeadingLevel(from: lines[underlineIndex]),
+              editableHTMLBlock(from: text) == nil else {
             return nil
         }
 

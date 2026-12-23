@@ -74,7 +74,7 @@ extension NativeEditorMarkdownParser {
             requiresNativeInlineParser == false
     }
 
-    private static func appendInlineMath(_ text: String, to result: inout AttributedString) {
+    static func appendInlineMath(_ text: String, to result: inout AttributedString) {
         let math = NativeEditorMathInline(text: text)
         var segment = AttributedString(text)
         segment[NativeEditorMathInlineAttribute.self] = math

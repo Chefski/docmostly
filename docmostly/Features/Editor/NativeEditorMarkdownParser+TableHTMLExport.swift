@@ -527,10 +527,7 @@ extension NativeEditorMarkdownParser {
     }
 
     private static func htmlTableInlineMarkdown(from inlineContent: [NativeEditorInlineContent]) -> String {
-        inlineContent
-            .map(NativeEditorDocument.attributedText(from:))
-            .map(inlineMarkdown(from:))
-            .joined()
+        htmlTableInlineMarkdown(from: NativeEditorDocument.inlineNodes(from: inlineContent))
     }
 
     private static func htmlTableInlineMarkdown(from nodes: [ProseMirrorNode]) -> String {
@@ -543,12 +540,9 @@ extension NativeEditorMarkdownParser {
             htmlTableMarkedInlineMarkdown(from: node)
         case "hardBreak":
             "<br>"
-        case "mention", "status", "mathInline":
-            inlineMarkdown(
-                from: NativeEditorDocument.attributedText(from: NativeEditorDocument.inlineContent(from: node))
-            )
         default:
-            escapedInlineHTMLText(node.text ?? NativeEditorDocument.plainText(in: [node]))
+            htmlTableInlineAtomMarkdown(from: node) ??
+                escapedInlineHTMLText(node.text ?? NativeEditorDocument.plainText(in: [node]))
         }
     }
 

@@ -63,7 +63,7 @@ extension NativeEditorMarkdownParser {
             return DocmostHighlightHTML(
                 range: openRange.lowerBound..<closeRange.upperBound,
                 color: highlightColor(from: attrs),
-                colorName: attrs["data-highlight-color-name"]?.trimmedNonEmpty,
+                colorName: highlightColorName(from: attrs),
                 bodyMarkdown: String(markdown[contentStart..<closeRange.lowerBound])
             )
         }
@@ -106,7 +106,7 @@ extension NativeEditorMarkdownParser {
         result += highlightedBody
     }
 
-    private static func applyHighlight(
+    static func applyHighlight(
         color: String?,
         colorName: String?,
         to text: inout AttributedString
@@ -125,7 +125,11 @@ extension NativeEditorMarkdownParser {
         }
     }
 
-    private static func highlightColor(from attrs: [String: String]) -> String? {
+    static func highlightColorName(from attrs: [String: String]) -> String? {
+        attrs["data-highlight-color-name"]?.trimmedNonEmpty
+    }
+
+    static func highlightColor(from attrs: [String: String]) -> String? {
         if let color = attrs["data-color"]?.trimmedNonEmpty {
             return color
         }

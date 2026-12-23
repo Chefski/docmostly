@@ -117,6 +117,7 @@ enum NativeEditorMarkdownParser {
             fencedCodeBlock(in: lines, startingAt: index) == nil,
             richBlock(in: lines, startingAt: index) == nil,
             tableBlock(in: lines, startingAt: index) == nil,
+            editableHTMLBlock(from: lines[index]) == nil,
             let block = block(from: lines[index]),
             block.kind == .paragraph
         else {
@@ -148,10 +149,6 @@ enum NativeEditorMarkdownParser {
         }
 
         return lineInputRule(from: text)
-    }
-
-    static func markdown(from blocks: [NativeEditorBlock]) -> String {
-        blocks.map(markdownLine(from:)).joined(separator: "\n")
     }
 
     private static func block(from line: String) -> NativeEditorBlock? {
@@ -367,7 +364,7 @@ enum NativeEditorMarkdownParser {
         )
     }
 
-    private static func markdownLine(from block: NativeEditorBlock) -> String {
+    static func markdownLine(from block: NativeEditorBlock) -> String {
         let indent = String(repeating: "  ", count: block.indentLevel)
         let plainText = String(block.text.characters)
         let text = inlineMarkdown(from: block.text)
