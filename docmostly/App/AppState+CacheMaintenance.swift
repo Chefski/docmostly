@@ -3,6 +3,8 @@ import Foundation
 extension AppState {
     /// How long a page stays available offline after it was last opened or changed.
     static let cachedPageLifetime: TimeInterval = 90 * 24 * 60 * 60
+    /// How long the server's IDs of sent comments are kept for marks an editor may still add.
+    static let settledCommentLifetime: TimeInterval = 30 * 24 * 60 * 60
 
     /// Clears what the server can provide again. Queued changes and unsent edits stay, with the pages they belong to.
     func clearCache() async throws {
@@ -22,6 +24,7 @@ extension AppState {
     func startCacheMaintenance() {
         guard cacheMaintenanceTask == nil else { return }
         cacheMaintenanceTask = Task(priority: .utility) { [weak self] in
+            await self?.finishCommentMarks()
             await self?.queueStrandedPageEdits()
             self?.scheduleOfflineQueueReconciliation()
             // Failing here only means that old rows stay, so there is nothing to tell the user.

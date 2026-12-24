@@ -51,13 +51,19 @@ struct UnsentChangesView: View {
                         discard: { confirmDiscard(change) }
                     )
                 }
+
+                if appState.unsentOfflineChanges.isEmpty == false, let waitingText = summary.waitingText {
+                    Text(waitingText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
             }
             .overlay {
                 if appState.unsentOfflineChanges.isEmpty {
                     ContentUnavailableView(
-                        "No Unsent Changes",
-                        systemImage: "checkmark.circle",
-                        description: Text("Everything you changed was sent to the server.")
+                        summary.titleWithoutFailures,
+                        systemImage: summary.waitingCount > 0 ? "clock.arrow.circlepath" : "checkmark.circle",
+                        description: Text(summary.descriptionWithoutFailures)
                     )
                 }
             }
@@ -89,6 +95,10 @@ struct UnsentChangesView: View {
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 360)
         #endif
+    }
+
+    private var summary: OfflineQueueSummary {
+        appState.offlineQueueSummary
     }
 
     private func close() {

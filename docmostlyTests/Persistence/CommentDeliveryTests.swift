@@ -118,10 +118,10 @@ struct CommentDeliveryTests {
     }
 
     @Test func aDeliveredInlineCommentStillReplacesItsLocalID() async throws {
-        let server = CommentServer(lostAnswers: [.timeout])
+        let longSelection = String(repeating: "selected ", count: 60)
+        let server = CommentServer(lostAnswers: [.timeout], paragraphs: [longSelection])
         let harness = SessionTestHarness { try await server.respond(to: $0) }
         try await harness.signIn()
-        let longSelection = String(repeating: "selected ", count: 60)
         let queued = try await harness.appState.addInlineComment(
             pageId: "page-1", text: "Reword", selectedText: longSelection
         )
@@ -193,57 +193,5 @@ struct CommentDeliveryTests {
             selection: nil,
             yjsSelection: nil
         )
-    }
-}
-
-/// Stores comments like the server does, and can take one without answering or lose the request.
-private actor CommentServer {
-    struct Comment {
-        let id: String
-        let text: String
-        let json: String
-    }
-
-    private(set) var comments: [Comment] = []
-    private var lostAnswers: [CommentDeliveryTests.LostAnswer]
-    private var droppedRequestCount: Int
-
-    init(lostAnswers: [CommentDeliveryTests.LostAnswer] = [], droppedRequestCount: Int = 0) {
-        self.lostAnswers = lostAnswers
-        self.droppedRequestCount = droppedRequestCount
-    }
-
-    func insert(text: String, createdAt: String) {
-        store(["content": CommentBody(plainText: text).jsonString], createdAt: createdAt)
-    }
-
-    func respond(to request: ScriptedHTTPRequest) throws -> ScriptedHTTPResponse {
-        switch request.path {
-        case "/api/comments":
-            return .list(comments.map(\.json))
-        case "/api/comments/create":
-            if droppedRequestCount > 0 {
-                droppedRequestCount -= 1
-                throw URLError(.timedOut)
-            }
-            store(request.parameters, createdAt: Date.now.formatted(.iso8601))
-            guard lostAnswers.isEmpty else { return try lostAnswers.removeFirst().response() }
-            return .json(comments[comments.count - 1].json)
-        default:
-            return .status(403)
-        }
-    }
-
-    private func store(_ parameters: [String: String], createdAt: String) {
-        let id = "comment-\(comments.count + 1)"
-        let content = parameters["content"] ?? "null"
-        // The server keeps only the start of a long selection.
-        let selection = parameters["selection"].map { "\"\($0.prefix(250))\"" } ?? "null"
-        let parentID = parameters["parentCommentId"].map { "\"\($0)\"" } ?? "null"
-        let json = """
-        {"id":"\(id)","content":\(content),"type":"\(parameters["type"] ?? "page")","creatorId":"user-1",
-         "pageId":"page-1","selection":\(selection),"parentCommentId":\(parentID),"createdAt":"\(createdAt)"}
-        """
-        comments.append(Comment(id: id, text: CommentBody(jsonString: content)?.plainText ?? "", json: json))
     }
 }

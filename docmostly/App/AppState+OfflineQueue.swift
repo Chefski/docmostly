@@ -59,6 +59,7 @@ extension AppState {
             guard generation == sessionGeneration else { return }
             pendingOfflineMutationCount = contents.records.count
             nextOfflineReplayAt = contents.nextReplayDate(at: .now)
+            scheduleOfflineReplayWakeUp()
             unsentOfflineChanges = contents.unsentChanges
             applyOfflineProjections(from: contents.records)
         } catch {
@@ -70,6 +71,8 @@ extension AppState {
     func resetOfflineQueueState() {
         pendingOfflineMutationCount = 0
         nextOfflineReplayAt = nil
+        offlineReplayFailureCount = 0
+        cancelOfflineReplayWakeUp()
         unsentOfflineChanges = []
     }
 
@@ -83,6 +86,13 @@ extension AppState {
             default: record.payload.pageID == pageID
             }
         }
+    }
+
+    /// Whether a new comment has to wait behind one that is queued for the same page, so they arrive in order.
+    func mustQueueComment(onPage pageID: String) async -> Bool {
+        guard let cacheScope else { return false }
+        guard let records = try? await offlineQueueContents(scope: cacheScope).records else { return false }
+        return records.contains { $0.kind == .createComment && $0.payload.pageID == pageID }
     }
 
     func saveLocalEditableDraft(
@@ -199,7 +209,7 @@ extension AppState {
         }
     }
 
-    func saveDeliveryCheck(_ deliveryCheck: CommentDeliveryCheck, record: OfflineMutationRecord) async throws {
+    func saveDeliveryCheck(_ deliveryCheck: CommentDeliveryCheck?, record: OfflineMutationRecord) async throws {
         if let offlineQueueRepository {
             try await offlineQueueRepository.setDeliveryCheck(deliveryCheck, id: record.id, scope: record.scope)
         } else {
@@ -207,15 +217,11 @@ extension AppState {
         }
     }
 
-    func replaceQueuedInlineCommentID(localId: String, serverId: String, scope: CacheScope) async throws {
+    func settleComment(_ record: OfflineMutationRecord, as serverID: String) async throws {
         if let offlineQueueRepository {
-            try await offlineQueueRepository.replaceQueuedInlineCommentID(
-                localId: localId,
-                serverId: serverId,
-                scope: scope
-            )
+            try await offlineQueueRepository.settleComment(id: record.id, as: serverID, scope: record.scope)
         } else {
-            try offlineQueue?.replaceQueuedInlineCommentID(localId: localId, serverId: serverId, scope: scope)
+            try offlineQueue?.settleComment(id: record.id, as: serverID, scope: record.scope)
         }
     }
 

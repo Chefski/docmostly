@@ -56,6 +56,41 @@ nonisolated struct UnsentOfflineChange: Identifiable, Equatable, Sendable {
     }
 }
 
+/// How much of what the user changed the server does not have.
+nonisolated struct OfflineQueueSummary: Equatable, Sendable {
+    /// Refused, or not readable. These need a decision.
+    let failedCount: Int
+    /// Sent without the user doing anything, once the server can take them.
+    let waitingCount: Int
+
+    /// Nil when there is nothing waiting.
+    var waitingText: String? {
+        switch waitingCount {
+        case ..<1: nil
+        case 1: "1 change is waiting to be sent."
+        default: "\(waitingCount) changes are waiting to be sent."
+        }
+    }
+
+    /// What to say when no change has failed.
+    var titleWithoutFailures: String {
+        waitingCount > 0 ? "Changes Waiting" : "No Unsent Changes"
+    }
+
+    var descriptionWithoutFailures: String {
+        waitingText ?? "Everything you changed was sent to the server."
+    }
+}
+
+extension AppState {
+    var offlineQueueSummary: OfflineQueueSummary {
+        OfflineQueueSummary(
+            failedCount: unsentOfflineChanges.count,
+            waitingCount: max(0, pendingOfflineMutationCount - unsentOfflineChanges.count(where: \.canRetry))
+        )
+    }
+}
+
 nonisolated extension OfflineMutationQueueContents {
     /// When the next change can be sent. Changes behind one that has to wait do not count.
     func nextReplayDate(at now: Date) -> Date? {

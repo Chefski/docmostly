@@ -23,8 +23,13 @@ actor DocumentLocalPersistencePeer {
         self.compactionFaultInjector = compactionFaultInjector
     }
 
+    /// The stored state for a session, which may go on building on it until the app is closed.
     func load(_ key: DocumentStoreKey) throws -> DocumentStoredState {
         openedKeys.insert(key)
+        return try storedState(key)
+    }
+
+    func storedState(_ key: DocumentStoreKey) throws -> DocumentStoredState {
         let context = ModelContext(modelContainer)
         guard let document = try fetchDocument(key, in: context) else {
             return DocumentStoredState(
