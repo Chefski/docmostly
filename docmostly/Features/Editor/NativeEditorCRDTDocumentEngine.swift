@@ -48,6 +48,8 @@ nonisolated struct NativeEditorCRDTDocumentSnapshot: Equatable, Sendable {
 nonisolated struct NativeEditorCRDTLocalChange: Sendable {
     let before: NativeEditorHistorySnapshot
     let after: NativeEditorHistorySnapshot
+    /// The block that was typed in, if that is all that changed and its caret in `after` is where the edit ended.
+    var typedBlockID: UUID?
 }
 
 nonisolated struct NativeEditorCRDTCommittedSave: Sendable {
