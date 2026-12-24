@@ -3,9 +3,21 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import * as Y from "yjs";
 import { base64FromBytes, bytesFromBase64 } from "../src/base64.js";
-import "../src/docmostly-crdt-runtime.js";
-
-const fragmentName = "default";
+import {
+  assertSynchronized,
+  caret,
+  edit,
+  element,
+  fragmentName,
+  nativeProjection,
+  opened,
+  paragraph,
+  paragraphJSON,
+  paragraphs,
+  replaceText,
+  text,
+  updateFrom
+} from "../test-support/page.js";
 
 test("update bytes for already supported documents are unchanged", () => {
   const recorded = JSON.parse(
@@ -298,108 +310,3 @@ test("base64 helpers match Node's for every remainder and ignore stray character
   }
   assert.deepEqual(bytesFromBase64("AQ ID\n€"), Uint8Array.of(1, 2, 3));
 });
-
-function element(name, attributes = {}, children = []) {
-  const result = new Y.XmlElement(name);
-  for (const [key, value] of Object.entries(attributes)) result.setAttribute(key, value);
-  if (children.length > 0) result.insert(0, children);
-  return result;
-}
-
-function text(delta) {
-  const result = new Y.XmlText();
-  result.applyDelta(delta);
-  return result;
-}
-
-function paragraph(id, value) {
-  return element("paragraph", { id, indent: 0 }, [text([{ insert: value }])]);
-}
-
-function paragraphJSON(id, value) {
-  return { type: "paragraph", attrs: { id, indent: 0 }, content: [{ type: "text", text: value }] };
-}
-
-function paragraphs(...entries) {
-  return { type: "doc", content: entries.map(([id, value]) => paragraphJSON(id, value)) };
-}
-
-function caret(blockIndex, characterOffset) {
-  const position = { blockIndex, characterOffset };
-  return { anchor: position, head: position };
-}
-
-function opened(nodes) {
-  const server = new Y.Doc();
-  server.getXmlFragment(fragmentName).insert(0, nodes);
-  const document = globalThis.docmostlyCRDT.createDocument({ title: "P", document: {} });
-  document.applyRemoteUpdate(base64FromBytes(Y.encodeStateAsUpdate(server)));
-  document.drainDocumentSnapshots();
-  return { document, server };
-}
-
-function updateFrom(server, change) {
-  const before = Y.encodeStateVector(server);
-  server.transact(() => change(server.getXmlFragment(fragmentName)));
-  return base64FromBytes(Y.encodeStateAsUpdate(server, before));
-}
-
-function edit(document, next) {
-  document.integrateLocalChange({ after: { title: "P", document: next } });
-}
-
-function replaceText(document, id, value) {
-  const next = nativeProjection(document);
-  next.content.find((node) => node.attrs?.id === id).content = [{ type: "text", text: value }];
-  edit(document, next);
-}
-
-/** What the native editor sends back for an untouched page: everything it does not model is gone. */
-function nativeProjection(document) {
-  const project = (node) => {
-    const result = { ...node, attrs: { ...node.attrs } };
-    if (["bulletList", "table", "tableRow", "tableCell", "mention"].includes(node.type)) {
-      delete result.attrs.futureAttribute;
-    }
-    if (node.marks) {
-      result.marks = node.marks
-        .filter((mark) => mark.type !== "link" || !mark.attrs.href.startsWith("tel:"))
-        .map((mark) => mark.type === "link" ? { type: "link", attrs: { href: mark.attrs.href } } : mark);
-    }
-    if (node.content) {
-      result.content = node.content.map(project).reduce((merged, child) => {
-        const previous = merged.at(-1);
-        if (child.type === "text" && previous?.type === "text" &&
-          JSON.stringify(previous.marks ?? []) === JSON.stringify(child.marks ?? [])) {
-          previous.text += child.text;
-        } else {
-          merged.push(child);
-        }
-        return merged;
-      }, []);
-    }
-    return result;
-  };
-  const { document: current } = document.currentSnapshot();
-  return { type: "doc", content: structuredClone(current.content).map(project) };
-}
-
-/** The document holds `expected`, and so does the server once it has the document's updates. */
-function assertSynchronized(document, server, expected) {
-  assertSameContent(document.currentSnapshot().document.content, expected);
-  for (const update of document.drainLocalUpdates()) Y.applyUpdate(server, bytesFromBase64(update));
-  const reopened = globalThis.docmostlyCRDT.createDocument({ title: "P", document: {} });
-  reopened.applyRemoteUpdate(base64FromBytes(Y.encodeStateAsUpdate(server)));
-  assertSameContent(reopened.currentSnapshot().document.content, expected);
-  assert.equal(
-    base64FromBytes(Y.encodeStateVector(server)),
-    document.encodeStateVector()
-  );
-}
-
-function assertSameContent(actual, expected) {
-  const normalized = (nodes) => JSON.parse(JSON.stringify(nodes, (key, value) =>
-    key === "attrs" && Object.keys(value).length === 0 ? undefined :
-      key === "marks" && value.length === 0 ? undefined : value));
-  assert.deepEqual(normalized(actual), normalized(expected));
-}

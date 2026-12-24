@@ -148,7 +148,10 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
         _ change: NativeEditorCRDTLocalChange,
         publishUpdates: Bool
     ) throws -> [Data] {
-        let payload = RuntimeLocalChange(after: RuntimeHistorySnapshot(snapshot: change.after))
+        let payload = RuntimeLocalChange(
+            after: RuntimeHistorySnapshot(snapshot: change.after),
+            edit: NativeEditorCRDTEditDetails(change: change)
+        )
         _ = try callRequired("integrateLocalChange", arguments: [runtime.value(from: payload)])
         return try drainRuntimeOutputs(publishUpdates: publishUpdates)
     }
@@ -418,6 +421,7 @@ private struct RuntimeSeed: Encodable {
 
 private struct RuntimeLocalChange: Encodable {
     let after: RuntimeHistorySnapshot
+    let edit: NativeEditorCRDTEditDetails
 }
 
 private struct RuntimeHistorySnapshot: Encodable {

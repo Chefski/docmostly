@@ -149,7 +149,7 @@ extension NativeRichEditorViewModel {
         lastKnownSnapshot = after
         updateHistoryAvailability()
         isDirty = true
-        queueCRDTLocalChange(before: before, after: after)
+        queueCRDTLocalChange(before: before, after: after, typedBlockID: typedBlockID)
         recordLocalEditForAutosave()
     }
 
@@ -338,7 +338,8 @@ extension NativeRichEditorViewModel {
 
     private func queueCRDTLocalChange(
         before: NativeEditorHistorySnapshot,
-        after: NativeEditorHistorySnapshot
+        after: NativeEditorHistorySnapshot,
+        typedBlockID: UUID? = nil
     ) {
         guard canEdit else { return }
         guard isCRDTEngineReadyForLocalChanges else { return }
@@ -349,7 +350,7 @@ extension NativeRichEditorViewModel {
         let previousTask = crdtLocalChangeTask
         // Callers record the edit right after queueing it.
         let revision = localEditRevision + 1
-        let change = NativeEditorCRDTLocalChange(before: before, after: after)
+        let change = NativeEditorCRDTLocalChange(before: before, after: after, typedBlockID: typedBlockID)
         crdtLocalChangeTask = Task { [weak self, crdtSyncCoordinator, change, previousTask] in
             do {
                 try await previousTask?.value

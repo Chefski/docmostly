@@ -62,6 +62,17 @@ extension NativeRichEditorViewModel {
         document.blocks[index].text = AttributedString(text)
         handleDocumentChanged()
     }
+
+    /// The same, with the caret where the text view leaves it. A text view only edits the active block.
+    func type(_ text: String, caret: Int, inBlock index: Int) {
+        focus(blockID: document.blocks[index].id)
+        document.blocks[index] = NativeEditorTextBlockMutation.updating(
+            document.blocks[index],
+            authoritativeText: AttributedString(text),
+            characterSelection: caret..<caret
+        )
+        handleDocumentChanged()
+    }
 }
 
 /// Lets a test act at a chosen point inside the session's work on an update.
