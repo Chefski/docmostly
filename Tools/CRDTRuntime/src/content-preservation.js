@@ -27,11 +27,15 @@ export function preserveContent(current, next, edit) {
   }
 }
 
+/** Answers for blocks of the shared page, whose nodes stay the same until the block changes. */
+const knownAnswers = new WeakMap();
+
 function hasDroppedContent(node) {
-  if (undeclaredAttributes(node).length > 0) return true;
   if (node.isText) return node.marks.some(isDroppedMark);
-  for (let index = 0; index < node.childCount; index += 1) {
-    if (hasDroppedContent(node.child(index))) return true;
+  if (!knownAnswers.has(node)) {
+    let answer = undeclaredAttributes(node).length > 0;
+    for (let index = 0; !answer && index < node.childCount; index += 1) answer = hasDroppedContent(node.child(index));
+    knownAnswers.set(node, answer);
   }
-  return false;
+  return knownAnswers.get(node);
 }

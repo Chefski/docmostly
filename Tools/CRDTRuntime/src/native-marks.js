@@ -21,7 +21,32 @@ export function isInvisibleMark(mark) {
   if (mark.type.name === "highlight") {
     return typeof mark.attrs.color !== "string" && typeof mark.attrs.colorName !== "string";
   }
+  if (mark.type.name === "textStyle") return typeof mark.attrs.color !== "string";
   return false;
+}
+
+/**
+ * What stays of a mark when the user removes all of it that the native editor shows. A text style
+ * holds unrelated properties: without its colour, the font is still there. Other marks go completely.
+ */
+export function invisiblePart(mark) {
+  if (isInvisibleMark(mark)) return mark;
+  if (mark.type.name !== "textStyle" || !isDroppedMark(mark)) return null;
+  return withInvisiblePart(mark.type.create(), mark);
+}
+
+/** A text style with the properties of another one that the native editor drops. Other marks stay as they are. */
+export function withInvisiblePart(mark, source) {
+  if (mark.type.name !== "textStyle" || source.type !== mark.type) return mark;
+  const missing = Object.keys(source.attrs)
+    .filter((key) => isDroppedMarkAttribute(source, key) && (mark.attrs[key] ?? null) === null);
+  if (missing.length === 0) return mark;
+
+  // Without attributes, create returns an instance that everyone shares.
+  const result = mark.type.create(mark.attrs);
+  Object.assign(result.attrs, mark.attrs);
+  for (const key of missing) result.attrs[key] = source.attrs[key];
+  return result;
 }
 
 /** Equal for marks that the native editor cannot tell apart. */

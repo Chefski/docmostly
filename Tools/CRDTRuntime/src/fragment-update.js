@@ -1,5 +1,6 @@
-import { Mark } from "@tiptap/pm/model";
+import { Fragment, Mark } from "@tiptap/pm/model";
 import { updateYFragment } from "y-prosemirror";
+import * as Y from "yjs";
 import { mappedText, strictMappingFor } from "./strict-mapping.js";
 
 /**
@@ -8,12 +9,17 @@ import { mappedText, strictMappingFor } from "./strict-mapping.js";
  * updateYFragment takes a mark without attributes for equal to one that is missing. It would not
  * write a link on text that was bold before, for example when two paragraphs with the same text
  * trade places. This finds and writes those marks.
+ *
+ * `caret` is where an edit to the text of one block ended, if that is known.
  */
-export function updateFragment(ydoc, fragment, next, mappingState, origin) {
+export function updateFragment(ydoc, fragment, next, mappingState, { origin, caret }) {
   const target = { transact: (operation) => ydoc.transact(operation, origin) };
+  const { mapping } = mappingState;
+  next = reusingEqualBlocks(mappingState.doc, next);
   ydoc.transact(() => {
+    if (caret) editTextAtCaret(fragment, mappingState.doc, next, caret.offset);
     updateYFragment(target, fragment, next, mappingState);
-    const texts = textsWithOtherMarks(fragment, next);
+    const texts = textsWithOtherMarks(fragment, next, mapping);
     if (texts.length === 0) return;
 
     // Without any marks these texts differ from `next` in a way updateYFragment does see.
@@ -25,7 +31,74 @@ export function updateFragment(ydoc, fragment, next, mappingState, origin) {
   }, origin);
 }
 
-function textsWithOtherMarks(parent, node) {
+/**
+ * `next` with the blocks of `current` where both pages start or end alike. updateYFragment skips
+ * them without reading them again.
+ */
+function reusingEqualBlocks(current, next) {
+  const blocks = [];
+  next.forEach((block) => blocks.push(block));
+  const limit = Math.min(current.childCount, blocks.length);
+  let start = 0;
+  for (; start < limit && blocks[start].eq(current.child(start)); start += 1) blocks[start] = current.child(start);
+  for (let end = 1; start + end <= limit; end += 1) {
+    const block = current.child(current.childCount - end);
+    if (!blocks[blocks.length - end].eq(block)) break;
+    blocks[blocks.length - end] = block;
+  }
+  return next.copy(Fragment.fromArray(blocks));
+}
+
+/**
+ * Changes the text where the user did. Deleting either half of "foofoo" looks the same afterwards,
+ * and updateYFragment takes the last one. Somebody who deletes that one at the same time would then
+ * delete the same letters, and the other half would stay.
+ *
+ * Does nothing where the place is not certain. updateYFragment then writes the whole change.
+ */
+function editTextAtCaret(parent, current, next, offset) {
+  if (current.type !== next.type || (current.isTextblock && parent.length !== 1)) return;
+  if (!current.isTextblock) {
+    const index = onlyChangedChild(current, next);
+    if (index === null || parent.length !== current.childCount) return;
+    editTextAtCaret(parent.get(index), current.child(index), next.child(index), offset);
+    return;
+  }
+
+  const text = parent.get(0);
+  if (!(text instanceof Y.XmlText) || !hasOnlyText(current) || !hasOnlyText(next)) return;
+  const before = current.textContent;
+  const after = next.textContent;
+  const end = before.length - (after.length - offset);
+  if (offset > after.length || end < 0 || before.slice(end) !== after.slice(offset)) return;
+
+  let start = 0;
+  while (start < Math.min(offset, end) && before[start] === after[start]) start += 1;
+  // Never between the two halves of an emoji.
+  if (/[\uD800-\uDBFF]/.test(before[start - 1] ?? "")) start -= 1;
+  if (end > start) text.delete(start, end - start);
+  if (offset > start) text.insert(start, after.slice(start, offset));
+}
+
+function onlyChangedChild(current, next) {
+  if (current.childCount !== next.childCount) return null;
+  let result = null;
+  for (let index = 0; index < next.childCount; index += 1) {
+    if (current.child(index).eq(next.child(index))) continue;
+    if (result !== null) return null;
+    result = index;
+  }
+  return result;
+}
+
+function hasOnlyText(node) {
+  for (let index = 0; index < node.childCount; index += 1) {
+    if (!node.child(index).isText) return false;
+  }
+  return true;
+}
+
+function textsWithOtherMarks(parent, node, mapping) {
   const groups = [];
   node.forEach((child) => {
     if (child.isText && Array.isArray(groups.at(-1))) groups.at(-1).push(child);
@@ -33,7 +106,8 @@ function textsWithOtherMarks(parent, node) {
   });
   const children = parent.toArray();
   return groups.flatMap((group, index) => {
-    if (!Array.isArray(group)) return textsWithOtherMarks(children[index], group);
+    if (mapping.isOriginal(children[index], group)) return [];
+    if (!Array.isArray(group)) return textsWithOtherMarks(children[index], group, mapping);
     return hasMarksOf(children[index], group) ? [] : [children[index]];
   });
 }

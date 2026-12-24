@@ -73,6 +73,7 @@ function compare(page, document, old, { name, isExact }, totals) {
         assert.equal(found.unknown, before?.unknown ?? null, where);
         return { ...character, unknown: found.unknown };
       }
+      assert.equal(found.isBold, character.isBold, `${where}: bold`);
 
       const shown = character.link && !character.link.href.startsWith("tel:") ? { href: character.link.href } : null;
       if (before) {
@@ -108,7 +109,8 @@ function charactersOf(textBlock) {
       return [{ atom: { text: node.attrs.text, color: node.attrs.color }, unknown: node.attrs.unknown ?? null }];
     }
     const link = node.marks?.find((mark) => mark.type === "link")?.attrs ?? null;
-    return [...node.text].map((value) => ({ value, link }));
+    const isBold = node.marks?.some((mark) => mark.type === "bold") ?? false;
+    return [...node.text].map((value) => ({ value, link, isBold }));
   });
 }
 

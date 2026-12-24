@@ -1,5 +1,5 @@
 import { Fragment, Mark } from "@tiptap/pm/model";
-import { isDroppedMark, isInvisibleMark, nativeMarkKey } from "./native-marks.js";
+import { invisiblePart, isDroppedMark, nativeMarkKey, withInvisiblePart } from "./native-marks.js";
 import { UnsupportedContentError } from "./strict-mapping.js";
 import { origins } from "./text-alignment.js";
 import { nativeLook, undeclaredAttributes } from "./text-block.js";
@@ -93,13 +93,14 @@ function marksAt(block, child, visibleMarks, histories, index) {
 
   for (const hidden of hiddenMarks(histories, index)) {
     if (!block.node.type.allowsMarkType(hidden.type)) continue;
-    if (marks.some((mark) => mark.type === hidden.type)) continue;
-    marks = hidden.addToSet(marks);
+    marks = marks.some((mark) => mark.type === hidden.type)
+      ? marks.map((mark) => withInvisiblePart(mark, hidden))
+      : hidden.addToSet(marks);
   }
   return marks;
 }
 
-/** The invisible marks a character had wherever it may have come from. */
+/** The invisible marks, or parts of marks, a character had wherever it may have come from. */
 function hiddenMarks(histories, index) {
   const [{ text, origins: history }] = histories;
   const origin = history[index];
@@ -107,14 +108,15 @@ function hiddenMarks(histories, index) {
 
   const position = origin.from[0] ?? origin.inserted.left;
   return (text.runs[position] ?? [])
-    .filter((run) => isInvisibleMark(run.mark))
+    .filter((run) => invisiblePart(run.mark))
     .map((run) => sharedMark(
       histories,
       index,
       (runs) => runs.find((other) => other.mark.eq(run.mark)),
       surroundingRun(run.mark)
     ))
-    .filter(Boolean);
+    .filter(Boolean)
+    .map(invisiblePart);
 }
 
 /**

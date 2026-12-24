@@ -16,13 +16,59 @@ export class UnsupportedContentError extends Error {
   }
 }
 
-export function strictMappingFor(fragment) {
-  const meta = { mapping: new Map(), isOMark: new Map() };
+/** `elements` are the elements mapped before that did not change since. See ElementMappings. */
+export function strictMappingFor(fragment, elements = new WeakMap()) {
+  const meta = { elements, isOMark: new Map() };
   const children = mappedChildren(fragment, meta);
   return {
-    ...meta,
+    mapping: new Mapping(elements),
+    isOMark: meta.isOMark,
     doc: schema.topNodeType.create(null, Fragment.fromArray(children))
   };
+}
+
+/**
+ * The nodes that the elements of a shared document map to, kept until the element changes. Reading
+ * a whole page again for every letter typed would take most of the time an edit needs.
+ */
+export class ElementMappings {
+  constructor(ydoc) {
+    this.elements = new WeakMap();
+    ydoc.on("afterTransaction", ({ changed }) => {
+      for (const type of changed.keys()) {
+        for (let element = type; element; element = element.parent) this.elements.delete(element);
+      }
+    });
+  }
+
+  mappingFor(fragment) {
+    return strictMappingFor(fragment, this.elements);
+  }
+}
+
+/** The mapping y-prosemirror asks for. What it writes to it stays out of the kept elements. */
+class Mapping {
+  constructor(elements) {
+    this.elements = elements;
+    this.written = new Map();
+  }
+
+  get(type) {
+    return this.written.has(type) ? this.written.get(type) : this.elements.get(type)?.node;
+  }
+
+  set(type, node) {
+    this.written.set(type, node);
+  }
+
+  delete(type) {
+    this.written.set(type, undefined);
+  }
+
+  /** Whether the element had exactly this node when the mapping was made. */
+  isOriginal(type, node) {
+    return this.elements.get(type)?.node === node;
+  }
 }
 
 export function nodeFromNativeJSON(document) {
@@ -65,13 +111,23 @@ function mappedChildren(parent, meta) {
 }
 
 function mappedElement(element, meta) {
+  let mapped = meta.elements.get(element);
+  if (!mapped) {
+    const isOMark = new Map();
+    mapped = { node: nodeFromElement(element, { ...meta, isOMark }), overlappingMarks: [...isOMark.keys()] };
+    meta.elements.set(element, mapped);
+  }
+  for (const type of mapped.overlappingMarks) meta.isOMark.set(type, true);
+  return mapped.node;
+}
+
+function nodeFromElement(element, meta) {
   if (!isKnownNodeName(element.nodeName)) throw new UnsupportedContentError([element.nodeName]);
 
   const type = schema.nodes[element.nodeName];
   const attributes = element.getAttributes();
   const node = type.create(attributes, mappedChildren(element, meta));
   assignUndeclaredAttributes(node.attrs, attributes);
-  meta.mapping.set(element, node);
   return node;
 }
 

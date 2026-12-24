@@ -13268,7 +13268,22 @@ ${err.toString()}`);
     if (mark.type.name === "highlight") {
       return typeof mark.attrs.color !== "string" && typeof mark.attrs.colorName !== "string";
     }
+    if (mark.type.name === "textStyle") return typeof mark.attrs.color !== "string";
     return false;
+  }
+  function invisiblePart(mark) {
+    if (isInvisibleMark(mark)) return mark;
+    if (mark.type.name !== "textStyle" || !isDroppedMark(mark)) return null;
+    return withInvisiblePart(mark.type.create(), mark);
+  }
+  function withInvisiblePart(mark, source) {
+    if (mark.type.name !== "textStyle" || source.type !== mark.type) return mark;
+    const missing = Object.keys(source.attrs).filter((key2) => isDroppedMarkAttribute(source, key2) && (mark.attrs[key2] ?? null) === null);
+    if (missing.length === 0) return mark;
+    const result = mark.type.create(mark.attrs);
+    Object.assign(result.attrs, mark.attrs);
+    for (const key2 of missing) result.attrs[key2] = source.attrs[key2];
+    return result;
   }
   function nativeMarkKey(mark) {
     const attributes = Object.keys(mark.attrs).filter((key2) => (mark.attrs[key2] ?? null) !== null && !isDroppedMarkAttribute(mark, key2)).sort().map((key2) => [key2, mark.attrs[key2]]);
@@ -13829,14 +13844,47 @@ ${err.toString()}`);
       this.unsupportedContent = names;
     }
   };
-  function strictMappingFor(fragment) {
-    const meta = { mapping: /* @__PURE__ */ new Map(), isOMark: /* @__PURE__ */ new Map() };
+  function strictMappingFor(fragment, elements = /* @__PURE__ */ new WeakMap()) {
+    const meta = { elements, isOMark: /* @__PURE__ */ new Map() };
     const children = mappedChildren(fragment, meta);
     return {
-      ...meta,
+      mapping: new Mapping(elements),
+      isOMark: meta.isOMark,
       doc: schema.topNodeType.create(null, Fragment.fromArray(children))
     };
   }
+  var ElementMappings = class {
+    constructor(ydoc) {
+      this.elements = /* @__PURE__ */ new WeakMap();
+      ydoc.on("afterTransaction", ({ changed }) => {
+        for (const type of changed.keys()) {
+          for (let element2 = type; element2; element2 = element2.parent) this.elements.delete(element2);
+        }
+      });
+    }
+    mappingFor(fragment) {
+      return strictMappingFor(fragment, this.elements);
+    }
+  };
+  var Mapping = class {
+    constructor(elements) {
+      this.elements = elements;
+      this.written = /* @__PURE__ */ new Map();
+    }
+    get(type) {
+      return this.written.has(type) ? this.written.get(type) : this.elements.get(type)?.node;
+    }
+    set(type, node) {
+      this.written.set(type, node);
+    }
+    delete(type) {
+      this.written.set(type, void 0);
+    }
+    /** Whether the element had exactly this node when the mapping was made. */
+    isOriginal(type, node) {
+      return this.elements.get(type)?.node === node;
+    }
+  };
   function nodeFromNativeJSON(document2) {
     const names = unsupportedContent(document2);
     if (names.length > 0) throw new UnsupportedContentError(names);
@@ -13871,12 +13919,21 @@ ${err.toString()}`);
     });
   }
   function mappedElement(element2, meta) {
+    let mapped = meta.elements.get(element2);
+    if (!mapped) {
+      const isOMark = /* @__PURE__ */ new Map();
+      mapped = { node: nodeFromElement(element2, { ...meta, isOMark }), overlappingMarks: [...isOMark.keys()] };
+      meta.elements.set(element2, mapped);
+    }
+    for (const type of mapped.overlappingMarks) meta.isOMark.set(type, true);
+    return mapped.node;
+  }
+  function nodeFromElement(element2, meta) {
     if (!isKnownNodeName(element2.nodeName)) throw new UnsupportedContentError([element2.nodeName]);
     const type = schema.nodes[element2.nodeName];
     const attributes = element2.getAttributes();
     const node = type.create(attributes, mappedChildren(element2, meta));
     assignUndeclaredAttributes(node.attrs, attributes);
-    meta.mapping.set(element2, node);
     return node;
   }
   function mappedText(text2, meta) {
@@ -13997,8 +14054,7 @@ ${err.toString()}`);
     }
     for (const hidden of hiddenMarks(histories, index)) {
       if (!block.node.type.allowsMarkType(hidden.type)) continue;
-      if (marks.some((mark) => mark.type === hidden.type)) continue;
-      marks = hidden.addToSet(marks);
+      marks = marks.some((mark) => mark.type === hidden.type) ? marks.map((mark) => withInvisiblePart(mark, hidden)) : hidden.addToSet(marks);
     }
     return marks;
   }
@@ -14007,12 +14063,12 @@ ${err.toString()}`);
     const origin = history[index];
     if (!origin) return [];
     const position = origin.from[0] ?? origin.inserted.left;
-    return (text2.runs[position] ?? []).filter((run) => isInvisibleMark(run.mark)).map((run) => sharedMark(
+    return (text2.runs[position] ?? []).filter((run) => invisiblePart(run.mark)).map((run) => sharedMark(
       histories,
       index,
       (runs) => runs.find((other) => other.mark.eq(run.mark)),
       surroundingRun(run.mark)
-    )).filter(Boolean);
+    )).filter(Boolean).map(invisiblePart);
   }
   function sharedMark(histories, index, find2, findForNew) {
     let result = null;
@@ -14282,21 +14338,26 @@ ${err.toString()}`);
       preserveInlineContent(block, isEdited ? block.pointAt(edit.caret.offset) : null);
     }
   }
+  var knownAnswers = /* @__PURE__ */ new WeakMap();
   function hasDroppedContent(node) {
-    if (undeclaredAttributes(node).length > 0) return true;
     if (node.isText) return node.marks.some(isDroppedMark);
-    for (let index = 0; index < node.childCount; index += 1) {
-      if (hasDroppedContent(node.child(index))) return true;
+    if (!knownAnswers.has(node)) {
+      let answer = undeclaredAttributes(node).length > 0;
+      for (let index = 0; !answer && index < node.childCount; index += 1) answer = hasDroppedContent(node.child(index));
+      knownAnswers.set(node, answer);
     }
-    return false;
+    return knownAnswers.get(node);
   }
 
   // src/fragment-update.js
-  function updateFragment(ydoc, fragment, next, mappingState, origin) {
+  function updateFragment(ydoc, fragment, next, mappingState, { origin, caret }) {
     const target = { transact: (operation) => ydoc.transact(operation, origin) };
+    const { mapping } = mappingState;
+    next = reusingEqualBlocks(mappingState.doc, next);
     ydoc.transact(() => {
+      if (caret) editTextAtCaret(fragment, mappingState.doc, next, caret.offset);
       updateYFragment(target, fragment, next, mappingState);
-      const texts = textsWithOtherMarks(fragment, next);
+      const texts = textsWithOtherMarks(fragment, next, mapping);
       if (texts.length === 0) return;
       for (const text2 of texts) {
         const keys3 = text2.toDelta().flatMap((run) => Object.keys(run.attributes ?? {}));
@@ -14305,7 +14366,56 @@ ${err.toString()}`);
       updateYFragment(target, fragment, next, strictMappingFor(fragment));
     }, origin);
   }
-  function textsWithOtherMarks(parent, node) {
+  function reusingEqualBlocks(current, next) {
+    const blocks = [];
+    next.forEach((block) => blocks.push(block));
+    const limit = Math.min(current.childCount, blocks.length);
+    let start = 0;
+    for (; start < limit && blocks[start].eq(current.child(start)); start += 1) blocks[start] = current.child(start);
+    for (let end = 1; start + end <= limit; end += 1) {
+      const block = current.child(current.childCount - end);
+      if (!blocks[blocks.length - end].eq(block)) break;
+      blocks[blocks.length - end] = block;
+    }
+    return next.copy(Fragment.fromArray(blocks));
+  }
+  function editTextAtCaret(parent, current, next, offset) {
+    if (current.type !== next.type || current.isTextblock && parent.length !== 1) return;
+    if (!current.isTextblock) {
+      const index = onlyChangedChild(current, next);
+      if (index === null || parent.length !== current.childCount) return;
+      editTextAtCaret(parent.get(index), current.child(index), next.child(index), offset);
+      return;
+    }
+    const text2 = parent.get(0);
+    if (!(text2 instanceof YXmlText) || !hasOnlyText(current) || !hasOnlyText(next)) return;
+    const before = current.textContent;
+    const after = next.textContent;
+    const end = before.length - (after.length - offset);
+    if (offset > after.length || end < 0 || before.slice(end) !== after.slice(offset)) return;
+    let start = 0;
+    while (start < Math.min(offset, end) && before[start] === after[start]) start += 1;
+    if (/[\uD800-\uDBFF]/.test(before[start - 1] ?? "")) start -= 1;
+    if (end > start) text2.delete(start, end - start);
+    if (offset > start) text2.insert(start, after.slice(start, offset));
+  }
+  function onlyChangedChild(current, next) {
+    if (current.childCount !== next.childCount) return null;
+    let result = null;
+    for (let index = 0; index < next.childCount; index += 1) {
+      if (current.child(index).eq(next.child(index))) continue;
+      if (result !== null) return null;
+      result = index;
+    }
+    return result;
+  }
+  function hasOnlyText(node) {
+    for (let index = 0; index < node.childCount; index += 1) {
+      if (!node.child(index).isText) return false;
+    }
+    return true;
+  }
+  function textsWithOtherMarks(parent, node, mapping) {
     const groups = [];
     node.forEach((child) => {
       if (child.isText && Array.isArray(groups.at(-1))) groups.at(-1).push(child);
@@ -14313,7 +14423,8 @@ ${err.toString()}`);
     });
     const children = parent.toArray();
     return groups.flatMap((group, index) => {
-      if (!Array.isArray(group)) return textsWithOtherMarks(children[index], group);
+      if (mapping.isOriginal(children[index], group)) return [];
+      if (!Array.isArray(group)) return textsWithOtherMarks(children[index], group, mapping);
       return hasMarksOf(children[index], group) ? [] : [children[index]];
     });
   }
@@ -14347,6 +14458,7 @@ ${err.toString()}`);
       this.snapshots = [];
       this.ydoc = new Doc();
       this.fragment = this.ydoc.getXmlFragment(fragmentName);
+      this.elementMappings = new ElementMappings(this.ydoc);
       this.selectionMapping = null;
       this.didChange = false;
       this.ydoc.on("update", (update, origin) => {
@@ -14453,15 +14565,15 @@ ${err.toString()}`);
     }
     applyDocument(title, document2, origin, edit) {
       this.title = title;
-      const mappingState = strictMappingFor(this.fragment);
+      const mappingState = this.elementMappings.mappingFor(this.fragment);
       const nextDoc = nodeFromNativeJSON(normalizedDocument(document2));
       preserveContent(mappingState.doc, nextDoc, edit);
-      updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, origin);
+      updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, { origin, caret: edit?.caret });
     }
     /** Read-only mapping for encoding and resolving selections, reused until the document changes. */
     mappingState() {
       if (!this.selectionMapping) {
-        const mappingState = strictMappingFor(this.fragment);
+        const mappingState = this.elementMappings.mappingFor(this.fragment);
         this.selectionMapping = { ...mappingState, textBlocks: textBlocks(mappingState.doc) };
       }
       return this.selectionMapping;

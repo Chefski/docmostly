@@ -7,7 +7,7 @@ import {
 import { base64FromBytes, bytesFromBase64 } from "./base64.js";
 import { preserveContent } from "./content-preservation.js";
 import { updateFragment } from "./fragment-update.js";
-import { nodeFromNativeJSON, strictMappingFor, unsupportedContent } from "./strict-mapping.js";
+import { ElementMappings, nodeFromNativeJSON, unsupportedContent } from "./strict-mapping.js";
 
 const fragmentName = "default";
 
@@ -26,6 +26,7 @@ class DocmostlyCRDTDocument {
     this.snapshots = [];
     this.ydoc = new Y.Doc();
     this.fragment = this.ydoc.getXmlFragment(fragmentName);
+    this.elementMappings = new ElementMappings(this.ydoc);
     this.selectionMapping = null;
     this.didChange = false;
     this.ydoc.on("update", (update, origin) => {
@@ -149,16 +150,16 @@ class DocmostlyCRDTDocument {
   applyDocument(title, document, origin, edit) {
     this.title = title;
     // updateYFragment changes the mapping it is given, so this one is never shared.
-    const mappingState = strictMappingFor(this.fragment);
+    const mappingState = this.elementMappings.mappingFor(this.fragment);
     const nextDoc = nodeFromNativeJSON(normalizedDocument(document));
     preserveContent(mappingState.doc, nextDoc, edit);
-    updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, origin);
+    updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, { origin, caret: edit?.caret });
   }
 
   /** Read-only mapping for encoding and resolving selections, reused until the document changes. */
   mappingState() {
     if (!this.selectionMapping) {
-      const mappingState = strictMappingFor(this.fragment);
+      const mappingState = this.elementMappings.mappingFor(this.fragment);
       this.selectionMapping = { ...mappingState, textBlocks: textBlocks(mappingState.doc) };
     }
     return this.selectionMapping;
