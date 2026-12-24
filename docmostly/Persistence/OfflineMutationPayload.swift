@@ -359,6 +359,18 @@ nonisolated enum OfflineMutationPayload: Codable, Equatable, Sendable {
         }
     }
 
+    /// The title this change gives a page, and the one it had before if that is known.
+    var titleChange: (title: String, baseTitle: String?)? {
+        switch self {
+        case .updatePage(_, let title, _, let baseTitle, _),
+                .updatePageCRDT(_, let title, _, _, let baseTitle),
+                .updatePageMetadata(_, let title, let baseTitle):
+            (title, baseTitle)
+        default:
+            nil
+        }
+    }
+
     /// Only mutations that do not carry newly-authored user content may be discarded after
     /// the server permanently rejects them. Keep this as an explicit allowlist so new payload
     /// types default to durable retention until their failure semantics are reviewed.

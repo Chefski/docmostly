@@ -118,7 +118,9 @@ nonisolated final class OfflineMutationQueue {
         )
         return try context.fetch(descriptor).reduce(into: OfflineMutationQueueContents()) { contents, mutation in
             if let record = try? record(from: mutation) {
-                if record.discardedAt == nil {
+                if let settledComment = record.settledComment {
+                    contents.settledComments.append(settledComment)
+                } else if record.discardedAt == nil {
                     contents.records.append(record)
                 } else {
                     contents.discarded.append(record)
@@ -131,9 +133,10 @@ nonisolated final class OfflineMutationQueue {
         }
     }
 
-    /// The change as it is now, or nil when it was removed, replaced or discarded.
+    /// The change as it is now, or nil when it was sent, removed, replaced or discarded.
     func record(id: String, scope: CacheScope) throws -> OfflineMutationRecord? {
-        guard let mutation = try mutation(id: id, scope: scope), mutation.discardedAt == nil else { return nil }
+        guard let mutation = try mutation(id: id, scope: scope),
+              mutation.discardedAt == nil, mutation.settledCommentID == nil else { return nil }
         return try record(from: mutation)
     }
 
@@ -167,13 +170,72 @@ nonisolated final class OfflineMutationQueue {
     func setDiscarded(at date: Date?, id: String, scope: CacheScope) throws {
         guard let mutation = try mutation(id: id, scope: scope) else { return }
         mutation.discardedAt = date
+        // The page is still sent if the user goes on editing it, but then without the title they gave up.
+        if date != nil, let record = try? record(from: mutation),
+           case .updatePageMetadata(let pageID, _, let baseTitle?) = record.payload {
+            mutation.payloadData = try encoder.encode(OfflineMutationPayload.updatePageMetadata(
+                pageId: pageID, title: baseTitle, baseTitle: baseTitle
+            ))
+        }
         try context.save()
     }
 
-    func setDeliveryCheck(_ deliveryCheck: CommentDeliveryCheck, id: String, scope: CacheScope) throws {
+    /// Pass nil when the server is known not to have the comment.
+    func setDeliveryCheck(_ deliveryCheck: CommentDeliveryCheck?, id: String, scope: CacheScope) throws {
         guard let mutation = try mutation(id: id, scope: scope) else { return }
-        mutation.deliveryCheckData = try encoder.encode(deliveryCheck)
+        mutation.deliveryCheckData = try deliveryCheck.map { try encoder.encode($0) }
         try context.save()
+    }
+
+    /// Takes a comment out of the queue because the server has it as `serverID`.
+    ///
+    /// The same save makes sure that no other queued comment is taken for the same one on the server, and puts the
+    /// new ID into queued pages. An inline comment that the editor marked itself leaves its two IDs behind.
+    func settleComment(id: String, as serverID: String, scope: CacheScope) throws {
+        guard let mutation = try mutation(id: id, scope: scope) else { return }
+        guard case .createComment(
+            let localID, let pageID, _, _, let type, let selection, let yjsSelection
+        ) = try record(from: mutation).payload else { return }
+
+        for other in try mutations(ofKind: .createComment, scope: scope) where other.id != id {
+            guard let record = try? record(from: other), record.payload.pageID == pageID,
+                  let deliveryCheck = record.deliveryCheck else { continue }
+            other.deliveryCheckData = try encoder.encode(deliveryCheck.excluding(serverID))
+        }
+        if type == .inline, yjsSelection == nil, serverID != localID {
+            mutation.settledCommentID = serverID
+            mutation.updatedAt = .now
+            mutation.payloadData = try encoder.encode(OfflineMutationPayload.createComment(
+                localId: localID, pageId: pageID, content: "", plainText: "", type: type,
+                selection: selection, yjsSelection: nil
+            ))
+        } else {
+            context.delete(mutation)
+        }
+        try replaceQueuedInlineCommentID(localId: localID, serverId: serverID, scope: scope)
+        try context.save()
+    }
+
+    /// Forgets the IDs of comments that were sent before `date`, when no editor can still add their marks.
+    func removeSettledComments(before date: Date, scope: CacheScope) throws {
+        for mutation in try mutations(ofKind: .createComment, scope: scope)
+        where mutation.settledCommentID != nil && mutation.updatedAt < date {
+            context.delete(mutation)
+        }
+        try context.save()
+    }
+
+    private func mutations(ofKind kind: OfflineMutationKind, scope: CacheScope) throws -> [QueuedOfflineMutation] {
+        let serverBaseURL = scope.serverBaseURL
+        let userID = scope.userID
+        let kindRaw = kind.rawValue
+        return try context.fetch(FetchDescriptor<QueuedOfflineMutation>(
+            predicate: #Predicate { mutation in
+                mutation.cacheServerBaseURL == serverBaseURL &&
+                    mutation.cacheUserID == userID &&
+                    mutation.kindRaw == kindRaw
+            }
+        ))
     }
 
     private func removeCoalescedMutation(for payload: OfflineMutationPayload, scope: CacheScope) throws -> Int? {
@@ -361,12 +423,12 @@ nonisolated final class OfflineMutationQueue {
             attemptCount: mutation.attemptCount,
             lastErrorMessage: mutation.lastErrorMessage,
             nextAttemptAt: mutation.nextAttemptAt,
-            // Without a readable check the comment counts as sent, so it is looked up before it is sent again.
-            deliveryCheck: mutation.deliveryCheckData.map { data in
-                (try? decoder.decode(CommentDeliveryCheck.self, from: data)) ??
-                    CommentDeliveryCheck(knownCommentIDs: [], sentAt: mutation.createdAt)
+            // Without a readable check nothing on the server can be taken for this comment, so it is sent.
+            deliveryCheck: mutation.deliveryCheckData.flatMap { data in
+                try? decoder.decode(CommentDeliveryCheck.self, from: data)
             },
-            discardedAt: mutation.discardedAt
+            discardedAt: mutation.discardedAt,
+            settledCommentID: mutation.settledCommentID
         )
     }
 

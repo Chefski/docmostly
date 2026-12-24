@@ -20,6 +20,9 @@ final class QueuedOfflineMutation {
     var deliveryCheckData: Data?
     /// Set when the user discarded a page edit whose document could not be removed yet.
     var discardedAt: Date?
+    /// The server's ID of an inline comment that was sent. The row then only remembers which ID replaces the local one
+    /// that the editor marked the page with.
+    var settledCommentID: String?
 
     init(
         id: String = UUID().uuidString,

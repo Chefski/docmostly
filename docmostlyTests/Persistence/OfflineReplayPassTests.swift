@@ -278,6 +278,103 @@ struct OfflineReplayPassTests {
         #expect(try await harness.appState.loadEditablePage(idOrSlugId: "page-1").title == "Mine")
     }
 
+    @Test func discardingARejectedTitleBringsBackTheOldOne() async throws {
+        let harness = SessionTestHarness { _ in .status(403) }
+        try harness.storedCache.saveEditablePage(
+            DocmostEditablePage(
+                id: "page-1", slugId: "page-1", title: "Rejected", content: ProseMirrorDocument(), icon: nil,
+                spaceId: "space-1", updatedAt: nil, permissions: nil, lastUpdatedBy: nil
+            ),
+            scope: harness.scope()
+        )
+        try await harness.signIn()
+        try await harness.appState.queueOfflineMutation(
+            .updatePageMetadata(pageId: "page-1", title: "Rejected", baseTitle: "Original")
+        )
+        await harness.replay()
+
+        let change = try #require(harness.appState.unsentOfflineChanges.first)
+        try await harness.appState.discardUnsentChange(id: change.id)
+
+        #expect(try harness.storedCache.loadEditablePage(idOrSlugId: "page-1", scope: harness.scope())?.title
+            == "Original")
+        // Page lists that are open show the title of the last saved change.
+        #expect(harness.appState.pageChangeLog.changes(after: 0).last == .saved(pageID: "page-1", title: "Original"))
+    }
+
+    @Test func aChangeIsSentWhenItIsDueWithoutAnyOtherRequest() async throws {
+        let isAllowed = StatusFlag()
+        let timer = RequestGate()
+        let harness = SessionTestHarness { _ in await isAllowed.value ? .empty : .status(403) }
+        let pauses = PauseLog()
+        harness.appState.offlineReplaySleep = { duration in
+            await pauses.append(duration)
+            await timer.pass()
+            try Task.checkCancellation()
+        }
+        try await harness.signIn()
+        try await harness.appState.queueOfflineMutation(Self.move("page-1"))
+        await harness.replay()
+        await timer.waitForArrivals()
+        await isAllowed.set()
+        #expect(harness.appState.unsentOfflineChanges.count == 1)
+        try harness.queue.resetBackoff(
+            id: try #require(harness.appState.unsentOfflineChanges.first).id,
+            scope: harness.scope()
+        )
+        harness.appState.nextOfflineReplayAt = .distantPast
+
+        let wakeUp = try #require(harness.appState.offlineReplayWakeUp)
+        await timer.open()
+        await wakeUp.value
+        await harness.appState.offlineReplayTask?.value
+
+        #expect(try await harness.pendingChanges().isEmpty)
+        #expect(harness.appState.offlineReplayWakeUp == nil)
+        #expect(await pauses.durations.allSatisfy { $0 > .seconds(1) })
+    }
+
+    @Test func theWakeUpEndsWithItsSession() async throws {
+        let timer = RequestGate()
+        let harness = SessionTestHarness { request in
+            request.path == "/api/pages/move" ? .status(403) : .empty
+        }
+        harness.appState.offlineReplaySleep = { _ in await timer.pass() }
+        try await harness.signIn()
+        try await harness.appState.queueOfflineMutation(Self.move("page-1"))
+        await harness.replay()
+        let wakeUp = try #require(harness.appState.offlineReplayWakeUp)
+        await harness.appState.logout()
+        #expect(harness.appState.offlineReplayWakeUp == nil)
+
+        try harness.queue.enqueue(Self.move("page-2"), scope: harness.scope(userID: "user-2"))
+        try await harness.signIn(userID: "user-2")
+        let nextWakeUp = harness.appState.offlineReplayWakeUp
+        #expect(nextWakeUp != wakeUp)
+        await timer.open()
+        await wakeUp.value
+
+        #expect(try harness.queue.pending(scope: harness.scope()).first?.attemptCount == 1)
+    }
+
+    @Test func waitingChangesAreNotReportedAsSent() async throws {
+        let harness = SessionTestHarness { _ in .status(500) }
+        try await harness.signIn()
+        try await harness.appState.queueOfflineMutation(Self.labels(page: "refused"))
+        await harness.replay()
+        try await harness.appState.queueOfflineMutation(Self.move("other"))
+        #expect(harness.appState.offlineQueueSummary == OfflineQueueSummary(failedCount: 1, waitingCount: 1))
+
+        let refused = try #require(harness.appState.unsentOfflineChanges.first)
+        try await harness.appState.discardUnsentChange(id: refused.id)
+
+        let summary = harness.appState.offlineQueueSummary
+        #expect(summary == OfflineQueueSummary(failedCount: 0, waitingCount: 1))
+        #expect(summary.descriptionWithoutFailures == "1 change is waiting to be sent.")
+        #expect(OfflineQueueSummary(failedCount: 0, waitingCount: 0).descriptionWithoutFailures
+            == "Everything you changed was sent to the server.")
+    }
+
     @Test func waitingTimesGrowUpToALimit() {
         #expect([1, 2, 3].map(OfflineMutationBackoff.delay(afterAttempt:)) == [60, 120, 240])
         #expect(OfflineMutationBackoff.delay(afterAttempt: 1_000) == OfflineMutationBackoff.maximumDelay)
@@ -302,6 +399,14 @@ struct OfflineReplayPassTests {
 
     private static func move(_ pageID: String) -> OfflineMutationPayload {
         .movePage(pageId: pageID, parentPageId: nil, position: "a1")
+    }
+}
+
+private actor PauseLog {
+    private(set) var durations: [Duration] = []
+
+    func append(_ duration: Duration) {
+        durations.append(duration)
     }
 }
 

@@ -5,12 +5,15 @@ extension AppState {
     func retryUnsentChange(id: String) async throws {
         guard let cacheScope else { return }
         // A pass that is running may already have skipped this change.
+        let generation = sessionGeneration
         await offlineReplayTask?.value
+        guard generation == sessionGeneration else { throw CancellationError() }
         if let offlineQueueRepository {
             try await offlineQueueRepository.resetBackoff(id: id, scope: cacheScope)
         } else {
             try offlineQueue?.resetBackoff(id: id, scope: cacheScope)
         }
+        guard generation == sessionGeneration else { throw CancellationError() }
         await refreshOfflineMutationCount()
         scheduleOfflineQueueReconciliation()
         await offlineReplayTask?.value
@@ -20,18 +23,36 @@ extension AppState {
     ///
     /// A page that was opened since launch keeps its edits until the next one, see `discardEdits(to:queuedAs:scope:)`.
     func discardUnsentChange(id: String) async throws {
+        // Everything that says whose change this is, read before another account can sign in.
         guard let cacheScope else { return }
+        let workspaceID = currentUser?.workspace.id
+        let generation = sessionGeneration
+
         await pauseOfflineReplayForCollaborativeResolution()
-        defer { scheduleOfflineQueueReconciliation() }
+        guard generation == sessionGeneration else { throw CancellationError() }
+        defer {
+            if generation == sessionGeneration {
+                scheduleOfflineQueueReconciliation()
+            }
+        }
 
         // A change that cannot be read has no record, and only its row to remove.
         let record = try? await offlineMutation(id: id, scope: cacheScope)
-        if let documentStore, let record, record.kind == .updatePage, let pageID = record.payload.pageID,
-           let key = documentStoreKey(pageID: pageID) {
+        guard generation == sessionGeneration else { throw CancellationError() }
+        if let documentStore, let workspaceID, let record, record.kind == .updatePage,
+           let pageID = record.payload.pageID {
+            let key = DocumentStoreKey(
+                serverBaseURL: cacheScope.serverBaseURL,
+                userID: cacheScope.userID,
+                workspaceID: workspaceID,
+                pageID: pageID
+            )
             try await documentStore.discardEdits(to: key, queuedAs: id, scope: cacheScope)
         } else {
             try await removeOfflineMutation(id: id, scope: cacheScope)
         }
+
+        guard generation == sessionGeneration else { return }
         if let record {
             removeOfflineProjection(record.payload)
         }

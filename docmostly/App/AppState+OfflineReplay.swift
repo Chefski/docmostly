@@ -2,8 +2,9 @@ import Foundation
 
 /// What one replay pass has learned so far.
 private struct OfflineReplayPass {
-    let session: SessionAPIClient
-    let scope: CacheScope
+    let context: OfflineReplayContext
+    /// Set when the server could not be reached, so trying again at once is pointless.
+    var isServerUnreachable = false
     var attemptedRecordIDs: Set<String> = []
     /// Pages with a change that is still queued. Later changes to them wait, so they arrive in order.
     var blockedPageIDs: Set<String> = []
@@ -40,7 +41,11 @@ extension AppState {
 
     private func replayOfflineMutations() async {
         guard let session = sessionClient, let cacheScope else { return }
-        var pass = OfflineReplayPass(session: session, scope: cacheScope)
+        var pass = OfflineReplayPass(context: OfflineReplayContext(
+            session: session,
+            scope: cacheScope,
+            workspaceID: currentUser?.workspace.id
+        ))
 
         do {
             while try await replayNextBatch(in: &pass) {}
@@ -49,6 +54,7 @@ extension AppState {
             statusMessage = error.localizedDescription
         }
         guard session.isCurrent else { return }
+        offlineReplayFailureCount = pass.isServerUnreachable ? offlineReplayFailureCount + 1 : 0
         await refreshOfflineMutationCount()
     }
 
@@ -80,6 +86,8 @@ extension AppState {
     private func replay(recordID: String, in pass: inout OfflineReplayPass) async throws -> Bool {
         // An edit made during this pass may have replaced the change, or a sent comment changed the ID in it.
         guard let record = try await offlineMutation(id: recordID, scope: pass.scope) else { return true }
+        // Another account may have signed in while the change was read.
+        guard pass.session.isCurrent, Task.isCancelled == false else { return false }
         let payload = record.payload.replacingCommentIDs(pass.commentIDMappings)
 
         do {
@@ -87,6 +95,8 @@ extension AppState {
             case .sent:
                 try await removeOfflineMutation(id: record.id, scope: pass.scope)
                 guard pass.session.isCurrent else { return false }
+                pendingOfflineMutationCount = max(0, pendingOfflineMutationCount - 1)
+            case .settled:
                 pendingOfflineMutationCount = max(0, pendingOfflineMutationCount - 1)
             case .keep:
                 pass.block(record)
@@ -106,6 +116,7 @@ extension AppState {
         switch OfflineMutationReplayFailureDisposition(error: error, payload: record.payload) {
         case .stopWithoutMutation:
             recordRequestFailure(error)
+            pass.isServerUnreachable = Self.isCancellation(error) == false
             return false
         case .dropRecord:
             try await removeOfflineMutation(id: record.id, scope: pass.scope)
@@ -139,7 +150,7 @@ extension AppState {
                 title: title,
                 baseTitle: baseTitle,
                 queuedDocument: nil,
-                using: session
+                in: pass.context
             )
         case .updatePageCRDT(let pageId, let title, let document, _, let baseTitle),
                 .updatePage(let pageId, let title, let document, let baseTitle, _):
@@ -148,12 +159,17 @@ extension AppState {
                 title: title,
                 baseTitle: baseTitle,
                 queuedDocument: document,
-                using: session
+                in: pass.context
             )
         case .createComment:
-            if let mapping = try await replayCommentCreation(payload, record: record, using: session) {
+            if let mapping = try await replayCommentCreation(
+                payload,
+                record: record,
+                in: pass.context
+            ) {
                 pass.commentIDMappings[mapping.localID] = mapping.serverID
             }
+            return .settled
         case .resolveComment(let commentId, let pageId, let resolved):
             let comment: DocmostComment = try await session.send(.resolveComment(
                 commentId: commentId,
@@ -178,6 +194,14 @@ extension AppState {
 }
 
 private extension OfflineReplayPass {
+    var session: SessionAPIClient {
+        context.session
+    }
+
+    var scope: CacheScope {
+        context.scope
+    }
+
     mutating func block(_ record: OfflineMutationRecord) {
         if let pageID = record.payload.pageID {
             blockedPageIDs.insert(pageID)

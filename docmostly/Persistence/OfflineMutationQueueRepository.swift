@@ -53,8 +53,12 @@ actor OfflineMutationQueueRepository {
         try queue().removePendingPageLabel(pageId: pageId, localId: localId, scope: scope)
     }
 
-    func replaceQueuedInlineCommentID(localId: String, serverId: String, scope: CacheScope) throws {
-        try queue().replaceQueuedInlineCommentID(localId: localId, serverId: serverId, scope: scope)
+    func settleComment(id: String, as serverID: String, scope: CacheScope) throws {
+        try queue().settleComment(id: id, as: serverID, scope: scope)
+    }
+
+    func removeSettledComments(before date: Date, scope: CacheScope) throws {
+        try queue().removeSettledComments(before: date, scope: scope)
     }
 
     func markFailed(id: String, scope: CacheScope, message: String) throws {
@@ -65,7 +69,7 @@ actor OfflineMutationQueueRepository {
         try queue().resetBackoff(id: id, scope: scope)
     }
 
-    func setDeliveryCheck(_ deliveryCheck: CommentDeliveryCheck, id: String, scope: CacheScope) throws {
+    func setDeliveryCheck(_ deliveryCheck: CommentDeliveryCheck?, id: String, scope: CacheScope) throws {
         try queue().setDeliveryCheck(deliveryCheck, id: id, scope: scope)
     }
 

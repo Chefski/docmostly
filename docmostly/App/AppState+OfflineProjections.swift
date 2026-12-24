@@ -49,9 +49,17 @@ extension AppState {
             pageWatchStatusByID[pageId] = nil
         case .watchSpace(let spaceId), .unwatchSpace(let spaceId):
             spaceWatchStatusByID[spaceId] = nil
-        case .updatePage, .updatePageCRDT, .updatePageMetadata, .movePage, .movePageToSpace:
+        case .updatePage, .updatePageCRDT, .updatePageMetadata:
+            removeTitleProjection(payload)
+        case .movePage, .movePageToSpace:
             break
         }
+    }
+
+    private func removeTitleProjection(_ payload: OfflineMutationPayload) {
+        guard let pageID = payload.pageID, let change = payload.titleChange,
+              let baseTitle = change.baseTitle, change.title != baseTitle else { return }
+        recordPageChange(.saved(pageID: pageID, title: baseTitle))
     }
 
     func applyOfflineProjections(from records: [OfflineMutationRecord]) {

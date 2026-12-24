@@ -63,19 +63,21 @@ extension DocumentLocalPersistencePeer {
         try context.save()
     }
 
-    /// Discards a queued page edit: the change, and the local copy of the page with the edits in it.
+    /// Discards a queued page edit: the change, its title, and the local copy of the page with the edits in it.
     ///
     /// The copy of a page that was opened since launch is removed by `finishDiscards` at the next launch.
     func discardEdits(to key: DocumentStoreKey, queuedAs changeID: String, scope: CacheScope) throws {
         let context = ModelContext(modelContainer)
         let queue = OfflineMutationQueue(context: context)
         let hasUnsentEdits = try unsentDocumentKeys(in: context).contains(key)
+        if hasUnsentEdits, openedKeys.contains(key) == false {
+            try deletePage(key, in: context)
+        } else if let payload = try queue.record(id: changeID, scope: scope)?.payload {
+            try discardTitle(of: payload, page: key, hasUnsentEdits: hasUnsentEdits, in: context)
+        }
         if hasUnsentEdits, openedKeys.contains(key) {
             try queue.setDiscarded(at: .now, id: changeID, scope: scope)
             return
-        }
-        if hasUnsentEdits {
-            try deletePage(key, in: context)
         }
         try queue.remove(id: changeID, scope: scope)
         try context.save()
@@ -116,9 +118,49 @@ extension DocumentLocalPersistencePeer {
         }
     }
 
+    /// Puts the title from before the discarded change back into the cached page.
+    private func discardTitle(
+        of payload: OfflineMutationPayload,
+        page key: DocumentStoreKey,
+        hasUnsentEdits: Bool,
+        in context: ModelContext
+    ) throws {
+        guard let change = payload.titleChange, change.title != change.baseTitle else { return }
+        guard let baseTitle = change.baseTitle else {
+            // The old title is not known. The server can provide the page again, unless edits still depend on it.
+            if hasUnsentEdits == false {
+                try deleteCachedPage(key, in: context)
+            }
+            return
+        }
+        let (serverBaseURL, userID, pageID) = (key.serverBaseURL, key.userID, key.pageID)
+        let title = change.title
+        for page in try context.fetch(FetchDescriptor<CachedPage>(predicate: #Predicate { page in
+            page.cacheServerBaseURL == serverBaseURL && page.cacheUserID == userID && page.id == pageID &&
+                page.title == title
+        })) {
+            page.title = baseTitle
+        }
+    }
+
+    /// Replaces the local IDs of sent comments in a draft that no session holds a copy of.
+    func replaceCommentIDsInDraft(of key: DocumentStoreKey, comments: [SettledComment]) throws {
+        guard openedKeys.contains(key) == false else { return }
+        let context = ModelContext(modelContainer)
+        let drafts = FetchDescriptor<StoredDocument>(predicate: #Predicate { $0.retainedDraftData != nil })
+        guard let document = try context.fetch(drafts).first(where: { $0.key == key }),
+              let data = document.retainedDraftData,
+              let draft = try ProseMirrorDocument.decode(from: data).replacingCommentIDs(of: comments) else { return }
+        document.retainedDraftData = try JSONEncoder().encode(draft)
+        try context.save()
+    }
+
     private func deletePage(_ key: DocumentStoreKey, in context: ModelContext) throws {
         try deleteDocument(key, in: context)
+        try deleteCachedPage(key, in: context)
+    }
 
+    private func deleteCachedPage(_ key: DocumentStoreKey, in context: ModelContext) throws {
         let (serverBaseURL, userID, pageID) = (key.serverBaseURL, key.userID, key.pageID)
         try context.delete(model: CachedPage.self, where: #Predicate { page in
             page.cacheServerBaseURL == serverBaseURL && page.cacheUserID == userID && page.id == pageID

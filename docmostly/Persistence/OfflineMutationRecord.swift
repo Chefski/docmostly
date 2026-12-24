@@ -13,10 +13,18 @@ nonisolated struct OfflineMutationRecord: Identifiable, Equatable, Sendable {
     let nextAttemptAt: Date?
     let deliveryCheck: CommentDeliveryCheck?
     let discardedAt: Date?
+    let settledCommentID: String?
 
     /// Whether the server turned this change down, as opposed to it still waiting for its first answer.
     var hasFailed: Bool {
         nextAttemptAt != nil
+    }
+
+    var settledComment: SettledComment? {
+        guard let settledCommentID, case .createComment(let localID, let pageID, _, _, _, _, _) = payload else {
+            return nil
+        }
+        return SettledComment(pageID: pageID, localID: localID, serverID: settledCommentID)
     }
 
     func isDue(at date: Date) -> Bool {
@@ -32,11 +40,19 @@ nonisolated struct UnreadableOfflineMutation: Identifiable, Equatable, Sendable 
     let createdAt: Date
 }
 
+/// A comment that was sent, although its page may still be marked with the local ID.
+nonisolated struct SettledComment: Equatable, Sendable {
+    let pageID: String
+    let localID: String
+    let serverID: String
+}
+
 nonisolated struct OfflineMutationQueueContents: Equatable, Sendable {
     var records: [OfflineMutationRecord] = []
     var unreadable: [UnreadableOfflineMutation] = []
     /// Page edits that are never sent, and whose document is removed at the next launch.
     var discarded: [OfflineMutationRecord] = []
+    var settledComments: [SettledComment] = []
 }
 
 nonisolated enum OfflineMutationBackoff {

@@ -84,6 +84,17 @@ final class AppState {
     @ObservationIgnored var offlineReplayID: UUID?
     /// When the next queued change is due, or nil when nothing is queued.
     @ObservationIgnored var nextOfflineReplayAt: Date?
+    /// How often in a row the server could not be reached while sending queued changes.
+    @ObservationIgnored var offlineReplayFailureCount = 0
+    @ObservationIgnored var offlineReplayWakeUp: Task<Void, Never>?
+    @ObservationIgnored var offlineReplayWakeUpAt: Date?
+    /// Waits for the next replay. The system may combine it with other timers.
+    @ObservationIgnored var offlineReplaySleep: @Sendable (Duration) async throws -> Void = { duration in
+        try await Task.sleep(for: duration, tolerance: .seconds(10))
+    }
+    @ObservationIgnored var commentMarkCheckpoints: [DocumentStoreKey: CommentMarkCheckpoint] = [:]
+    /// Pages a new comment is being sent to, with the comments that wait for their turn.
+    @ObservationIgnored var commentTurns: [CachedPageKey: [CheckedContinuation<Void, Never>]] = [:]
     /// Replies whose answer never arrived. Sending the same reply again first checks whether the server has it.
     @ObservationIgnored var unconfirmedReplies: [CommentSignature: CommentDeliveryCheck] = [:]
     @ObservationIgnored var cacheMaintenanceTask: Task<Void, Never>?
@@ -259,6 +270,7 @@ final class AppState {
         cacheMaintenanceTask = nil
         cancelOfflineReplay()
         unconfirmedReplies.removeAll()
+        commentMarkCheckpoints.removeAll()
         documentSessionRegistry?.removeAll()
         editorImageCache.removeAll()
         currentUser = nil

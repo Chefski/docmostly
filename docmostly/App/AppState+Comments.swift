@@ -7,9 +7,11 @@ extension AppState {
         }
 
         do {
-            let comments: [DocmostComment] = try await apiClient.sendAllPages {
+            let serverComments: [DocmostComment] = try await apiClient.sendAllPages {
                 .comments(pageId: pageId, cursor: $0)
             }
+            // The server does not have the comments that still wait to be sent.
+            let comments = serverComments + (pageCommentsByID[pageId] ?? []).filter(\.isLocallyQueued)
             pageCommentsByID[pageId] = comments
             isOffline = false
             scheduleOfflineQueueReconciliation()
@@ -79,7 +81,7 @@ extension AppState {
         } catch {
             guard apiClient.isCurrent else { throw error }
             if let signature, unconfirmedReplies[signature] == nil, RequestDelivery.mayHaveReachedServer(error) {
-                unconfirmedReplies[signature] = deliveryCheck
+                unconfirmedReplies[signature] = deliveryCheck?.lost(at: .now)
             }
             guard canQueueOfflineMutation(after: error) else { throw error }
             recordRequestFailure(error)
@@ -149,6 +151,27 @@ extension AppState {
             return try await queueComment(payload)
         }
 
+        // One comment at a time, so that they arrive in the order they were written and each knows the ones before.
+        let scope = cacheScope
+        let page = scope.map { scope in
+            CachedPageKey(serverBaseURL: scope.serverBaseURL, userID: scope.userID, pageID: pageId)
+        }
+        await waitForCommentTurn(on: page)
+        defer { endCommentTurn(on: page) }
+        let mustQueue = await mustQueueComment(onPage: pageId)
+        guard apiClient.isCurrent else {
+            // It was not sent yet, and belongs to the account that wrote it.
+            if let scope {
+                try await enqueueOfflineMutation(payload, scope: scope)
+            }
+            throw CancellationError()
+        }
+        if mustQueue {
+            let comment = try await queueComment(payload)
+            scheduleOfflineQueueReconciliation()
+            return comment
+        }
+
         let signature = commentSignature(
             pageId: pageId,
             parentCommentId: nil,
@@ -180,9 +203,28 @@ extension AppState {
             recordRequestFailure(error)
             return try await queueComment(
                 payload,
-                deliveryCheck: RequestDelivery.mayHaveReachedServer(error) ? deliveryCheck : nil
+                deliveryCheck: RequestDelivery.mayHaveReachedServer(error) ? deliveryCheck?.lost(at: .now) : nil
             )
         }
+    }
+
+    private func waitForCommentTurn(on page: CachedPageKey?) async {
+        guard let page else { return }
+        guard commentTurns[page] != nil else {
+            commentTurns[page] = []
+            return
+        }
+        await withCheckedContinuation { commentTurns[page]?.append($0) }
+    }
+
+    private func endCommentTurn(on page: CachedPageKey?) {
+        guard let page, let waiting = commentTurns[page] else { return }
+        guard let next = waiting.first else {
+            commentTurns[page] = nil
+            return
+        }
+        commentTurns[page]?.removeFirst()
+        next.resume()
     }
 
     /// An answer that cannot be read still means that the server took the comment, so it must not be posted again.

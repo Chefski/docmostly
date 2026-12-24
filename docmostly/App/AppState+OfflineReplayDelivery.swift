@@ -2,8 +2,28 @@ import Foundation
 
 enum OfflineReplayOutcome {
     case sent
+    /// The change was sent and has already left the queue.
+    case settled
     /// The change stays queued without having failed, because newer edits to the page still have to follow it.
     case keep
+}
+
+/// The account whose changes are being sent. It is fixed when the pass starts, unlike the one that is signed in.
+struct OfflineReplayContext {
+    let session: SessionAPIClient
+    let scope: CacheScope
+    let workspaceID: String?
+
+    func documentKey(pageID: String) -> DocumentStoreKey? {
+        workspaceID.map { workspaceID in
+            DocumentStoreKey(
+                serverBaseURL: scope.serverBaseURL,
+                userID: scope.userID,
+                workspaceID: workspaceID,
+                pageID: pageID
+            )
+        }
+    }
 }
 
 private enum OfflineBodySynchronization {
@@ -21,15 +41,15 @@ extension AppState {
         title: String,
         baseTitle: String?,
         queuedDocument: ProseMirrorDocument?,
-        using session: SessionAPIClient
+        in context: OfflineReplayContext
     ) async throws -> OfflineReplayOutcome {
         let body = try await synchronizeQueuedBody(
             pageId: pageId,
             title: title,
             queuedDocument: queuedDocument,
-            using: session
+            in: context
         )
-        try await replayPageTitle(pageId: pageId, title: title, baseTitle: baseTitle, using: session)
+        try await replayPageTitle(pageId: pageId, title: title, baseTitle: baseTitle, using: context.session)
         return switch body {
         case .synchronized: .sent
         case .newerEditsPending: .keep
@@ -41,13 +61,16 @@ extension AppState {
         pageId: String,
         title: String,
         queuedDocument: ProseMirrorDocument?,
-        using session: SessionAPIClient
+        in context: OfflineReplayContext
     ) async throws -> OfflineBodySynchronization {
-        guard let documentSessionRegistry, let key = documentStoreKey(pageID: pageId) else {
+        let session = context.session
+        guard let documentSessionRegistry, let key = context.documentKey(pageID: pageId) else {
             // A title needs no document store. A body does, and must not count as sent without one.
             guard queuedDocument == nil else { throw OfflinePageReplayError.documentStorageUnavailable }
             return .synchronized
         }
+        // A mark that cannot be corrected now must not hold up the text. It is tried again later.
+        try? await correctCommentMarks(onPage: key, scope: context.scope)
         // This reads the store, so edits from before a relaunch count and a changed title opens no session.
         if queuedDocument == nil, try await documentSessionRegistry.hasUnsentChanges(for: key) == false {
             return .synchronized
@@ -56,7 +79,7 @@ extension AppState {
         let seedDocument = if let queuedDocument {
             queuedDocument
         } else {
-            try await bodyForDocumentSession(pageId: pageId, using: session)
+            try await bodyForDocumentSession(pageId: pageId, in: context)
         }
         guard session.isCurrent else { throw CancellationError() }
         let documentSession = try await documentSessionRegistry.session(
@@ -76,6 +99,8 @@ extension AppState {
             )
         }
 
+        // A draft only becomes part of the shared document during the exchange, with its marks.
+        try? await correctCommentMarks(onPage: key, scope: context.scope)
         // Asked once and never waited for: a draft that cannot be merged stays unsent for good.
         guard try await documentSessionRegistry.hasUnsentChanges(for: key) else { return .synchronized }
         return try await documentSession.hasPendingSynchronization() ? .newerEditsPending : .draftBlocked
@@ -83,19 +108,17 @@ extension AppState {
 
     private func bodyForDocumentSession(
         pageId: String,
-        using session: SessionAPIClient
+        in context: OfflineReplayContext
     ) async throws -> ProseMirrorDocument {
-        if let cacheScope {
-            let cachedPage = if let cacheReader {
-                try await cacheReader.loadEditablePage(idOrSlugId: pageId, scope: cacheScope)
-            } else {
-                try cacheRepository?.loadEditablePage(idOrSlugId: pageId, scope: cacheScope)
-            }
-            if let cachedPage {
-                return cachedPage.content ?? ProseMirrorDocument()
-            }
+        let cachedPage = if let cacheReader {
+            try await cacheReader.loadEditablePage(idOrSlugId: pageId, scope: context.scope)
+        } else {
+            try cacheRepository?.loadEditablePage(idOrSlugId: pageId, scope: context.scope)
         }
-        let page: DocmostEditablePage = try await session.send(.pageInfo(pageId: pageId, format: .json))
+        if let cachedPage {
+            return cachedPage.content ?? ProseMirrorDocument()
+        }
+        let page: DocmostEditablePage = try await context.session.send(.pageInfo(pageId: pageId, format: .json))
         return page.content ?? ProseMirrorDocument()
     }
 
@@ -135,14 +158,14 @@ extension AppState {
 // MARK: - Comments
 
 extension AppState {
-    /// Posts a queued comment unless an earlier attempt already did.
+    /// Posts a queued comment unless an earlier attempt certainly did.
     func replayCommentCreation(
         _ payload: OfflineMutationPayload,
         record: OfflineMutationRecord,
-        using session: SessionAPIClient
+        in context: OfflineReplayContext
     ) async throws -> (localID: String, serverID: String)? {
         guard case .createComment(
-            let localId, let pageId, let content, let plainText, let type, let selection, let yjsSelection
+            let localId, let pageId, let content, let plainText, let type, let selection, _
         ) = payload else {
             return nil
         }
@@ -154,34 +177,72 @@ extension AppState {
             selection: selection
         )
 
-        let serverComments: [DocmostComment] = try await session.sendAllPages { .comments(pageId: pageId, cursor: $0) }
+        let serverComments: [DocmostComment] = try await context.session.sendAllPages {
+            .comments(pageId: pageId, cursor: $0)
+        }
         let comment: DocmostComment
-        if let delivered = record.deliveryCheck?.deliveredComment(matching: signature, in: serverComments) {
+        if let delivered = record.deliveryCheck?.deliveredComment(matching: signature, in: serverComments),
+           try await isCertain(delivered, matching: signature, using: context.session) {
             comment = delivered
         } else {
-            // Saved before sending, so an answer that never arrives cannot lead to a second comment, even if the
-            // app is closed in between.
-            try await saveDeliveryCheck(
-                CommentDeliveryCheck(knownCommentIDs: signature.matchingIDs(in: serverComments)),
-                record: record
+            comment = try await postQueuedComment(
+                payload,
+                record: record,
+                knownCommentIDs: signature.matchingIDs(in: serverComments),
+                using: context.session
             )
-            comment = try await session.send(.createComment(
+        }
+
+        try await settleComment(record, as: comment.id)
+        guard context.session.isCurrent else { throw CancellationError() }
+        applyReplayedComment(comment, replacingLocalID: localId)
+        guard type == .inline, comment.id != localId else { return nil }
+        await correctAndQueueCommentMarks(
+            onPage: pageId,
+            scope: context.scope,
+            workspaceID: context.workspaceID
+        )
+        return (localId, comment.id)
+    }
+
+    private func isCertain(
+        _ comment: DocmostComment,
+        matching signature: CommentSignature,
+        using session: SessionAPIClient
+    ) async throws -> Bool {
+        guard signature.type == .inline else { return true }
+        let page: DocmostEditablePage = try await session.send(.pageInfo(pageId: signature.pageID, format: .json))
+        return page.content.map(signature.hasOnePlace) ?? false
+    }
+
+    private func postQueuedComment(
+        _ payload: OfflineMutationPayload,
+        record: OfflineMutationRecord,
+        knownCommentIDs: Set<String>,
+        using session: SessionAPIClient
+    ) async throws -> DocmostComment {
+        guard case .createComment(
+            _, let pageId, let content, _, let type, let selection, let yjsSelection
+        ) = payload else {
+            throw APIError.missingData
+        }
+        // Saved before sending, so an answer that never arrives does not lead to a second comment, even if the app
+        // is closed in between.
+        let deliveryCheck = CommentDeliveryCheck(knownCommentIDs: knownCommentIDs, sentAt: .now)
+        try await saveDeliveryCheck(deliveryCheck, record: record)
+        do {
+            return try await session.send(.createComment(
                 pageId: pageId,
                 content: content,
                 type: type,
                 selection: selection,
                 yjsSelection: yjsSelection
             ))
-        }
-
-        applyReplayedComment(comment, replacingLocalID: localId)
-        guard type == .inline, comment.id != localId else { return nil }
-        do {
-            try await replaceQueuedInlineCommentID(localId: localId, serverId: comment.id, scope: record.scope)
         } catch {
-            statusMessage = error.localizedDescription
+            let mayHaveArrived = RequestDelivery.mayHaveReachedServer(error)
+            try await saveDeliveryCheck(mayHaveArrived ? deliveryCheck.lost(at: .now) : nil, record: record)
+            throw error
         }
-        return (localId, comment.id)
     }
 }
 

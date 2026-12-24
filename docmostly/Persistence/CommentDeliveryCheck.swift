@@ -2,37 +2,60 @@ import Foundation
 
 /// What is needed to tell whether a comment reached the server when its answer never arrived.
 ///
-/// It lists the matching comments that existed before the comment was sent. A match that is not listed is the
-/// comment itself, so sending it again would post it twice.
+/// Only a comment that cannot be another one counts as delivered. In doubt the comment is sent again, because a
+/// duplicate can be deleted and a lost comment cannot be brought back.
 nonisolated struct CommentDeliveryCheck: Codable, Equatable, Sendable {
-    /// Allows for a device clock that differs from the server's.
-    private static let clockTolerance: TimeInterval = 10 * 60
+    /// How far the server's clock may be behind this device's.
+    private static let clockTolerance: TimeInterval = 5
+    /// How long after the app gave up the server may still have finished the request.
+    private static let lateness: TimeInterval = 30
 
-    let knownCommentIDs: Set<String>
-    /// Set when `knownCommentIDs` may be incomplete. Older comments are then not taken for the one that was sent.
-    let sentAt: Date?
+    /// Comments that are not this one: they existed before it was sent, or another queued comment became them.
+    private(set) var knownCommentIDs: Set<String>
+    let sentAt: Date
+    /// When the app gave up waiting. Nil while it waits, or when it was closed before that.
+    private(set) var lostAt: Date?
 
-    init(knownCommentIDs: Set<String>, sentAt: Date? = nil) {
+    init(knownCommentIDs: Set<String>, sentAt: Date) {
         self.knownCommentIDs = knownCommentIDs
         self.sentAt = sentAt
     }
 
-    /// The comment that was sent, if the server has it.
+    func excluding(_ commentID: String) -> CommentDeliveryCheck {
+        var check = self
+        check.knownCommentIDs.insert(commentID)
+        return check
+    }
+
+    func lost(at date: Date) -> CommentDeliveryCheck {
+        var check = self
+        check.lostAt = date
+        return check
+    }
+
+    /// The comment that was sent, if the server has it. An inline comment also needs its place on the page checked,
+    /// see `CommentSignature.hasOnePlace(in:)`.
     func deliveredComment(matching signature: CommentSignature, in comments: [DocmostComment]) -> DocmostComment? {
-        comments.first { comment in
-            guard signature.matches(comment), knownCommentIDs.contains(comment.id) == false else { return false }
-            guard let sentAt, let createdAt = comment.createdAt else { return true }
-            return createdAt >= sentAt.addingTimeInterval(-Self.clockTolerance)
+        let earliest = sentAt.addingTimeInterval(-Self.clockTolerance)
+        let latest = (lostAt ?? sentAt.addingTimeInterval(DocmostRequestTimeout.standard))
+            .addingTimeInterval(Self.lateness)
+        return comments.first { comment in
+            guard signature.matches(comment), knownCommentIDs.contains(comment.id) == false,
+                  let createdAt = comment.createdAt else { return false }
+            return earliest <= createdAt && createdAt <= latest
         }
     }
 }
 
 /// Identifies a comment by what its author wrote, before the server has given it an ID.
 nonisolated struct CommentSignature: Hashable, Sendable {
+    /// The server keeps this much of the selected text.
+    private static let maximumSelectionLength = 250
+
     let creatorID: String
     let pageID: String
     let parentCommentID: String?
-    let text: String
+    let content: [ProseMirrorNode]
     let type: DocmostCommentType
     let selection: String
 
@@ -47,7 +70,7 @@ nonisolated struct CommentSignature: Hashable, Sendable {
         self.creatorID = creatorID
         self.pageID = pageID
         self.parentCommentID = parentCommentID
-        text = Self.normalized(body.plainText)
+        content = Self.normalized(body.document.content)
         self.type = type
         self.selection = selection ?? ""
     }
@@ -61,21 +84,60 @@ nonisolated struct CommentSignature: Hashable, Sendable {
               comment.creatorId == creatorID,
               comment.pageId == pageID,
               comment.parentCommentId == parentCommentID,
-              comment.type == nil || comment.type == type.rawValue else {
+              comment.type == nil || comment.type == type.rawValue,
+              matchesSelection(comment.selection ?? ""),
+              let body = comment.body else {
             return false
         }
-        return Self.normalized(comment.body?.plainText ?? comment.content ?? "") == text &&
-            matchesSelection(of: comment)
+        return Self.normalized(body.document.content) == content
     }
 
-    /// The server shortens long selections, so the start is enough.
-    private func matchesSelection(of comment: DocmostComment) -> Bool {
-        let storedSelection = comment.selection ?? ""
-        guard storedSelection.isEmpty == false else { return selection.isEmpty }
-        return selection.utf16.starts(with: storedSelection.utf16)
+    /// Whether the selected words appear exactly once. The server does not say which words a comment belongs to, so
+    /// with several copies a match could be a comment on another one.
+    func hasOnePlace(in document: ProseMirrorDocument) -> Bool {
+        guard selection.isEmpty == false else { return false }
+        let text = document.searchableText
+        guard let first = text.range(of: selection), first.isEmpty == false else { return false }
+        return text[text.index(after: first.lowerBound)...].contains(selection) == false
     }
 
-    private static func normalized(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func matchesSelection(_ storedSelection: String) -> Bool {
+        if storedSelection == selection {
+            return true
+        }
+        return storedSelection.utf16.count >= Self.maximumSelectionLength &&
+            selection.utf16.starts(with: storedSelection.utf16)
+    }
+
+    /// Leaves out what can differ between two spellings of the same content: empty attributes and lists, the order of
+    /// marks, and where a run of text is split.
+    private static func normalized(_ nodes: [ProseMirrorNode]) -> [ProseMirrorNode] {
+        var result: [ProseMirrorNode] = []
+        for node in nodes {
+            var node = node
+            node.attrs = normalized(node.attrs)
+            node.marks = node.marks.map { marks in
+                marks.map { ProseMirrorMark(type: $0.type, attrs: normalized($0.attrs)) }.sorted { $0.type < $1.type }
+            }
+            if node.marks?.isEmpty == true {
+                node.marks = nil
+            }
+            node.content = node.content.map(normalized)
+            if node.content?.isEmpty == true {
+                node.content = nil
+            }
+            if let text = node.text, let last = result.last, let lastText = last.text,
+               last.marks == node.marks, last.attrs == node.attrs {
+                result[result.count - 1].text = lastText + text
+            } else {
+                result.append(node)
+            }
+        }
+        return result
+    }
+
+    private static func normalized(_ attributes: [String: ProseMirrorJSONValue]?) -> [String: ProseMirrorJSONValue]? {
+        let attributes = attributes?.filter { $0.value != .null }
+        return attributes?.isEmpty == true ? nil : attributes
     }
 }
