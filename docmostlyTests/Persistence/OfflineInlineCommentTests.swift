@@ -111,6 +111,61 @@ struct OfflineInlineCommentTests {
         #expect(try page.commentIDs == ["comment-1"])
     }
 
+    /// The app can stay closed for longer than the IDs of a sent comment are kept.
+    @Test func anOldCommentIsForgottenOnlyAfterItsMarkWasSent() async throws {
+        let page = try SharedCRDTPage(paragraphs: ["Check the total"])
+        let earlier = SessionTestHarness { request in
+            request.path == "/api/comments" ? .list([]) : Self.serverComment
+        }
+        try earlier.queue.enqueue(Self.comment, scope: earlier.scope())
+        try await earlier.signIn()
+        await earlier.replay()
+        let context = ModelContext(earlier.container)
+        for mutation in try context.fetch(FetchDescriptor<QueuedOfflineMutation>()) {
+            mutation.updatedAt = .distantPast
+        }
+        try context.save()
+
+        let harness = try makeHarness(page: page, container: earlier.container)
+        try await mark(in: harness, page: page)
+        try await harness.signIn()
+        await harness.appState.loadSpaces()
+        await harness.appState.cacheMaintenanceTask?.value
+        await harness.appState.offlineReplayTask?.value
+
+        #expect(try page.commentIDs == ["comment-1"])
+        #expect(try await harness.pendingChanges().isEmpty)
+        #expect(try harness.queue.contents(scope: harness.scope()).settledComments.count == 1)
+
+        try await harness.appState.finishCommentMarks()
+        #expect(try harness.queue.contents(scope: harness.scope()).settledComments.isEmpty)
+    }
+
+    /// The correction is not the user going on with the page.
+    @Test func correctingAMarkDoesNotBringDiscardedEditsBack() async throws {
+        let page = try SharedCRDTPage(paragraphs: ["Check the total"])
+        let harness = try makeHarness(page: page)
+        try await markOffline(in: harness, page: page)
+        try await harness.signIn()
+        _ = try await harness.appState.makeDocumentSession(
+            pageID: "page-1", title: "Page", document: NativeEditorDocument()
+        )
+        let edit = try #require(try harness.queue.pending(scope: harness.scope()).first { $0.kind == .updatePage })
+
+        try await harness.appState.discardUnsentChange(id: edit.id)
+        await harness.replay()
+        #expect(try harness.queue.contents(scope: harness.scope()).settledComments.count == 1)
+        #expect(try harness.storedDocumentPageIDs() == ["page-1"])
+
+        let relaunched = try makeHarness(page: page, container: harness.container)
+        try await relaunched.signIn()
+        await relaunched.appState.finishDiscardingPageEdits()
+
+        #expect(try relaunched.storedDocumentPageIDs().isEmpty)
+        #expect(try await relaunched.pendingChanges().isEmpty)
+        #expect(try page.commentIDs.isEmpty)
+    }
+
     private static let marker = OfflineMutationPayload.updatePageMetadata(
         pageId: "page-1",
         title: "Page",
@@ -147,7 +202,7 @@ struct OfflineInlineCommentTests {
             case "/api/comments/create": Self.serverComment
             case "/api/auth/collab-token": .json(#"{"token":"token"}"#)
             case "/api/pages/info": .json(#"{"id":"page-1","slugId":"page-1","title":"Page","spaceId":"space-1"}"#)
-            default: .empty
+            default: .list([])
             }
         }
     }

@@ -57,8 +57,8 @@ actor OfflineMutationQueueRepository {
         try queue().settleComment(id: id, as: serverID, scope: scope)
     }
 
-    func removeSettledComments(before date: Date, scope: CacheScope) throws {
-        try queue().removeSettledComments(before: date, scope: scope)
+    func removeSettledComments(before date: Date, exceptOnPages pageIDs: Set<String>, scope: CacheScope) throws {
+        try queue().removeSettledComments(before: date, exceptOnPages: pageIDs, scope: scope)
     }
 
     func markFailed(id: String, scope: CacheScope, message: String) throws {

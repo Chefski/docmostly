@@ -49,9 +49,7 @@ extension AppState {
             document: NativeEditorDocument(proseMirrorDocument: document)
         )
 
-        for update in committed.updates {
-            _ = try await documentStore.append(update, origin: .local, key: key)
-        }
+        guard try await documentStore.appendCorrection(committed.updates, to: key, scope: scope) else { return false }
         guard let coordinator = documentSessionRegistry?.existingSession(for: key)?.syncCoordinator else { return true }
         for update in committed.updates {
             _ = try await coordinator.receive(.update(update))
@@ -74,17 +72,35 @@ extension AppState {
     }
 
     /// Repeats corrections that were cut short, such as when the app was closed right after a comment was sent.
-    func finishCommentMarks() async {
-        guard let session = sessionClient, let cacheScope, let workspaceID = currentUser?.workspace.id else { return }
-        try? await offlineQueueRepository?.removeSettledComments(
+    ///
+    /// The caller queues the pages. Forgets old IDs, but not those of a page that may still have to be corrected.
+    func finishCommentMarks() async throws {
+        guard let session = sessionClient, let documentStore, crdtDocumentEngineFactory != nil, let cacheScope,
+              let workspaceID = currentUser?.workspace.id else { return }
+        var keptPageIDs: Set<String> = []
+        for pageID in Set(try await offlineQueueContents(scope: cacheScope).settledComments.map(\.pageID)) {
+            guard session.isCurrent, Task.isCancelled == false else { throw CancellationError() }
+            let key = DocumentStoreKey(
+                serverBaseURL: cacheScope.serverBaseURL,
+                userID: cacheScope.userID,
+                workspaceID: workspaceID,
+                pageID: pageID
+            )
+            do {
+                try await correctCommentMarks(onPage: key, scope: cacheScope)
+            } catch {
+                keptPageIDs.insert(pageID)
+            }
+        }
+
+        let unsentPages = try await documentStore.pagesWithUnsentEdits().filter { page in
+            page.serverBaseURL == cacheScope.serverBaseURL && page.userID == cacheScope.userID
+        }
+        try await offlineQueueRepository?.removeSettledComments(
             before: .now.addingTimeInterval(-Self.settledCommentLifetime),
+            exceptOnPages: keptPageIDs.union(unsentPages.map(\.pageID)),
             scope: cacheScope
         )
-        let comments = try? await offlineQueueContents(scope: cacheScope).settledComments
-        for pageID in Set((comments ?? []).map(\.pageID)) {
-            guard session.isCurrent, Task.isCancelled == false else { return }
-            await correctAndQueueCommentMarks(onPage: pageID, scope: cacheScope, workspaceID: workspaceID)
-        }
     }
 }
 

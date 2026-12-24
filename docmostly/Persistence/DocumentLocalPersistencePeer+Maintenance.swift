@@ -143,6 +143,21 @@ extension DocumentLocalPersistencePeer {
         }
     }
 
+    /// Stores an edit that the app made by itself, and returns whether it did.
+    ///
+    /// A page whose edits were discarded gets none: `finishDiscards` would take it for the user going on with the page
+    /// and send everything after all. Neither does a page that was removed meanwhile.
+    func appendCorrection(_ updates: [Data], to key: DocumentStoreKey, scope: CacheScope) throws -> Bool {
+        let context = ModelContext(modelContainer)
+        let discarded = try OfflineMutationQueue(context: context).contents(scope: scope).discarded
+        guard discarded.contains(where: { $0.payload.pageID == key.pageID }) == false,
+              try fetchDocument(key, in: context) != nil else { return false }
+        for update in updates {
+            _ = try append(update, origin: .local, key: key)
+        }
+        return true
+    }
+
     /// Replaces the local IDs of sent comments in a draft that no session holds a copy of.
     func replaceCommentIDsInDraft(of key: DocumentStoreKey, comments: [SettledComment]) throws {
         guard openedKeys.contains(key) == false else { return }

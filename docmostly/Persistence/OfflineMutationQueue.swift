@@ -217,9 +217,10 @@ nonisolated final class OfflineMutationQueue {
     }
 
     /// Forgets the IDs of comments that were sent before `date`, when no editor can still add their marks.
-    func removeSettledComments(before date: Date, scope: CacheScope) throws {
+    func removeSettledComments(before date: Date, exceptOnPages pageIDs: Set<String>, scope: CacheScope) throws {
         for mutation in try mutations(ofKind: .createComment, scope: scope)
         where mutation.settledCommentID != nil && mutation.updatedAt < date {
+            if let pageID = try? record(from: mutation).payload.pageID, pageIDs.contains(pageID) { continue }
             context.delete(mutation)
         }
         try context.save()

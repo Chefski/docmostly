@@ -24,7 +24,8 @@ extension AppState {
     func startCacheMaintenance() {
         guard cacheMaintenanceTask == nil else { return }
         cacheMaintenanceTask = Task(priority: .utility) { [weak self] in
-            await self?.finishCommentMarks()
+            // What cannot be corrected now is tried again in the next session.
+            try? await self?.finishCommentMarks()
             await self?.queueStrandedPageEdits()
             self?.scheduleOfflineQueueReconciliation()
             // Failing here only means that old rows stay, so there is nothing to tell the user.
