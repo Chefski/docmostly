@@ -1,8 +1,8 @@
 if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomValues(values) { for (let index = 0; index < values.length; index += 1) values[index] = Math.floor(Math.random() * 256); return values; } }; }
 (() => {
   var __defProp = Object.defineProperty;
-  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
-  var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
+  var __defNormalProp = (obj, key2, value) => key2 in obj ? __defProp(obj, key2, { enumerable: true, configurable: true, writable: true, value }) : obj[key2] = value;
+  var __publicField = (obj, key2, value) => __defNormalProp(obj, typeof key2 !== "symbol" ? key2 + "" : key2, value);
 
   // node_modules/lib0/map.js
   var create = () => /* @__PURE__ */ new Map();
@@ -13,23 +13,23 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
     });
     return r;
   };
-  var setIfUndefined = (map2, key, createT) => {
-    let set = map2.get(key);
+  var setIfUndefined = (map2, key2, createT) => {
+    let set = map2.get(key2);
     if (set === void 0) {
-      map2.set(key, set = createT());
+      map2.set(key2, set = createT());
     }
     return set;
   };
   var map = (m, f) => {
     const res = [];
-    for (const [key, value] of m) {
-      res.push(f(value, key));
+    for (const [key2, value] of m) {
+      res.push(f(value, key2));
     }
     return res;
   };
   var any = (m, f) => {
-    for (const [key, value] of m) {
-      if (f(value, key)) {
+    for (const [key2, value] of m) {
+      if (f(value, key2)) {
         return true;
       }
     }
@@ -402,9 +402,9 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
           const keys3 = Object.keys(data);
           writeVarUint(encoder, keys3.length);
           for (let i = 0; i < keys3.length; i++) {
-            const key = keys3[i];
-            writeVarString(encoder, key);
-            writeAny(encoder, data[key]);
+            const key2 = keys3[i];
+            writeVarString(encoder, key2);
+            writeAny(encoder, data[key2]);
           }
         }
         break;
@@ -678,8 +678,8 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
       const len = readVarUint(decoder);
       const obj = {};
       for (let i = 0; i < len; i++) {
-        const key = readVarString(decoder);
-        obj[key] = readAny(decoder);
+        const key2 = readVarString(decoder);
+        obj[key2] = readAny(decoder);
       }
       return obj;
     },
@@ -831,14 +831,14 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
      * @param {string} key
      * @param {any} newValue
      */
-    setItem(key, newValue) {
-      this.map.set(key, newValue);
+    setItem(key2, newValue) {
+      this.map.set(key2, newValue);
     }
     /**
      * @param {string} key
      */
-    getItem(key) {
-      return this.map.get(key);
+    getItem(key2) {
+      return this.map.get(key2);
     }
   };
   var _localStorage = new VarStoragePolyfill();
@@ -861,8 +861,8 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
   var assign = Object.assign;
   var keys = Object.keys;
   var forEach = (obj, f) => {
-    for (const key in obj) {
-      f(obj[key], key);
+    for (const key2 in obj) {
+      f(obj[key2], key2);
     }
   };
   var size = (obj) => keys(obj).length;
@@ -873,21 +873,21 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
     return true;
   };
   var every2 = (obj, f) => {
-    for (const key in obj) {
-      if (!f(obj[key], key)) {
+    for (const key2 in obj) {
+      if (!f(obj[key2], key2)) {
         return false;
       }
     }
     return true;
   };
-  var hasProperty = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
-  var equalFlat = (a, b) => a === b || size(a) === size(b) && every2(a, (val, key) => (val !== void 0 || hasProperty(b, key)) && equals(b[key], val));
+  var hasProperty = (obj, key2) => Object.prototype.hasOwnProperty.call(obj, key2);
+  var equalFlat = (a, b) => a === b || size(a) === size(b) && every2(a, (val, key2) => (val !== void 0 || hasProperty(b, key2)) && equals(b[key2], val));
   var freeze = Object.freeze;
   var deepFreeze = (o) => {
-    for (const key in o) {
-      const c = o[key];
+    for (const key2 in o) {
+      const c = o[key2];
       if (typeof c === "object" || typeof c === "function") {
-        deepFreeze(o[key]);
+        deepFreeze(o[key2]);
       }
     }
     return freeze(o);
@@ -947,8 +947,8 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
         if (a.size !== b.size) {
           return false;
         }
-        for (const key of a.keys()) {
-          if (!b.has(key) || !equalityDeep(a.get(key), b.get(key))) {
+        for (const key2 of a.keys()) {
+          if (!b.has(key2) || !equalityDeep(a.get(key2), b.get(key2))) {
             return false;
           }
         }
@@ -959,8 +959,8 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
         if (size(a) !== size(b)) {
           return false;
         }
-        for (const key in a) {
-          if (!hasProperty(a, key) || !equalityDeep(a[key], b[key])) {
+        for (const key2 in a) {
+          if (!hasProperty(a, key2) || !equalityDeep(a[key2], b[key2])) {
             return false;
           }
         }
@@ -1017,9 +1017,9 @@ if (typeof globalThis.crypto === "undefined") { globalThis.crypto = { getRandomV
         params = create();
         (location.search || "?").slice(1).split("&").forEach((kv) => {
           if (kv.length !== 0) {
-            const [key, value] = kv.split("=");
-            params.set(`--${fromCamelCase(key, "-")}`, value);
-            params.set(`-${fromCamelCase(key, "-")}`, value);
+            const [key2, value] = kv.split("=");
+            params.set(`--${fromCamelCase(key2, "-")}`, value);
+            params.set(`-${fromCamelCase(key2, "-")}`, value);
           }
         });
       } else {
@@ -1808,9 +1808,9 @@ ${err.toString()}`);
       const res = {};
       const keysN = int53(gen, 0, 3);
       for (let i = 0; i < keysN; i++) {
-        const key = random(gen, o.shape.keys);
+        const key2 = random(gen, o.shape.keys);
         const val = random(gen, o.shape.values);
-        res[key] = val;
+        res[key2] = val;
       }
       return res;
     }).done()
@@ -1832,7 +1832,7 @@ ${err.toString()}`);
   );
   var $element = $custom((el) => el.nodeType === ELEMENT_NODE);
   var $text = $custom((el) => el.nodeType === TEXT_NODE);
-  var mapToStyleString = (m) => map(m, (value, key) => `${key}:${value};`).join("");
+  var mapToStyleString = (m) => map(m, (value, key2) => `${key2}:${value};`).join("");
   var ELEMENT_NODE = doc.ELEMENT_NODE;
   var TEXT_NODE = doc.TEXT_NODE;
   var CDATA_SECTION_NODE = doc.CDATA_SECTION_NODE;
@@ -2406,8 +2406,8 @@ ${err.toString()}`);
      */
     toJSON() {
       const doc2 = {};
-      this.share.forEach((value, key) => {
-        doc2[key] = value.toJSON();
+      this.share.forEach((value, key2) => {
+        doc2[key2] = value.toJSON();
       });
       return doc2;
     }
@@ -2675,9 +2675,9 @@ ${err.toString()}`);
       if (keyClock < this.keys.length) {
         return this.keys[keyClock];
       } else {
-        const key = this.stringDecoder.read();
-        this.keys.push(key);
-        return key;
+        const key2 = this.stringDecoder.read();
+        this.keys.push(key2);
+        return key2;
       }
     }
   };
@@ -2778,8 +2778,8 @@ ${err.toString()}`);
     /**
      * @param {string} key
      */
-    writeKey(key) {
-      writeVarString(this.restEncoder, key);
+    writeKey(key2) {
+      writeVarString(this.restEncoder, key2);
     }
   };
   var DSEncoderV2 = class {
@@ -2924,11 +2924,11 @@ ${err.toString()}`);
      *
      * @param {string} key
      */
-    writeKey(key) {
-      const clock = this.keyMap.get(key);
+    writeKey(key2) {
+      const clock = this.keyMap.get(key2);
       if (clock === void 0) {
         this.keyClockEncoder.write(this.keyClock++);
-        this.stringEncoder.write(key);
+        this.stringEncoder.write(key2);
       } else {
         this.keyClockEncoder.write(clock);
       }
@@ -3276,9 +3276,9 @@ ${err.toString()}`);
   var compareIDs = (a, b) => a === b || a !== null && b !== null && a.client === b.client && a.clock === b.clock;
   var createID = (client, clock) => new ID(client, clock);
   var findRootTypeKey = (type) => {
-    for (const [key, value] of type.doc.share.entries()) {
+    for (const [key2, value] of type.doc.share.entries()) {
       if (value === type) {
-        return key;
+        return key2;
       }
     }
     throw unexpectedCase();
@@ -4136,11 +4136,11 @@ ${err.toString()}`);
           /** @type Set<string|null> */
           this.transaction.changed.get(target)
         );
-        changed.forEach((key) => {
-          if (key !== null) {
+        changed.forEach((key2) => {
+          if (key2 !== null) {
             const item = (
               /** @type {Item} */
-              target._map.get(key)
+              target._map.get(key2)
             );
             let action;
             let oldValue;
@@ -4176,7 +4176,7 @@ ${err.toString()}`);
                 return;
               }
             }
-            keys3.set(key, { action, oldValue });
+            keys3.set(key2, { action, oldValue });
           }
         });
         this._keys = keys3;
@@ -4797,14 +4797,14 @@ ${err.toString()}`);
       );
     }
   };
-  var typeMapDelete = (transaction, parent, key) => {
-    const c = parent._map.get(key);
+  var typeMapDelete = (transaction, parent, key2) => {
+    const c = parent._map.get(key2);
     if (c !== void 0) {
       c.delete(transaction);
     }
   };
-  var typeMapSet = (transaction, parent, key, value) => {
-    const left = parent._map.get(key) || null;
+  var typeMapSet = (transaction, parent, key2, value) => {
+    const left = parent._map.get(key2) || null;
     const doc2 = transaction.doc;
     const ownClientId = doc2.clientID;
     let content;
@@ -4841,37 +4841,37 @@ ${err.toString()}`);
           }
       }
     }
-    new Item(createID(ownClientId, getState(doc2.store, ownClientId)), left, left && left.lastId, null, null, parent, key, content).integrate(transaction, 0);
+    new Item(createID(ownClientId, getState(doc2.store, ownClientId)), left, left && left.lastId, null, null, parent, key2, content).integrate(transaction, 0);
   };
-  var typeMapGet = (parent, key) => {
+  var typeMapGet = (parent, key2) => {
     parent.doc ?? warnPrematureAccess();
-    const val = parent._map.get(key);
+    const val = parent._map.get(key2);
     return val !== void 0 && !val.deleted ? val.content.getContent()[val.length - 1] : void 0;
   };
   var typeMapGetAll = (parent) => {
     const res = {};
     parent.doc ?? warnPrematureAccess();
-    parent._map.forEach((value, key) => {
+    parent._map.forEach((value, key2) => {
       if (!value.deleted) {
-        res[key] = value.content.getContent()[value.length - 1];
+        res[key2] = value.content.getContent()[value.length - 1];
       }
     });
     return res;
   };
-  var typeMapHas = (parent, key) => {
+  var typeMapHas = (parent, key2) => {
     parent.doc ?? warnPrematureAccess();
-    const val = parent._map.get(key);
+    const val = parent._map.get(key2);
     return val !== void 0 && !val.deleted;
   };
   var typeMapGetAllSnapshot = (parent, snapshot2) => {
     const res = {};
-    parent._map.forEach((value, key) => {
+    parent._map.forEach((value, key2) => {
       let v = value;
       while (v !== null && (!snapshot2.sv.has(v.id.client) || v.id.clock >= (snapshot2.sv.get(v.id.client) || 0))) {
         v = v.left;
       }
       if (v !== null && isVisible(v, snapshot2)) {
-        res[key] = v.content.getContent()[v.length - 1];
+        res[key2] = v.content.getContent()[v.length - 1];
       }
     });
     return res;
@@ -5145,8 +5145,8 @@ ${err.toString()}`);
      */
     _integrate(y, item) {
       super._integrate(y, item);
-      this._prelimContent.forEach((value, key) => {
-        this.set(key, value);
+      this._prelimContent.forEach((value, key2) => {
+        this.set(key2, value);
       });
       this._prelimContent = null;
     }
@@ -5165,8 +5165,8 @@ ${err.toString()}`);
      */
     clone() {
       const map2 = new _YMap();
-      this.forEach((value, key) => {
-        map2.set(key, value instanceof AbstractType ? (
+      this.forEach((value, key2) => {
+        map2.set(key2, value instanceof AbstractType ? (
           /** @type {typeof value} */
           value.clone()
         ) : value);
@@ -5190,10 +5190,10 @@ ${err.toString()}`);
     toJSON() {
       this.doc ?? warnPrematureAccess();
       const map2 = {};
-      this._map.forEach((item, key) => {
+      this._map.forEach((item, key2) => {
         if (!item.deleted) {
           const v = item.content.getContent()[item.length - 1];
-          map2[key] = v instanceof AbstractType ? v.toJSON() : v;
+          map2[key2] = v instanceof AbstractType ? v.toJSON() : v;
         }
       });
       return map2;
@@ -5252,9 +5252,9 @@ ${err.toString()}`);
      */
     forEach(f) {
       this.doc ?? warnPrematureAccess();
-      this._map.forEach((item, key) => {
+      this._map.forEach((item, key2) => {
         if (!item.deleted) {
-          f(item.content.getContent()[item.length - 1], key, this);
+          f(item.content.getContent()[item.length - 1], key2, this);
         }
       });
     }
@@ -5271,13 +5271,13 @@ ${err.toString()}`);
      *
      * @param {string} key The key of the element to remove.
      */
-    delete(key) {
+    delete(key2) {
       if (this.doc !== null) {
         transact(this.doc, (transaction) => {
-          typeMapDelete(transaction, this, key);
+          typeMapDelete(transaction, this, key2);
         });
       } else {
-        this._prelimContent.delete(key);
+        this._prelimContent.delete(key2);
       }
     }
     /**
@@ -5288,19 +5288,19 @@ ${err.toString()}`);
      * @param {VAL} value The value of the element to add
      * @return {VAL}
      */
-    set(key, value) {
+    set(key2, value) {
       if (this.doc !== null) {
         transact(this.doc, (transaction) => {
           typeMapSet(
             transaction,
             this,
-            key,
+            key2,
             /** @type {any} */
             value
           );
         });
       } else {
-        this._prelimContent.set(key, value);
+        this._prelimContent.set(key2, value);
       }
       return value;
     }
@@ -5310,10 +5310,10 @@ ${err.toString()}`);
      * @param {string} key
      * @return {MapType|undefined}
      */
-    get(key) {
+    get(key2) {
       return (
         /** @type {any} */
-        typeMapGet(this, key)
+        typeMapGet(this, key2)
       );
     }
     /**
@@ -5322,8 +5322,8 @@ ${err.toString()}`);
      * @param {string} key The key to test.
      * @return {boolean}
      */
-    has(key) {
-      return typeMapHas(this, key);
+    has(key2) {
+      return typeMapHas(this, key2);
     }
     /**
      * Removes all elements from this YMap.
@@ -5331,8 +5331,8 @@ ${err.toString()}`);
     clear() {
       if (this.doc !== null) {
         transact(this.doc, (transaction) => {
-          this.forEach(function(_value, key, map2) {
-            typeMapDelete(transaction, map2, key);
+          this.forEach(function(_value, key2, map2) {
+            typeMapDelete(transaction, map2, key2);
           });
         });
       } else {
@@ -5445,21 +5445,21 @@ ${err.toString()}`);
     }
     const doc2 = transaction.doc;
     const ownClientId = doc2.clientID;
-    negatedAttributes.forEach((val, key) => {
+    negatedAttributes.forEach((val, key2) => {
       const left = currPos.left;
       const right = currPos.right;
-      const nextFormat = new Item(createID(ownClientId, getState(doc2.store, ownClientId)), left, left && left.lastId, right, right && right.id, parent, null, new ContentFormat(key, val));
+      const nextFormat = new Item(createID(ownClientId, getState(doc2.store, ownClientId)), left, left && left.lastId, right, right && right.id, parent, null, new ContentFormat(key2, val));
       nextFormat.integrate(transaction, 0);
       currPos.right = nextFormat;
       currPos.forward();
     });
   };
   var updateCurrentAttributes = (currentAttributes, format) => {
-    const { key, value } = format;
+    const { key: key2, value } = format;
     if (value === null) {
-      currentAttributes.delete(key);
+      currentAttributes.delete(key2);
     } else {
-      currentAttributes.set(key, value);
+      currentAttributes.set(key2, value);
     }
   };
   var minimizeAttributeChanges = (currPos, attributes) => {
@@ -5484,13 +5484,13 @@ ${err.toString()}`);
     const doc2 = transaction.doc;
     const ownClientId = doc2.clientID;
     const negatedAttributes = /* @__PURE__ */ new Map();
-    for (const key in attributes) {
-      const val = attributes[key];
-      const currentVal = currPos.currentAttributes.get(key) ?? null;
+    for (const key2 in attributes) {
+      const val = attributes[key2];
+      const currentVal = currPos.currentAttributes.get(key2) ?? null;
       if (!equalAttrs(currentVal, val)) {
-        negatedAttributes.set(key, currentVal);
+        negatedAttributes.set(key2, currentVal);
         const { left, right } = currPos;
-        currPos.right = new Item(createID(ownClientId, getState(doc2.store, ownClientId)), left, left && left.lastId, right, right && right.id, parent, null, new ContentFormat(key, val));
+        currPos.right = new Item(createID(ownClientId, getState(doc2.store, ownClientId)), left, left && left.lastId, right, right && right.id, parent, null, new ContentFormat(key2, val));
         currPos.right.integrate(transaction, 0);
         currPos.forward();
       }
@@ -5498,9 +5498,9 @@ ${err.toString()}`);
     return negatedAttributes;
   };
   var insertText = (transaction, parent, currPos, text2, attributes) => {
-    currPos.currentAttributes.forEach((_val, key) => {
-      if (attributes[key] === void 0) {
-        attributes[key] = null;
+    currPos.currentAttributes.forEach((_val, key2) => {
+      if (attributes[key2] === void 0) {
+        attributes[key2] = null;
       }
     });
     const doc2 = transaction.doc;
@@ -5531,23 +5531,23 @@ ${err.toString()}`);
       if (!currPos.right.deleted) {
         switch (currPos.right.content.constructor) {
           case ContentFormat: {
-            const { key, value } = (
+            const { key: key2, value } = (
               /** @type {ContentFormat} */
               currPos.right.content
             );
-            const attr = attributes[key];
+            const attr = attributes[key2];
             if (attr !== void 0) {
               if (equalAttrs(attr, value)) {
-                negatedAttributes.delete(key);
+                negatedAttributes.delete(key2);
               } else {
                 if (length2 === 0) {
                   break iterationLoop;
                 }
-                negatedAttributes.set(key, value);
+                negatedAttributes.set(key2, value);
               }
               currPos.right.delete(transaction);
             } else {
-              currPos.currentAttributes.set(key, value);
+              currPos.currentAttributes.set(key2, value);
             }
             break;
           }
@@ -5595,19 +5595,19 @@ ${err.toString()}`);
         const content = start.content;
         switch (content.constructor) {
           case ContentFormat: {
-            const { key, value } = (
+            const { key: key2, value } = (
               /** @type {ContentFormat} */
               content
             );
-            const startAttrValue = startAttributes.get(key) ?? null;
-            if (endFormats.get(key) !== content || startAttrValue === value) {
+            const startAttrValue = startAttributes.get(key2) ?? null;
+            if (endFormats.get(key2) !== content || startAttrValue === value) {
               start.delete(transaction);
               cleanups++;
-              if (!reachedCurr && (currAttributes.get(key) ?? null) === value && startAttrValue !== value) {
+              if (!reachedCurr && (currAttributes.get(key2) ?? null) === value && startAttrValue !== value) {
                 if (startAttrValue === null) {
-                  currAttributes.delete(key);
+                  currAttributes.delete(key2);
                 } else {
-                  currAttributes.set(key, startAttrValue);
+                  currAttributes.set(key2, startAttrValue);
                 }
               }
             }
@@ -5634,14 +5634,14 @@ ${err.toString()}`);
     const attrs = /* @__PURE__ */ new Set();
     while (item && (item.deleted || !item.countable)) {
       if (!item.deleted && item.content.constructor === ContentFormat) {
-        const key = (
+        const key2 = (
           /** @type {ContentFormat} */
           item.content.key
         );
-        if (attrs.has(key)) {
+        if (attrs.has(key2)) {
           item.delete(transaction);
         } else {
-          attrs.add(key);
+          attrs.add(key2);
         }
       }
       item = item.left;
@@ -5840,9 +5840,9 @@ ${err.toString()}`);
                     op = { insert };
                     if (currentAttributes.size > 0) {
                       op.attributes = {};
-                      currentAttributes.forEach((value, key) => {
+                      currentAttributes.forEach((value, key2) => {
                         if (value !== null) {
-                          op.attributes[key] = value;
+                          op.attributes[key2] = value;
                         }
                       });
                     }
@@ -5913,47 +5913,47 @@ ${err.toString()}`);
                 }
                 break;
               case ContentFormat: {
-                const { key, value } = (
+                const { key: key2, value } = (
                   /** @type {ContentFormat} */
                   item.content
                 );
                 if (this.adds(item)) {
                   if (!this.deletes(item)) {
-                    const curVal = currentAttributes.get(key) ?? null;
+                    const curVal = currentAttributes.get(key2) ?? null;
                     if (!equalAttrs(curVal, value)) {
                       if (action === "retain") {
                         addOp();
                       }
-                      if (equalAttrs(value, oldAttributes.get(key) ?? null)) {
-                        delete attributes[key];
+                      if (equalAttrs(value, oldAttributes.get(key2) ?? null)) {
+                        delete attributes[key2];
                       } else {
-                        attributes[key] = value;
+                        attributes[key2] = value;
                       }
                     } else if (value !== null) {
                       item.delete(transaction);
                     }
                   }
                 } else if (this.deletes(item)) {
-                  oldAttributes.set(key, value);
-                  const curVal = currentAttributes.get(key) ?? null;
+                  oldAttributes.set(key2, value);
+                  const curVal = currentAttributes.get(key2) ?? null;
                   if (!equalAttrs(curVal, value)) {
                     if (action === "retain") {
                       addOp();
                     }
-                    attributes[key] = curVal;
+                    attributes[key2] = curVal;
                   }
                 } else if (!item.deleted) {
-                  oldAttributes.set(key, value);
-                  const attr = attributes[key];
+                  oldAttributes.set(key2, value);
+                  const attr = attributes[key2];
                   if (attr !== void 0) {
                     if (!equalAttrs(attr, value)) {
                       if (action === "retain") {
                         addOp();
                       }
                       if (value === null) {
-                        delete attributes[key];
+                        delete attributes[key2];
                       } else {
-                        attributes[key] = value;
+                        attributes[key2] = value;
                       }
                     } else if (attr !== null) {
                       item.delete(transaction);
@@ -6137,9 +6137,9 @@ ${err.toString()}`);
         if (str.length > 0) {
           const attributes = {};
           let addAttributes = false;
-          currentAttributes.forEach((value, key) => {
+          currentAttributes.forEach((value, key2) => {
             addAttributes = true;
-            attributes[key] = value;
+            attributes[key2] = value;
           });
           const op = { insert: str };
           if (addAttributes) {
@@ -6185,8 +6185,8 @@ ${err.toString()}`);
                     {}
                   );
                   op.attributes = attrs;
-                  currentAttributes.forEach((value, key) => {
-                    attrs[key] = value;
+                  currentAttributes.forEach((value, key2) => {
+                    attrs[key2] = value;
                   });
                 }
                 ops.push(op);
@@ -6785,8 +6785,8 @@ ${err.toString()}`);
     _integrate(y, item) {
       super._integrate(y, item);
       /** @type {Map<string, any>} */
-      this._prelimAttrs.forEach((value, key) => {
-        this.setAttribute(key, value);
+      this._prelimAttrs.forEach((value, key2) => {
+        this.setAttribute(key2, value);
       });
       this._prelimAttrs = null;
     }
@@ -6808,9 +6808,9 @@ ${err.toString()}`);
     clone() {
       const el = new _YXmlElement(this.nodeName);
       const attrs = this.getAttributes();
-      forEach(attrs, (value, key) => {
+      forEach(attrs, (value, key2) => {
         el.setAttribute(
-          key,
+          key2,
           /** @type {any} */
           value
         );
@@ -6831,14 +6831,14 @@ ${err.toString()}`);
       const attrs = this.getAttributes();
       const stringBuilder = [];
       const keys3 = [];
-      for (const key in attrs) {
-        keys3.push(key);
+      for (const key2 in attrs) {
+        keys3.push(key2);
       }
       keys3.sort();
       const keysLen = keys3.length;
       for (let i = 0; i < keysLen; i++) {
-        const key = keys3[i];
-        stringBuilder.push(key + '="' + attrs[key] + '"');
+        const key2 = keys3[i];
+        stringBuilder.push(key2 + '="' + attrs[key2] + '"');
       }
       const nodeName = this.nodeName.toLocaleLowerCase();
       const attrsString = stringBuilder.length > 0 ? " " + stringBuilder.join(" ") : "";
@@ -6942,10 +6942,10 @@ ${err.toString()}`);
     toDOM(_document = document, hooks = {}, binding) {
       const dom = _document.createElement(this.nodeName);
       const attrs = this.getAttributes();
-      for (const key in attrs) {
-        const value = attrs[key];
+      for (const key2 in attrs) {
+        const value = attrs[key2];
         if (typeof value === "string") {
-          dom.setAttribute(key, value);
+          dom.setAttribute(key2, value);
         }
       }
       typeListForEach(this, (yxml) => {
@@ -7014,8 +7014,8 @@ ${err.toString()}`);
      */
     clone() {
       const el = new _YXmlHook(this.hookName);
-      this.forEach((value, key) => {
-        el.set(key, value);
+      this.forEach((value, key2) => {
+        el.set(key2, value);
       });
       return el;
     }
@@ -7127,8 +7127,8 @@ ${err.toString()}`);
         const nestedNodes = [];
         for (const nodeName in delta.attributes) {
           const attrs = [];
-          for (const key in delta.attributes[nodeName]) {
-            attrs.push({ key, value: delta.attributes[nodeName][key] });
+          for (const key2 in delta.attributes[nodeName]) {
+            attrs.push({ key: key2, value: delta.attributes[nodeName][key2] });
           }
           attrs.sort((a, b) => a.key < b.key ? -1 : 1);
           nestedNodes.push({ nodeName, attrs });
@@ -7592,8 +7592,8 @@ ${err.toString()}`);
      * @param {string} key
      * @param {Object} value
      */
-    constructor(key, value) {
-      this.key = key;
+    constructor(key2, value) {
+      this.key = key2;
       this.value = value;
     }
     /**
@@ -8568,27 +8568,27 @@ ${err.toString()}`);
   }
   OrderedMap.prototype = {
     constructor: OrderedMap,
-    find: function(key) {
+    find: function(key2) {
       for (var i = 0; i < this.content.length; i += 2)
-        if (this.content[i] === key) return i;
+        if (this.content[i] === key2) return i;
       return -1;
     },
     // :: (string) → ?any
     // Retrieve the value stored under `key`, or return undefined when
     // no such key exists.
-    get: function(key) {
-      var found2 = this.find(key);
+    get: function(key2) {
+      var found2 = this.find(key2);
       return found2 == -1 ? void 0 : this.content[found2 + 1];
     },
     // :: (string, any, ?string) → OrderedMap
     // Create a new map by replacing the value of `key` with a new
     // value, or adding a binding to the end of the map. If `newKey` is
     // given, the key of the binding will be replaced with that key.
-    update: function(key, value, newKey) {
-      var self = newKey && newKey != key ? this.remove(newKey) : this;
-      var found2 = self.find(key), content = self.content.slice();
+    update: function(key2, value, newKey) {
+      var self = newKey && newKey != key2 ? this.remove(newKey) : this;
+      var found2 = self.find(key2), content = self.content.slice();
       if (found2 == -1) {
-        content.push(newKey || key, value);
+        content.push(newKey || key2, value);
       } else {
         content[found2 + 1] = value;
         if (newKey) content[found2] = newKey;
@@ -8597,8 +8597,8 @@ ${err.toString()}`);
     },
     // :: (string) → OrderedMap
     // Return a map with the given key removed, if it existed.
-    remove: function(key) {
-      var found2 = this.find(key);
+    remove: function(key2) {
+      var found2 = this.find(key2);
       if (found2 == -1) return this;
       var content = this.content.slice();
       content.splice(found2, 2);
@@ -8606,23 +8606,23 @@ ${err.toString()}`);
     },
     // :: (string, any) → OrderedMap
     // Add a new key to the start of the map.
-    addToStart: function(key, value) {
-      return new OrderedMap([key, value].concat(this.remove(key).content));
+    addToStart: function(key2, value) {
+      return new OrderedMap([key2, value].concat(this.remove(key2).content));
     },
     // :: (string, any) → OrderedMap
     // Add a new key to the end of the map.
-    addToEnd: function(key, value) {
-      var content = this.remove(key).content.slice();
-      content.push(key, value);
+    addToEnd: function(key2, value) {
+      var content = this.remove(key2).content.slice();
+      content.push(key2, value);
       return new OrderedMap(content);
     },
     // :: (string, string, any) → OrderedMap
     // Add a key after the given key. If `place` is not found, the new
     // key is added to the end.
-    addBefore: function(place, key, value) {
-      var without = this.remove(key), content = without.content.slice();
+    addBefore: function(place, key2, value) {
+      var without = this.remove(key2), content = without.content.slice();
       var found2 = without.find(place);
-      content.splice(found2 == -1 ? content.length : found2, 0, key, value);
+      content.splice(found2 == -1 ? content.length : found2, 0, key2, value);
       return new OrderedMap(content);
     },
     // :: ((key: string, value: any))
@@ -8662,8 +8662,8 @@ ${err.toString()}`);
     // Turn ordered map into a plain object.
     toObject: function() {
       var result = {};
-      this.forEach(function(key, value) {
-        result[key] = value;
+      this.forEach(function(key2, value) {
+        result[key2] = value;
       });
       return result;
     },
@@ -8713,10 +8713,10 @@ ${err.toString()}`);
     for (let iA = a.childCount, iB = b.childCount; ; ) {
       if (iA == 0 || iB == 0)
         return iA == iB ? null : { a: posA, b: posB };
-      let childA = a.child(--iA), childB = b.child(--iB), size2 = childA.nodeSize;
+      let childA = a.child(--iA), childB = b.child(--iB), size3 = childA.nodeSize;
       if (childA == childB) {
-        posA -= size2;
-        posB -= size2;
+        posA -= size3;
+        posB -= size3;
         continue;
       }
       if (!childA.sameMarkup(childB))
@@ -8740,8 +8740,8 @@ ${err.toString()}`);
         if (inner)
           return inner;
       }
-      posA -= size2;
-      posB -= size2;
+      posA -= size3;
+      posB -= size3;
     }
   }
   function surrogateLow(ch) {
@@ -8754,10 +8754,10 @@ ${err.toString()}`);
     /**
     @internal
     */
-    constructor(content, size2) {
+    constructor(content, size3) {
       this.content = content;
-      this.size = size2 || 0;
-      if (size2 == null)
+      this.size = size3 || 0;
+      if (size3 == null)
         for (let i = 0; i < content.length; i++)
           this.size += content[i].nodeSize;
     }
@@ -8826,7 +8826,7 @@ ${err.toString()}`);
     cut(from2, to = this.size) {
       if (from2 == 0 && to == this.size)
         return this;
-      let result = [], size2 = 0;
+      let result = [], size3 = 0;
       if (to > from2)
         for (let i = 0, pos = 0; pos < to; i++) {
           let child = this.content[i], end = pos + child.nodeSize;
@@ -8838,11 +8838,11 @@ ${err.toString()}`);
                 child = child.cut(Math.max(0, from2 - pos - 1), Math.min(child.content.size, to - pos - 1));
             }
             result.push(child);
-            size2 += child.nodeSize;
+            size3 += child.nodeSize;
           }
           pos = end;
         }
-      return new _Fragment(result, size2);
+      return new _Fragment(result, size3);
     }
     /**
     @internal
@@ -8863,9 +8863,9 @@ ${err.toString()}`);
       if (current == node)
         return this;
       let copy2 = this.content.slice();
-      let size2 = this.size + node.nodeSize - current.nodeSize;
+      let size3 = this.size + node.nodeSize - current.nodeSize;
       copy2[index] = node;
-      return new _Fragment(copy2, size2);
+      return new _Fragment(copy2, size3);
     }
     /**
     Create a new fragment by prepending the given node to this
@@ -9010,10 +9010,10 @@ ${err.toString()}`);
     static fromArray(array) {
       if (!array.length)
         return _Fragment.empty;
-      let joined, size2 = 0;
+      let joined, size3 = 0;
       for (let i = 0; i < array.length; i++) {
         let node = array[i];
-        size2 += node.nodeSize;
+        size3 += node.nodeSize;
         if (i && node.isText && array[i - 1].sameMarkup(node)) {
           if (!joined)
             joined = array.slice(0, i);
@@ -9022,7 +9022,7 @@ ${err.toString()}`);
           joined.push(node);
         }
       }
-      return new _Fragment(joined || array, size2);
+      return new _Fragment(joined || array, size3);
     }
     /**
     Create a fragment from something that can be interpreted as a
@@ -12430,10 +12430,10 @@ ${err.toString()}`);
   };
   var createTypeFromElementNode = (node, meta) => {
     const type = new YXmlElement(node.type.name);
-    for (const key in node.attrs) {
-      const val = node.attrs[key];
-      if (val !== null && key !== "ychange") {
-        type.setAttribute(key, val);
+    for (const key2 in node.attrs) {
+      const val = node.attrs[key2];
+      if (val !== null && key2 !== "ychange") {
+        type.setAttribute(key2, val);
       }
     }
     type.insert(
@@ -12448,13 +12448,13 @@ ${err.toString()}`);
   var createTypeFromTextOrElementNode = (node, meta) => node instanceof Array ? createTypeFromTextNodes(node, meta) : createTypeFromElementNode(node, meta);
   var isObject2 = (val) => typeof val === "object" && val !== null;
   var equalAttrs2 = (pattrs, yattrs) => {
-    const keys3 = Object.keys(pattrs).filter((key) => pattrs[key] !== null);
-    let eq = keys3.length === (yattrs == null ? 0 : Object.keys(yattrs).filter((key) => yattrs[key] !== null).length);
+    const keys3 = Object.keys(pattrs).filter((key2) => pattrs[key2] !== null);
+    let eq = keys3.length === (yattrs == null ? 0 : Object.keys(yattrs).filter((key2) => yattrs[key2] !== null).length);
     for (let i = 0; i < keys3.length && eq; i++) {
-      const key = keys3[i];
-      const l = pattrs[key];
-      const r = yattrs[key];
-      eq = key === "ychange" || l === r || isObject2(l) && isObject2(r) && equalAttrs2(l, r);
+      const key2 = keys3[i];
+      const l = pattrs[key2];
+      const r = yattrs[key2];
+      eq = key2 === "ychange" || l === r || isObject2(l) && isObject2(r) && equalAttrs2(l, r);
     }
     return eq;
   };
@@ -12594,18 +12594,18 @@ ${err.toString()}`);
     if (yDomFragment instanceof YXmlElement) {
       const yDomAttrs = yDomFragment.getAttributes();
       const pAttrs = pNode.attrs;
-      for (const key in pAttrs) {
-        if (pAttrs[key] !== null) {
-          if (yDomAttrs[key] !== pAttrs[key] && key !== "ychange") {
-            yDomFragment.setAttribute(key, pAttrs[key]);
+      for (const key2 in pAttrs) {
+        if (pAttrs[key2] !== null) {
+          if (yDomAttrs[key2] !== pAttrs[key2] && key2 !== "ychange") {
+            yDomFragment.setAttribute(key2, pAttrs[key2]);
           }
         } else {
-          yDomFragment.removeAttribute(key);
+          yDomFragment.removeAttribute(key2);
         }
       }
-      for (const key in yDomAttrs) {
-        if (pAttrs[key] === void 0) {
-          yDomFragment.removeAttribute(key);
+      for (const key2 in yDomAttrs) {
+        if (pAttrs[key2] === void 0) {
+          yDomFragment.removeAttribute(key2);
         }
       }
     }
@@ -12917,9 +12917,9 @@ ${err.toString()}`);
         if (Object.keys(attrs).length) {
           response.attrs = attrs;
         }
-        const children2 = item.toArray();
-        if (children2.length) {
-          response.content = children2.map(serialize).flat();
+        const children = item.toArray();
+        if (children.length) {
+          response.content = children.map(serialize).flat();
         }
       } else {
         unexpectedCase();
@@ -12979,6 +12979,640 @@ ${err.toString()}`);
       output[chunk] = `${encodedPairs[combined >> 4]}${alphabet[(combined & 15) << 2]}=`;
     }
     return output.join("");
+  }
+
+  // src/text-alignment.js
+  var maximumComparedPairs = 1e6;
+  var maximumCandidates = 64;
+  var maximumSearchedRange = 2e3;
+  function origins(before, after, caret = null) {
+    if (isEqual(before, after)) return Array.from(after, (_, index) => ({ from: [index] }));
+    if (caret === null) return anyEditOrigins(before, after);
+    const suffix = after.length - caret;
+    const limit = Math.min(caret, before.length - suffix);
+    if (limit < 0 || sharedSuffix(before, after, suffix) < suffix) return anyEditOrigins(before, after);
+    return replacementOrigins(before.length, after.length, sharedPrefix(before, after, limit), suffix);
+  }
+  function itemOrigins(before, after) {
+    if (isEqual(before, after)) return after.map((_, index) => ({ from: [index] }));
+    if (before.length * after.length > maximumComparedPairs) return singleEditOrigins(before, after);
+    const { candidates, skips } = commonSubsequence(before, after, after.map(() => 1));
+    const places = placesOf(before);
+    const newPlaces = placesOf(after);
+    return candidates.map((from2, index) => {
+      if (from2.length === 0 || skips[index]) return null;
+      const copies = places.get(after[index]);
+      if (copies.length === newPlaces.get(after[index]).length) return { from: from2 };
+      return copies.length > maximumCandidates ? null : { from: copies };
+    });
+  }
+  function placesOf(items) {
+    const result = /* @__PURE__ */ new Map();
+    items.forEach((item, index) => {
+      if (!result.has(item)) result.set(item, []);
+      result.get(item).push(index);
+    });
+    return result;
+  }
+  function replacementOrigins(beforeLength, afterLength, prefix, suffix) {
+    const shift = beforeLength - afterLength;
+    const right = beforeLength - suffix;
+    const inserted = { left: prefix - 1, right, replaced: right - prefix };
+    return Array.from({ length: afterLength }, (_, index) => {
+      if (index < prefix) return { from: [index] };
+      if (index >= afterLength - suffix) return { from: [index + shift] };
+      return { from: [], inserted };
+    });
+  }
+  function singleEditOrigins(before, after) {
+    const shortest = Math.min(before.length, after.length);
+    const prefix = sharedPrefix(before, after, shortest);
+    const suffix = sharedSuffix(before, after, shortest);
+    if (prefix + suffix < shortest) return replacementOrigins(before.length, after.length, prefix, suffix);
+    const added = Math.max(after.length - before.length, 0);
+    const first = shortest - suffix;
+    const last2 = prefix;
+    return added > 0 ? additionOrigins(after.length, added, first, last2) : removalOrigins(after.length, before.length - after.length, first, last2);
+  }
+  function removalOrigins(length2, removed, first, last2) {
+    return Array.from({ length: length2 }, (_, index) => {
+      if (index < first) return { from: [index] };
+      return { from: index < last2 ? [index, index + removed] : [index + removed] };
+    });
+  }
+  function additionOrigins(length2, added, first, last2) {
+    return Array.from({ length: length2 }, (_, index) => {
+      const from2 = [];
+      if (index < last2) from2.push(index);
+      if (index - added >= first) from2.push(index - added);
+      const earliest = Math.max(first, index - added + 1);
+      const latest = Math.min(last2, index);
+      if (earliest > latest) return { from: from2 };
+      return { from: from2, inserted: { left: earliest - 1, right: latest, replaced: 0 } };
+    });
+  }
+  function anyEditOrigins(before, after) {
+    return embeddedOrigins(before, after) ?? rewrittenOrigins(before, after);
+  }
+  function embeddedOrigins(before, after) {
+    if (after.length <= before.length) {
+      const positions2 = embeddings(after, before);
+      return positions2 && after.map((value, index) => originAmong(before, value, positions2.first[index], positions2.last[index]));
+    }
+    const positions = embeddings(before, after);
+    if (!positions) return null;
+    let certain = 0;
+    let certainOrSame = 0;
+    let possible = 0;
+    let possibleOrSame = 0;
+    return after.map((value, index) => {
+      while (positions.last[certain] < index) certain += 1;
+      while (positions.last[certainOrSame] <= index) certainOrSame += 1;
+      while (positions.first[possible] < index) possible += 1;
+      while (positions.first[possibleOrSame] <= index) possibleOrSame += 1;
+      const origin = originAmong(before, value, certain, possibleOrSame - 1);
+      if (!origin || certainOrSame > possible) return origin;
+      return { ...origin, inserted: { left: certainOrSame - 1, right: possible, replaced: 0 } };
+    });
+  }
+  function embeddings(part, whole) {
+    const first = [];
+    for (let index = 0; index < whole.length && first.length < part.length; index += 1) {
+      if (whole[index] === part[first.length]) first.push(index);
+    }
+    if (first.length < part.length) return null;
+    const last2 = new Array(part.length);
+    let remaining = part.length;
+    for (let index = whole.length - 1; remaining > 0; index -= 1) {
+      if (whole[index] !== part[remaining - 1]) continue;
+      remaining -= 1;
+      last2[remaining] = index;
+    }
+    return { first, last: last2 };
+  }
+  function originAmong(before, value, first, last2) {
+    if (last2 - first > maximumSearchedRange) return null;
+    const from2 = [];
+    for (let index = first; index <= last2; index += 1) {
+      if (before[index] === value) from2.push(index);
+    }
+    return { from: from2 };
+  }
+  function rewrittenOrigins(before, after) {
+    const beforeWords = words(before);
+    const afterWords = words(after);
+    if (beforeWords.length * afterWords.length > maximumComparedPairs) return singleEditOrigins(before, after);
+    const { candidates, skips } = commonSubsequence(
+      beforeWords.map((word2) => word2.key),
+      afterWords.map((word2) => word2.key),
+      afterWords.map((word2) => word2.end - word2.start)
+    );
+    const kept = [];
+    afterWords.forEach((word2, index) => {
+      if (candidates[index].length !== 1 || skips[index]) return;
+      const source = beforeWords[candidates[index][0]];
+      const last2 = kept.at(-1);
+      if (last2 && last2.end === source.start && last2.newEnd === word2.start) {
+        last2.end = source.end;
+        last2.newEnd = word2.end;
+      } else {
+        kept.push({ start: source.start, end: source.end, newStart: word2.start, newEnd: word2.end });
+      }
+    });
+    const texts = [searchable(before), searchable(after)];
+    const result = [];
+    let beforeStart = 0;
+    let afterStart = 0;
+    for (const { start, end, newStart, newEnd } of kept) {
+      addStretch(result, before.slice(beforeStart, start), after.slice(afterStart, newStart), beforeStart);
+      const starts = possibleStarts(texts, start, end);
+      for (let offset = 0; offset < end - start; offset += 1) {
+        result.push(starts && { from: starts.map((position) => position + offset) });
+      }
+      beforeStart = end;
+      afterStart = newEnd;
+    }
+    addStretch(result, before.slice(beforeStart), after.slice(afterStart), beforeStart);
+    return result;
+  }
+  function possibleStarts([before, after], start, end) {
+    const stretch = before.text.slice(before.offsets[start], before.offsets[end]);
+    const starts = occurrences(before.text, stretch);
+    if (starts.length === occurrences(after.text, stretch).length) return [start];
+    if (starts.length > maximumCandidates) return null;
+    return starts.map((offset) => before.offsets.indexOf(offset));
+  }
+  function occurrences(text2, part) {
+    const result = [];
+    for (let offset = text2.indexOf(part); offset >= 0; offset = text2.indexOf(part, offset + 1)) result.push(offset);
+    return result;
+  }
+  function searchable(points) {
+    const offsets = [0];
+    let text2 = "";
+    for (const point of points) {
+      text2 += String.fromCodePoint(point > 1114111 ? 983040 + (point - 1114112) % 65534 : point);
+      offsets.push(text2.length);
+    }
+    return { text: text2, offsets };
+  }
+  function addStretch(result, before, after, shift) {
+    const moved = /* @__PURE__ */ new Map();
+    const movedInserted = (inserted) => {
+      if (!moved.has(inserted)) {
+        const { left, right, replaced } = inserted;
+        moved.set(inserted, { left: left + shift, right: right + shift, replaced });
+      }
+      return moved.get(inserted);
+    };
+    for (const origin of stretchOrigins(before, after)) {
+      result.push(origin && {
+        from: origin.from.map((position) => position + shift),
+        ...origin.inserted && { inserted: movedInserted(origin.inserted) }
+      });
+    }
+  }
+  function stretchOrigins(before, after) {
+    if (before.length === 0 || after.length === 0) return replacementOrigins(before.length, after.length, 0, 0);
+    const embedded = embeddedOrigins(before, after);
+    if (embedded) return embedded;
+    if (before.length * after.length > maximumComparedPairs) return after.map(() => null);
+    const { candidates, skips } = commonSubsequence(before, after, after.map(() => 1));
+    const shortest = Math.min(before.length, after.length);
+    const prefix = sharedPrefix(before, after, shortest);
+    const suffix = sharedSuffix(before, after, shortest - prefix);
+    return replacementOrigins(before.length, after.length, prefix, suffix).map((origin, index) => {
+      if (origin.inserted) return origin;
+      const isCertain = candidates[index].length === 1 && !skips[index] && candidates[index][0] === origin.from[0];
+      return isCertain ? origin : null;
+    });
+  }
+  function commonSubsequence(before, after, weights) {
+    const width = after.length + 1;
+    const ending = new Float64Array((before.length + 1) * width);
+    const starting = new Float64Array((before.length + 1) * width);
+    for (let left = 0; left < before.length; left += 1) {
+      for (let right = 0; right < after.length; right += 1) {
+        const cell = (left + 1) * width + right + 1;
+        const matched = before[left] === after[right] ? ending[cell - width - 1] + weights[right] : 0;
+        ending[cell] = Math.max(ending[cell - width], ending[cell - 1], matched);
+      }
+    }
+    for (let left = before.length - 1; left >= 0; left -= 1) {
+      for (let right = after.length - 1; right >= 0; right -= 1) {
+        const cell = left * width + right;
+        const matched = before[left] === after[right] ? starting[cell + width + 1] + weights[right] : 0;
+        starting[cell] = Math.max(starting[cell + width], starting[cell + 1], matched);
+      }
+    }
+    const best = starting[0];
+    const candidates = [];
+    const skips = [];
+    for (let right = 0; right < after.length; right += 1) {
+      const from2 = [];
+      let isSkipped = false;
+      for (let left = 0; left <= before.length; left += 1) {
+        const cell = left * width + right;
+        isSkipped || (isSkipped = ending[cell] + starting[cell + 1] === best);
+        if (left < before.length && before[left] === after[right] && ending[cell] + weights[right] + starting[cell + width + 1] === best) from2.push(left);
+      }
+      candidates.push(from2);
+      skips.push(isSkipped);
+    }
+    return { candidates, skips };
+  }
+  function words(text2) {
+    const result = [];
+    let start = 0;
+    for (let index = 1; index <= text2.length; index += 1) {
+      if (index < text2.length && isWordCharacter(text2[index - 1]) && isWordCharacter(text2[index])) continue;
+      result.push({ start, end: index, key: text2.slice(start, index).join() });
+      start = index;
+    }
+    return text2.length === 0 ? [] : result;
+  }
+  function isWordCharacter(value) {
+    if (value < 128) return value >= 48 && value <= 57 || value >= 65 && value <= 90 || value >= 97 && value <= 122;
+    if (value > 1114111) return false;
+    const character = String.fromCodePoint(value);
+    return /[\p{L}\p{M}\p{N}]/u.test(character) && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(character);
+  }
+  function isEqual(left, right) {
+    return left.length === right.length && sharedPrefix(left, right, left.length) === left.length;
+  }
+  function sharedPrefix(left, right, limit) {
+    let length2 = 0;
+    while (length2 < limit && left[length2] === right[length2]) length2 += 1;
+    return length2;
+  }
+  function sharedSuffix(left, right, limit) {
+    let length2 = 0;
+    while (length2 < limit && left[left.length - length2 - 1] === right[right.length - length2 - 1]) length2 += 1;
+    return length2;
+  }
+
+  // src/native-marks.js
+  var nativeMarkAttributes = {
+    link: ["href", "internal"],
+    highlight: ["color", "colorName"],
+    textStyle: ["color"],
+    comment: ["commentId", "resolved"]
+  };
+  function isDroppedMark(mark) {
+    return isInvisibleMark(mark) || Object.keys(mark.attrs).some((key2) => isDroppedMarkAttribute(mark, key2));
+  }
+  function isInvisibleMark(mark) {
+    if (mark.type.name === "link") {
+      return !/^(https?:|mailto:|\/|#)/i.test(String(mark.attrs.href ?? ""));
+    }
+    if (mark.type.name === "highlight") {
+      return typeof mark.attrs.color !== "string" && typeof mark.attrs.colorName !== "string";
+    }
+    return false;
+  }
+  function nativeMarkKey(mark) {
+    const attributes = Object.keys(mark.attrs).filter((key2) => (mark.attrs[key2] ?? null) !== null && !isDroppedMarkAttribute(mark, key2)).sort().map((key2) => [key2, mark.attrs[key2]]);
+    return JSON.stringify([mark.type.name, attributes]);
+  }
+  function isDroppedMarkAttribute(mark, key2) {
+    const value = mark.attrs[key2];
+    if (value === null || value === void 0) return false;
+    if (mark.type.name === "link" && key2 === "internal") return value === false;
+    return !(nativeMarkAttributes[mark.type.name] ?? []).includes(key2);
+  }
+
+  // src/text-block.js
+  var InlineNodeNumbers = class {
+    constructor() {
+      this.numbers = /* @__PURE__ */ new Map();
+    }
+    numberFor(node) {
+      const key2 = JSON.stringify([node.type.name, declaredAttributes(node)]);
+      if (!this.numbers.has(key2)) this.numbers.set(key2, 1114112 + this.numbers.size);
+      return this.numbers.get(key2);
+    }
+  };
+  var TextBlock = class {
+    constructor(node, inlineNodeNumbers) {
+      this.node = node;
+      this.inlineNodeNumbers = inlineNodeNumbers;
+      this.contentOrNull = null;
+      this.id = null;
+      this.partner = null;
+      this.sources = [];
+    }
+    get points() {
+      return this.content.points;
+    }
+    get offsets() {
+      return this.content.offsets;
+    }
+    get runs() {
+      return this.content.runs;
+    }
+    /** For each point, the marks on it as the native editor shows them. */
+    get looks() {
+      return this.content.looks;
+    }
+    get nodes() {
+      return this.content.nodes;
+    }
+    /** The point at an offset counted as ProseMirror does, or null if there is none. */
+    pointAt(offset) {
+      const index = this.offsets.indexOf(offset);
+      if (index >= 0) return index;
+      return offset === this.node.content.size ? this.points.length : null;
+    }
+    /** This text with another block's text after it. */
+    followedBy(other) {
+      const shift = this.points.length;
+      const moved = /* @__PURE__ */ new Map();
+      const movedRun = (run) => {
+        if (!moved.has(run)) moved.set(run, { ...run, start: run.start + shift, end: run.end + shift });
+        return moved.get(run);
+      };
+      const movedRuns = /* @__PURE__ */ new Map();
+      return {
+        points: [...this.points, ...other.points],
+        nodes: [...this.nodes, ...other.nodes],
+        looks: [...this.looks, ...other.looks],
+        runs: [...this.runs, ...other.runs.map((runs) => {
+          if (!movedRuns.has(runs)) movedRuns.set(runs, runs.map(movedRun));
+          return movedRuns.get(runs);
+        })]
+      };
+    }
+    /** Read on first use, because most blocks of a page are untouched and never need it. */
+    get content() {
+      this.contentOrNull ?? (this.contentOrNull = readContent(this.node, this.inlineNodeNumbers));
+      return this.contentOrNull;
+    }
+  };
+  function readContent(textBlock, inlineNodeNumbers) {
+    const content = { points: [], offsets: [], runs: [], looks: [], nodes: [] };
+    let openRuns = [];
+    textBlock.forEach((node, offset) => {
+      const start = content.points.length;
+      const look = visibleLook(node);
+      if (!node.isText) {
+        openRuns = [];
+        addPoint(content, { point: inlineNodeNumbers.numberFor(node), offset, runs: openRuns, look, node });
+        return;
+      }
+      openRuns = node.marks.map((mark) => openRuns.find((run) => run.mark.eq(mark)) ?? { mark, key: nativeMarkKey(mark), start, end: start });
+      let position = offset;
+      for (const character of node.text) {
+        addPoint(content, { point: character.codePointAt(0), offset: position, runs: openRuns, look, node: null });
+        position += character.length;
+      }
+      for (const run of openRuns) run.end = content.points.length;
+    });
+    return content;
+  }
+  function addPoint(content, { point, offset, runs, look, node }) {
+    content.points.push(point);
+    content.offsets.push(offset);
+    content.runs.push(runs);
+    content.looks.push(look);
+    content.nodes.push(node);
+  }
+  function visibleLook(node) {
+    return node.marks.filter((mark) => !isInvisibleMark(mark)).map(nativeMarkKey).sort().join();
+  }
+  function nativeLook(node) {
+    if (node.isTextblock) return JSON.stringify(nativeRuns(node));
+    const parts = [];
+    node.forEach((child) => {
+      parts.push([child.type.name, nativeAttributes(child), nativeLook(child)]);
+    });
+    return JSON.stringify(parts);
+  }
+  function nativeAttributes(node) {
+    return Object.keys(node.type.attrs).map((key2) => {
+      if (key2 === "id") return null;
+      if (key2 === "textAlign" && node.attrs[key2] === "left") return null;
+      return node.attrs[key2] ?? null;
+    });
+  }
+  function nativeRuns(textBlock) {
+    const runs = [];
+    textBlock.forEach((node) => {
+      if (!node.isText) {
+        runs.push([node.type.name, declaredAttributes(node)]);
+        return;
+      }
+      const marks = visibleLook(node);
+      const previous = runs.at(-1);
+      if (previous?.length === 3 && previous[1] === marks) {
+        previous[2] += node.text;
+      } else {
+        runs.push(["text", marks, node.text]);
+      }
+    });
+    return runs;
+  }
+  function declaredAttributes(node) {
+    return Object.keys(node.type.attrs).map((key2) => node.attrs[key2] ?? null);
+  }
+  function undeclaredAttributes(node) {
+    return Object.keys(node.attrs).filter((key2) => !(key2 in node.type.attrs));
+  }
+
+  // src/block-matching.js
+  function matchTextBlocks(current, next, edit = {}) {
+    const inlineNodeNumbers = new InlineNodeNumbers();
+    const before = collectTextBlocks(current, inlineNodeNumbers);
+    const after = collectTextBlocks(next, inlineNodeNumbers);
+    identify(before, after, edit);
+    if (edit.caret && isSameSequence(before, after)) {
+      before.forEach((block, index) => pair(block, after[index]));
+    } else {
+      pairByID(before, after);
+      if (after.some((block) => !block.partner) || before.some((block) => !block.partner)) {
+        pairByOrder(before, after);
+        findSplits(after);
+        findJoins(before);
+      }
+    }
+    for (const block of after) {
+      if (block.sources.length === 0 && block.partner) {
+        block.sources = [{ text: block.partner, isWhole: true }];
+      }
+    }
+    return after;
+  }
+  function collectTextBlocks(document2, inlineNodeNumbers) {
+    const result = [];
+    document2.descendants((node) => {
+      if (node.isTextblock) result.push(new TextBlock(node, inlineNodeNumbers));
+      return !node.isTextblock;
+    });
+    return result;
+  }
+  function identify(before, after, edit) {
+    const generated = new Set(edit.generatedTextBlockIDs ?? []);
+    const renamed = new Map(Object.entries(edit.renamedTextBlockIDs ?? {}));
+    const idOf = (block) => {
+      const id2 = block.node.attrs.id ?? null;
+      return generated.has(id2) ? null : id2;
+    };
+    for (const block of before) block.id = idOf(block);
+    for (const block of after) {
+      const id2 = idOf(block);
+      block.id = renamed.get(id2) ?? id2;
+    }
+    const previousIDs = edit.previousTextBlockIDs ?? [];
+    const describesPage = previousIDs.length === before.length && before.every(({ node }, index) => (node.attrs.id ?? null) === null || node.attrs.id === previousIDs[index]);
+    if (!describesPage) return;
+    before.forEach((block, index) => {
+      if (!generated.has(previousIDs[index])) block.id ?? (block.id = previousIDs[index]);
+    });
+  }
+  function isSameSequence(before, after) {
+    return before.length === after.length && before.every((block, index) => block.id === null || block.id === after[index].id);
+  }
+  function pairByID(before, after) {
+    const beforeByID = uniqueByID(before);
+    for (const [id2, block] of uniqueByID(after)) {
+      if (beforeByID.has(id2)) pair(beforeByID.get(id2), block);
+    }
+  }
+  function uniqueByID(blocks) {
+    return uniqueByKey(blocks, blocks.map((block) => block.id), (block) => block.id === null);
+  }
+  function uniqueByKey(items, keys3, isLeftOut) {
+    const result = /* @__PURE__ */ new Map();
+    const repeated = /* @__PURE__ */ new Set();
+    items.forEach((item, index) => {
+      if (isLeftOut(item)) return;
+      if (result.has(keys3[index])) repeated.add(keys3[index]);
+      result.set(keys3[index], item);
+    });
+    for (const key2 of repeated) result.delete(key2);
+    return result;
+  }
+  function pair(source, block) {
+    source.partner = block;
+    block.partner = source;
+  }
+  function pairByOrder(before, after) {
+    const beforeIDs = new Set(before.map((block) => block.id));
+    const afterIDs = new Set(after.map((block) => block.id));
+    const key2 = (block, isBefore) => {
+      const isShared = block.id !== null && (isBefore ? afterIDs : beforeIDs).has(block.id);
+      if (isShared) return `id ${block.id}`;
+      return isBefore && block.id !== null ? `gone ${block.id}` : `look ${nativeLook(block.node)}`;
+    };
+    matchByOrder(before, after, {
+      beforeKeys: before.map((block) => key2(block, true)),
+      afterKeys: after.map((block) => key2(block, false)),
+      isTaken: (block) => Boolean(block.partner),
+      canPair: (source, block) => source.id === null && !beforeIDs.has(block.id) && (source.node.type === block.node.type || isProse(source.node) && isProse(block.node)),
+      pair,
+      chooseFrom: (sources, block) => {
+        block.sources = sources.map((source) => ({ text: source, isWhole: true }));
+        for (const source of sources) source.isAccountedFor = true;
+      }
+    });
+  }
+  function isProse(node) {
+    return node.type.name === "paragraph" || node.type.name === "heading";
+  }
+  function matchByOrder(before, after, { beforeKeys, afterKeys, isTaken, canPair, pair: pair2, chooseFrom }) {
+    const numbers = /* @__PURE__ */ new Map();
+    const number = (key2) => {
+      if (!numbers.has(key2)) numbers.set(key2, numbers.size);
+      return numbers.get(key2);
+    };
+    const itemsFrom = itemOrigins(beforeKeys.map(number), afterKeys.map(number));
+    const anchors = [];
+    after.forEach((item, index) => {
+      const origin = itemsFrom[index];
+      if (!origin || origin.inserted || origin.from.length === 0) return;
+      if (origin.from.length > 1) {
+        if (!isTaken(item)) chooseFrom(origin.from.map((position) => before[position]), item);
+        return;
+      }
+      anchors.push([origin.from[0], index]);
+      if (!isTaken(item) && !isTaken(before[origin.from[0]])) pair2(before[origin.from[0]], item);
+    });
+    const movedItems = uniqueByKey(before, beforeKeys, isTaken);
+    for (const [key2, item] of uniqueByKey(after, afterKeys, isTaken)) {
+      if (movedItems.has(key2)) pair2(movedItems.get(key2), item);
+    }
+    let beforeStart = 0;
+    let afterStart = 0;
+    for (const [beforeEnd, afterEnd] of [...anchors, [before.length, after.length]]) {
+      const removed = before.slice(beforeStart, beforeEnd).filter((item) => !isTaken(item));
+      const added = after.slice(afterStart, afterEnd).filter((item) => !isTaken(item));
+      if (removed.length === added.length) {
+        removed.forEach((item, index) => {
+          if (canPair(item, added[index])) pair2(item, added[index]);
+        });
+      } else if (removed.length > 0 && added.length > 0 && canPair(removed[0], added[0])) {
+        if (removed.length + added.length === 3 && isSplitOrJoin(removed, added)) pair2(removed[0], added[0]);
+      }
+      beforeStart = beforeEnd + 1;
+      afterStart = afterEnd + 1;
+    }
+  }
+  function isSplitOrJoin(removed, added) {
+    if (!(removed[0] instanceof TextBlock)) return false;
+    return removed.length === 1 ? isSplit(removed[0], added[0], added[1]) : isJoin(removed[0], removed[1], added[0]);
+  }
+  function findSplits(after) {
+    let shortened = null;
+    for (const block of after) {
+      if (block.partner) {
+        if (!hasSameText(block.partner, block)) shortened = block;
+        continue;
+      }
+      if (block.sources.length > 0 || !shortened || !isSplit(shortened.partner, shortened, block)) continue;
+      const source = shortened.partner;
+      shortened.sources = [{ text: source, origins: shiftedOrigins(shortened, 0) }];
+      block.sources = [{ text: source, origins: shiftedOrigins(block, source.points.length - block.points.length) }];
+      shortened = null;
+    }
+  }
+  function isSplit(source, head, tail) {
+    return head.points.length + tail.points.length <= source.points.length && startsWith(source.points, head.points) && endsWith(source.points, tail.points);
+  }
+  function findJoins(before) {
+    let extended = null;
+    for (const block of before) {
+      if (block.partner) {
+        if (!hasSameText(block, block.partner)) extended = block;
+        continue;
+      }
+      if (block.isAccountedFor || !extended || !isJoin(extended, block, extended.partner)) continue;
+      const joined = extended.partner;
+      joined.sources = [{
+        text: extended.followedBy(block),
+        origins: replacementOrigins(
+          extended.points.length + block.points.length,
+          joined.points.length,
+          extended.points.length,
+          block.points.length
+        )
+      }];
+      extended = null;
+    }
+  }
+  function isJoin(head, tail, joined) {
+    return tail.points.length > 0 && joined.points.length >= head.points.length + tail.points.length && startsWith(joined.points, head.points) && endsWith(joined.points, tail.points);
+  }
+  function shiftedOrigins(block, shift) {
+    return block.points.map((_, index) => ({ from: [index + shift] }));
+  }
+  function hasSameText(left, right) {
+    return left.points.length === right.points.length && startsWith(left.points, right.points);
+  }
+  function startsWith(points, start) {
+    return start.every((point, index) => point === points[index]);
+  }
+  function endsWith(points, end) {
+    const shift = points.length - end.length;
+    return end.every((point, index) => point === points[index + shift]);
   }
 
   // src/schema.js
@@ -13197,10 +13831,10 @@ ${err.toString()}`);
   };
   function strictMappingFor(fragment) {
     const meta = { mapping: /* @__PURE__ */ new Map(), isOMark: /* @__PURE__ */ new Map() };
-    const children2 = mappedChildren(fragment, meta);
+    const children = mappedChildren(fragment, meta);
     return {
       ...meta,
-      doc: schema.topNodeType.create(null, Fragment.fromArray(children2))
+      doc: schema.topNodeType.create(null, Fragment.fromArray(children))
     };
   }
   function nodeFromNativeJSON(document2) {
@@ -13252,11 +13886,11 @@ ${err.toString()}`);
     });
   }
   function mappedMarks(attributes, meta) {
-    return Object.keys(attributes ?? {}).map((key) => {
-      const name = hashedMarkName.exec(key)?.[1] ?? key;
+    return Object.keys(attributes ?? {}).map((key2) => {
+      const name = hashedMarkName.exec(key2)?.[1] ?? key2;
       if (!schema.marks[name]) throw new UnsupportedContentError([name]);
-      if (name !== key) meta.isOMark.set(schema.marks[name], true);
-      return markWithAttributes(schema.marks[name], attributes[key]);
+      if (name !== key2) meta.isOMark.set(schema.marks[name], true);
+      return markWithAttributes(schema.marks[name], attributes[key2]);
     });
   }
   function markWithAttributes(type, attributes) {
@@ -13279,308 +13913,423 @@ ${err.toString()}`);
     }
   }
   function hasUndeclaredAttributes(type, attributes) {
-    for (const key in attributes) {
-      if (!(key in type.attrs) && attributes[key] !== null) return true;
+    for (const key2 in attributes) {
+      if (!(key2 in type.attrs) && attributes[key2] !== null) return true;
     }
     return false;
   }
   function assignUndeclaredAttributes(target, attributes) {
-    for (const key in attributes) {
-      if (!(key in target) && attributes[key] !== null && attributes[key] !== void 0) {
-        target[key] = attributes[key];
+    for (const key2 in attributes) {
+      if (!(key2 in target) && attributes[key2] !== null && attributes[key2] !== void 0) {
+        target[key2] = attributes[key2];
       }
     }
   }
 
-  // src/content-preservation.js
-  var nativeMarkAttributes = {
-    link: ["href", "internal"],
-    highlight: ["color", "colorName"],
-    textStyle: ["color"],
-    comment: ["commentId", "resolved"]
-  };
-  function preserveContent(current, next) {
-    if (!hasDroppedContent(current)) return;
-    const matches = { textBlocks: /* @__PURE__ */ new Set(), unchanged: /* @__PURE__ */ new Set() };
-    matchNodes(current, next, matches);
-    preserveMovedTextBlocks(current, next, matches.textBlocks);
-    preserveRemainingMarks(current, next, matches.unchanged);
-  }
-  function hasDroppedContent(node) {
-    if (hasUndeclaredAttributes2(node)) return true;
-    if (node.isText) return node.marks.some(isDroppedMark);
-    return someChild(node, hasDroppedContent);
-  }
-  function hasUndeclaredAttributes2(node) {
-    return undeclaredAttributes(node).length > 0;
-  }
-  function undeclaredAttributes(node) {
-    return Object.keys(node.attrs).filter((key) => !(key in node.type.attrs));
-  }
-  function isDroppedMark(mark) {
-    return isInvisibleMark(mark) || Object.keys(mark.attrs).some((key) => isDroppedMarkAttribute(mark, key));
-  }
-  function isDroppedMarkAttribute(mark, key) {
-    const value = mark.attrs[key];
-    if (value === null || value === void 0) return false;
-    if (mark.type.name === "link" && key === "internal") return value === false;
-    return !(nativeMarkAttributes[mark.type.name] ?? []).includes(key);
-  }
-  function isInvisibleMark(mark) {
-    if (mark.type.name === "link") {
-      return !/^(https?:|mailto:|\/|#)/i.test(String(mark.attrs.href ?? ""));
-    }
-    if (mark.type.name === "highlight") {
-      return typeof mark.attrs.color !== "string" && typeof mark.attrs.colorName !== "string";
-    }
-    return false;
-  }
-  function matchNodes(current, next, matches, isUnchanged = false) {
-    if (current.type === next.type) preserveNodeAttributes(current, next);
-    if (current.isTextblock && next.isTextblock) {
-      matches.textBlocks.add(current).add(next);
-      if (isUnchanged) {
-        next.content = current.content;
-        matches.unchanged.add(next);
-      } else {
-        preserveInlineContent(current, next);
-      }
+  // src/mark-preservation.js
+  function preserveInlineContent(block, caret) {
+    if (block.sources.length === 0) return;
+    const [{ text: text2, isWhole }] = block.sources;
+    if (block.sources.length === 1 && isWhole && looksSame(text2.node, block.node)) {
+      block.node.content = text2.node.content;
       return;
     }
-    const currentChildren = children(current);
-    const nextChildren = children(next);
-    const match2 = (left, right, isUnchanged2) => matchNodes(left, right, matches, isUnchanged2);
-    while (currentChildren.length && nextChildren.length && looksSame(currentChildren[0], nextChildren[0])) {
-      match2(currentChildren.shift(), nextChildren.shift(), true);
-    }
-    while (currentChildren.length && nextChildren.length && looksSame(currentChildren.at(-1), nextChildren.at(-1))) {
-      match2(currentChildren.pop(), nextChildren.pop(), true);
-    }
-    const nextByID = nodesByID(nextChildren);
-    const currentByID = nodesByID(currentChildren);
-    for (const [id2, currentNode] of currentByID) {
-      const nextNode = nextByID.get(id2);
-      if (!nextNode) continue;
-      match2(currentNode, nextNode);
-      currentChildren.splice(currentChildren.indexOf(currentNode), 1);
-      nextChildren.splice(nextChildren.indexOf(nextNode), 1);
-    }
-    for (const type of new Set(currentChildren.map((node) => node.type))) {
-      const removed = currentChildren.filter((node) => node.type === type);
-      const added = nextChildren.filter((node) => node.type === type);
-      if (removed.length === added.length) {
-        removed.forEach((node, index) => match2(node, added[index]));
-      } else if (added.length > 0) {
-        requireNoLostAttributes(removed, added);
-      }
-    }
+    if (!block.sources.some((source) => hasDroppedInlineContent(source.text))) return;
+    const histories = block.sources.map((source) => ({
+      text: source.text,
+      origins: likelyOrigins(source.text, block, source.origins ?? origins(source.text.points, block.points, caret))
+    }));
+    preserveInlineAttributes(block, histories);
+    preserveMarks(block, histories);
   }
-  function nodesByID(nodes) {
-    const result = /* @__PURE__ */ new Map();
-    const repeated = /* @__PURE__ */ new Set();
-    for (const node of nodes) {
-      const id2 = node.attrs.id;
-      if (id2 === null || id2 === void 0) continue;
-      if (result.has(id2)) repeated.add(id2);
-      result.set(id2, node);
-    }
-    for (const id2 of repeated) result.delete(id2);
-    return result;
-  }
-  function requireNoLostAttributes(removed, added) {
-    const remaining = countedAttributes(added);
-    for (const [key, count] of countedAttributes(removed)) {
-      if ((remaining.get(key) ?? 0) < count) {
-        throw new UnsupportedContentError([JSON.parse(key).slice(0, 2).join(".")]);
-      }
-    }
-  }
-  function countedAttributes(nodes) {
-    const counts = /* @__PURE__ */ new Map();
-    const visit = (node) => {
-      for (const name of undeclaredAttributes(node)) {
-        const key = JSON.stringify([node.type.name, name, node.attrs[name]]);
-        counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-      node.forEach(visit);
-    };
-    nodes.forEach(visit);
-    return counts;
+  function likelyOrigins(text2, block, history) {
+    return history.map((origin, index) => {
+      if (!origin || origin.from.length < 2) return origin;
+      const from2 = origin.from.filter((position) => text2.looks[position] === block.looks[index]);
+      return from2.length > 0 ? { ...origin, from: from2 } : origin;
+    });
   }
   function looksSame(current, next) {
-    if (current.type !== next.type || !hasSameNativeAttributes(current, next)) return false;
-    if (current.isTextblock) {
-      return current.content.eq(next.content) || JSON.stringify(nativeRuns(current)) === JSON.stringify(nativeRuns(next));
-    }
-    if (current.childCount !== next.childCount) return false;
-    return children(current).every((child, index) => looksSame(child, next.child(index)));
+    return current.content.eq(next.content) || nativeLook(current) === nativeLook(next);
   }
-  function hasSameNativeAttributes(current, next) {
-    return Object.keys(current.type.attrs).every((key) => {
-      const left = current.attrs[key] ?? null;
-      const right = next.attrs[key] ?? null;
-      if (key === "id" && left === null) return true;
-      if (key === "textAlign" && (left ?? "left") === (right ?? "left")) return true;
-      return left === right || JSON.stringify(left) === JSON.stringify(right);
-    });
+  function hasDroppedInlineContent(text2) {
+    return text2.nodes.some((node) => node && undeclaredAttributes(node).length > 0) || text2.runs.some((runs) => runs.some((run) => isDroppedMark(run.mark)));
   }
-  function nativeRuns(textBlock) {
-    const runs = [];
-    textBlock.forEach((node) => {
-      if (!node.isText) {
-        runs.push([node.type.name, declaredAttributes(node)]);
+  function preserveMarks(block, histories) {
+    const continuedRuns = /* @__PURE__ */ new Map();
+    const continuedRunFor = (key2) => {
+      if (!continuedRuns.has(key2)) continuedRuns.set(key2, rememberingLast(continuedRun(key2)));
+      return continuedRuns.get(key2);
+    };
+    const pieces = [];
+    let index = 0;
+    block.node.forEach((child) => {
+      if (!child.isText) {
+        pieces.push(child);
+        index += 1;
         return;
       }
-      const marks = node.marks.filter((mark) => !isInvisibleMark(mark)).map(nativeMarkKey).sort().join();
-      const previous = runs.at(-1);
-      if (previous?.length === 3 && previous[1] === marks) {
-        previous[2] += node.text;
-      } else {
-        runs.push(["text", marks, node.text]);
+      const visibleMarks = child.marks.filter((mark) => !isDroppedMark(mark)).map((mark) => ({ mark, key: nativeMarkKey(mark), findForNew: continuedRunFor(nativeMarkKey(mark)) }));
+      let start = 0;
+      let offset = 0;
+      let marks = null;
+      for (const character of child.text) {
+        const nextMarks = marksAt(block, child, visibleMarks, histories, index);
+        if (marks !== null && !Mark.sameSet(marks, nextMarks)) {
+          pieces.push(child.cut(start, offset).mark(marks));
+          start = offset;
+        }
+        marks = nextMarks;
+        offset += character.length;
+        index += 1;
       }
+      pieces.push(child.cut(start).mark(marks));
     });
-    return runs;
+    block.node.content = Fragment.fromArray(joiningEqualText(pieces));
   }
-  function declaredAttributes(node) {
-    return Object.keys(node.type.attrs).map((key) => node.attrs[key] ?? null);
-  }
-  function nativeMarkKey(mark) {
-    const attributes = Object.keys(mark.attrs).filter((key) => (mark.attrs[key] ?? null) !== null && !isDroppedMarkAttribute(mark, key)).sort().map((key) => [key, mark.attrs[key]]);
-    return JSON.stringify([mark.type.name, attributes]);
-  }
-  function preserveNodeAttributes(current, next) {
-    const missing = undeclaredAttributes(current).filter((key) => (next.attrs[key] ?? null) === null);
-    if (missing.length === 0) return;
-    next.attrs = Object.assign(/* @__PURE__ */ Object.create(null), next.attrs);
-    for (const key of missing) next.attrs[key] = current.attrs[key];
-  }
-  function preserveInlineContent(current, next) {
-    const ranges = [];
-    current.forEach((node, offset) => {
-      if (!node.isText) {
-        if (hasUndeclaredAttributes2(node)) ranges.push({ from: offset, to: offset + 1, node });
-        return;
-      }
-      for (const mark of node.marks.filter(isDroppedMark)) {
-        ranges.push({ from: offset, to: offset + node.nodeSize, mark });
-      }
-    });
-    if (ranges.length === 0) return;
-    const moved = movedRange(inlineText(current), inlineText(next));
-    for (const { from: from2, to, node, mark } of ranges) {
-      const start = moved.start(from2);
-      const end = moved.end(to);
-      if (start >= end) continue;
-      if (node) {
-        preserveInlineNodeAttributes(node, next, start);
-      } else if (isInvisibleMark(mark)) {
-        addMark(mark, next, start, end);
-      } else {
-        const key = nativeMarkKey(mark);
-        replaceMarks(next, (candidate, child, offset) => candidate === key && offset < end && offset + child.nodeSize > start ? mark : void 0);
+  function marksAt(block, child, visibleMarks, histories, index) {
+    let marks = child.marks;
+    for (const { mark, key: key2, findForNew } of visibleMarks) {
+      const original = sharedMark(histories, index, (runs) => runs.find((run) => run.key === key2), findForNew);
+      if (original && !original.eq(mark)) {
+        marks = marks.map((other) => other === mark ? original : other);
       }
     }
+    for (const hidden of hiddenMarks(histories, index)) {
+      if (!block.node.type.allowsMarkType(hidden.type)) continue;
+      if (marks.some((mark) => mark.type === hidden.type)) continue;
+      marks = hidden.addToSet(marks);
+    }
+    return marks;
   }
-  function inlineText(textBlock) {
-    let text2 = "";
-    textBlock.forEach((node) => {
-      text2 += node.isText ? node.text : "\uFFFC".repeat(node.nodeSize);
-    });
-    return text2;
+  function hiddenMarks(histories, index) {
+    const [{ text: text2, origins: history }] = histories;
+    const origin = history[index];
+    if (!origin) return [];
+    const position = origin.from[0] ?? origin.inserted.left;
+    return (text2.runs[position] ?? []).filter((run) => isInvisibleMark(run.mark)).map((run) => sharedMark(
+      histories,
+      index,
+      (runs) => runs.find((other) => other.mark.eq(run.mark)),
+      surroundingRun(run.mark)
+    )).filter(Boolean);
   }
-  function movedRange(before, after) {
-    const shortest = Math.min(before.length, after.length);
-    let prefix = 0;
-    while (prefix < shortest && before[prefix] === after[prefix]) prefix += 1;
-    let suffix = 0;
-    while (suffix < shortest - prefix && before[before.length - suffix - 1] === after[after.length - suffix - 1]) suffix += 1;
-    const editEnd = before.length - suffix;
-    const shift = after.length - before.length;
-    return {
-      start: (position) => {
-        if (position < prefix) return position;
-        return position >= editEnd ? position + shift : editEnd + shift;
-      },
-      end: (position) => {
-        if (position <= prefix) return position;
-        return position >= editEnd ? position + shift : prefix;
+  function sharedMark(histories, index, find2, findForNew) {
+    let result = null;
+    for (const { text: text2, origins: history } of histories) {
+      const origin = history[index];
+      if (!origin) return null;
+      const runs = origin.from.map((position) => find2(text2.runs[position]));
+      if (origin.inserted) runs.push(findForNew(text2, origin.inserted));
+      for (const run of runs) {
+        if (!run || result && !result.eq(run.mark)) return null;
+        result = run.mark;
       }
+    }
+    return result;
+  }
+  function surroundingRun(mark) {
+    return (text2, { left, right }) => text2.runs[left]?.find((run) => run.mark.eq(mark) && run.end > right);
+  }
+  function continuedRun(key2) {
+    return (text2, { left, right, replaced }) => {
+      const find2 = (first, last2) => text2.runs[first]?.find((run) => run.key === key2 && run.end > last2);
+      if (replaced === 0 && right > left + 1) return find2(Math.max(left, 0), right - 1);
+      const runs = runsBetween(text2, left + 1, right).filter((run) => run.key === key2);
+      if (runs.length > 0) return runs.every((run) => run.mark.eq(runs[0].mark)) ? runs[0] : void 0;
+      return find2(left, left) ?? find2(right, right);
     };
   }
-  function preserveInlineNodeAttributes(node, textBlock, position) {
-    textBlock.forEach((child, offset) => {
-      if (offset === position && child.type === node.type) preserveNodeAttributes(node, child);
-    });
+  function rememberingLast(find2) {
+    let last2 = null;
+    return (text2, inserted) => {
+      if (last2?.inserted !== inserted || last2.text !== text2) last2 = { text: text2, inserted, run: find2(text2, inserted) };
+      return last2.run;
+    };
   }
-  function addMark(mark, textBlock, start, end) {
-    const pieces = [];
-    textBlock.forEach((child, offset) => {
-      const from2 = Math.max(start - offset, 0);
-      const to = Math.min(end - offset, child.nodeSize);
-      if (!child.isText || from2 >= to || child.marks.some((other) => other.type === mark.type)) {
-        pieces.push(child);
+  function runsBetween(text2, start, end) {
+    const result = /* @__PURE__ */ new Set();
+    for (let position = start; position < end; ) {
+      const runs = text2.runs[position];
+      for (const run of runs) result.add(run);
+      position = Math.max(position + 1, ...runs.length > 0 ? [Math.min(...runs.map((run) => run.end))] : []);
+    }
+    return [...result];
+  }
+  function joiningEqualText(nodes) {
+    const result = [];
+    for (const node of nodes) {
+      const last2 = result.at(-1);
+      if (last2?.isText && node.isText && Mark.sameSet(last2.marks, node.marks)) {
+        result[result.length - 1] = last2.withText(last2.text + node.text);
+      } else {
+        result.push(node);
+      }
+    }
+    return result;
+  }
+  function preserveInlineAttributes(block, histories) {
+    const unplaced = [];
+    const placed = /* @__PURE__ */ new Set();
+    block.nodes.forEach((node, index) => {
+      if (!node) return;
+      const candidates = histories.flatMap(({ text: text2, origins: history }) => {
+        const origin = history[index];
+        if (!origin) return [null];
+        return [...origin.from.map((position) => text2.nodes[position]), ...origin.inserted ? [null] : []];
+      });
+      if (candidates.every((candidate) => candidate === null)) {
+        unplaced.push(node);
         return;
       }
-      if (from2 > 0) pieces.push(child.cut(0, from2));
-      pieces.push(child.cut(from2, to).mark(mark.addToSet(child.marks)));
-      if (to < child.nodeSize) pieces.push(child.cut(to));
+      for (const candidate of candidates) placed.add(candidate);
+      const [first] = candidates;
+      if (!candidates.every((candidate) => hasSameUndeclaredAttributes(candidate, first))) refuse(candidates);
+      assignMissingAttributes(first, node);
     });
-    textBlock.content = Fragment.fromArray(pieces);
-  }
-  function replaceMarks(textBlock, find2) {
-    textBlock.forEach((child, offset) => {
-      if (!child.isText || child.marks.length === 0) return;
-      let isChanged = false;
-      const marks = child.marks.map((mark) => {
-        const replacement = isDroppedMark(mark) ? void 0 : find2(nativeMarkKey(mark), child, offset);
-        isChanged || (isChanged = Boolean(replacement));
-        return replacement ?? mark;
-      });
-      if (isChanged) child.marks = marks;
-    });
-  }
-  function preserveMovedTextBlocks(current, next, matchedTextBlocks) {
-    const currentByID = nodesByID(textBlocks(current));
-    for (const [id2, nextBlock] of nodesByID(textBlocks(next))) {
-      const currentBlock = currentByID.get(id2);
-      if (!currentBlock || matchedTextBlocks.has(currentBlock) || matchedTextBlocks.has(nextBlock)) continue;
-      if (currentBlock.type === nextBlock.type) preserveNodeAttributes(currentBlock, nextBlock);
-      preserveInlineContent(currentBlock, nextBlock);
+    const removed = histories[0].text.nodes.filter((node) => node && !placed.has(node));
+    for (const type of new Set(removed.map((node) => node.type))) {
+      const old = removed.filter((node) => node.type === type);
+      const added = unplaced.filter((node) => node.type === type);
+      if (old.length === 1 && added.length === 1) {
+        assignMissingAttributes(old[0], added[0]);
+      } else if (added.length > 0) {
+        refuseIfUndeclared(old);
+      }
     }
   }
-  function preserveRemainingMarks(current, next, unchanged) {
-    const marks = /* @__PURE__ */ new Map();
-    for (const textBlock of textBlocks(current)) {
-      textBlock.forEach((node) => {
-        for (const mark of node.marks.filter(isDroppedMark)) {
-          const key = nativeMarkKey(mark);
-          if (!marks.has(key)) marks.set(key, mark);
-        }
-      });
+  function hasSameUndeclaredAttributes(left, right) {
+    const values = (node) => node === null ? "[]" : JSON.stringify(undeclaredAttributes(node).sort().map((key2) => [key2, node.attrs[key2]]));
+    return values(left) === values(right);
+  }
+  function assignMissingAttributes(source, node) {
+    if (!source || source.type !== node.type) return;
+    const missing = undeclaredAttributes(source).filter((key2) => (node.attrs[key2] ?? null) === null);
+    if (missing.length === 0) return;
+    node.attrs = Object.assign(/* @__PURE__ */ Object.create(null), node.attrs);
+    for (const key2 of missing) node.attrs[key2] = source.attrs[key2];
+  }
+  function refuseIfUndeclared(nodes) {
+    if (nodes.some((node) => node && undeclaredAttributes(node).length > 0)) refuse(nodes);
+  }
+  function refuse(nodes) {
+    const names = nodes.filter(Boolean).flatMap((node) => undeclaredAttributes(node).map((key2) => `${node.type.name}.${key2}`));
+    throw new UnsupportedContentError([...new Set(names)].sort());
+  }
+
+  // src/attribute-preservation.js
+  function preserveBlockAttributes(current, next, textBlocks2) {
+    if (!hasUndeclaredBlockAttributes(current)) return;
+    const origins2 = /* @__PURE__ */ new Map();
+    for (const block of textBlocks2) {
+      if (block.partner) origins2.set(block.node, block.partner.node);
     }
-    if (marks.size === 0) return;
-    for (const textBlock of textBlocks(next)) {
-      if (!unchanged.has(textBlock)) replaceMarks(textBlock, (key) => marks.get(key));
-    }
+    assignMissingAttributes(current, next);
+    matchChildren([current], [next], origins2);
   }
-  function textBlocks(node) {
-    const result = [];
-    node.descendants((child) => {
-      if (child.isTextblock) result.push(child);
-      return !child.isTextblock;
-    });
-    return result;
-  }
-  function children(node) {
-    const result = [];
-    node.forEach((child) => result.push(child));
-    return result;
-  }
-  function someChild(node, predicate) {
+  function hasUndeclaredBlockAttributes(node) {
+    if (!node.isInline && undeclaredAttributes(node).length > 0) return true;
+    if (node.isTextblock) return false;
     for (let index = 0; index < node.childCount; index += 1) {
-      if (predicate(node.child(index))) return true;
+      if (hasUndeclaredBlockAttributes(node.child(index))) return true;
     }
     return false;
+  }
+  function matchChildren(currentParents, nextParents, origins2) {
+    const before = childrenOf(currentParents);
+    const after = childrenOf(nextParents);
+    if (before.length === 0 || after.length === 0) return;
+    const groups = groupByText(before, after, origins2);
+    for (const group of groups) {
+      assignWithinGroup(group);
+      matchChildren(group.before.map((item) => item.node), group.after.map((item) => item.node), origins2);
+    }
+    matchWithoutText(before, after, origins2);
+  }
+  function childrenOf(parents) {
+    return parents.flatMap((parent) => {
+      const items = [];
+      if (!parent.isTextblock) parent.forEach((node) => items.push({ node, partner: null, group: null }));
+      return items;
+    });
+  }
+  function groupByText(before, after, origins2) {
+    const ownerOf = /* @__PURE__ */ new Map();
+    for (const item of before) forEachTextBlock(item.node, (block) => ownerOf.set(block, item));
+    const groups = /* @__PURE__ */ new Set();
+    for (const item of after) {
+      forEachTextBlock(item.node, (block) => {
+        const source = ownerOf.get(origins2.get(block));
+        if (!source) return;
+        const group = mergedGroup(groups, source, item);
+        if (source.node.type !== item.node.type) return;
+        const shared = group.shared.get(source) ?? /* @__PURE__ */ new Map();
+        shared.set(item, (shared.get(item) ?? 0) + 1);
+        group.shared.set(source, shared);
+      });
+    }
+    return groups;
+  }
+  function mergedGroup(groups, source, item) {
+    if (source.group && source.group === item.group) return source.group;
+    const parts = [source.group ?? newGroup([source], []), item.group ?? newGroup([], [item])].sort((left, right) => size2(right) - size2(left));
+    const [group, other] = parts;
+    for (const member of other.before) group.before.push(member);
+    for (const member of other.after) group.after.push(member);
+    for (const [key2, value] of other.shared) group.shared.set(key2, value);
+    for (const member of [...other.before, ...other.after, source, item]) member.group = group;
+    groups.delete(other);
+    groups.add(group);
+    return group;
+  }
+  function newGroup(before, after) {
+    return { before, after, shared: /* @__PURE__ */ new Map() };
+  }
+  function size2(group) {
+    return group.before.length + group.after.length;
+  }
+  function assignWithinGroup(group) {
+    const bestAfter = new Map(group.before.map((item) => [item, most(group.shared.get(item))]));
+    const sharedByAfter = new Map(group.after.map((item) => [item, /* @__PURE__ */ new Map()]));
+    for (const [source, shared] of group.shared) {
+      for (const [item, count] of shared) sharedByAfter.get(item).set(source, count);
+    }
+    const owners = /* @__PURE__ */ new Map();
+    for (const item of group.after) {
+      const source = most(sharedByAfter.get(item));
+      if (source && (bestAfter.get(source) === item || sharedByAfter.get(item).size === 1)) {
+        owners.set(item, source);
+        assignMissingAttributes(source.node, item.node);
+      }
+    }
+    const assigned = new Set(owners.values());
+    refuseIfUndeclared([...group.shared.keys()].filter((source) => !assigned.has(source)).map((source) => source.node));
+  }
+  function most(counts) {
+    let best = null;
+    let highest = 0;
+    for (const [key2, count] of counts ?? []) {
+      if (count > highest) [best, highest] = [key2, count];
+      else if (count === highest) best = null;
+    }
+    return best;
+  }
+  function matchWithoutText(before, after, origins2) {
+    const beforeKeys = before.map((item, index) => item.group ? `text ${index}` : key(item.node));
+    const groupPosition = /* @__PURE__ */ new Map();
+    before.forEach((item, index) => {
+      if (item.group && !groupPosition.has(item.group)) groupPosition.set(item.group, index);
+    });
+    const usedGroups = /* @__PURE__ */ new Set();
+    const afterKeys = after.map((item, index) => {
+      if (!item.group) return key(item.node);
+      if (usedGroups.has(item.group)) return `new ${index}`;
+      usedGroups.add(item.group);
+      return `text ${groupPosition.get(item.group)}`;
+    });
+    matchByOrder(before, after, {
+      beforeKeys,
+      afterKeys,
+      isTaken: (item) => Boolean(item.group || item.partner),
+      canPair: (source, item) => source.node.type === item.node.type && (source.node.attrs.id ?? null) === (item.node.attrs.id ?? source.node.attrs.id ?? null),
+      pair: (source, item) => {
+        source.partner = item;
+        item.partner = source;
+        assignMissingAttributes(source.node, item.node);
+        matchChildren([source.node], [item.node], origins2);
+      },
+      chooseFrom: (sources, item) => {
+        const values = new Set(sources.map((source) => JSON.stringify(attributesInside(source.node))));
+        if (values.size > 1) refuseIfUndeclared(sources.map((source) => source.node));
+        assignMissingAttributes(sources[0].node, item.node);
+        matchChildren([sources[0].node], [item.node], origins2);
+        for (const source of sources) source.partner = item;
+        item.partner = sources[0];
+      }
+    });
+    for (const type of new Set(before.map((item) => item.node.type))) {
+      const isLeft = (item) => !item.group && !item.partner && item.node.type === type;
+      if (after.some(isLeft)) refuseIfUndeclared(before.filter(isLeft).map((item) => item.node));
+    }
+  }
+  function key(node) {
+    const id2 = node.isTextblock ? null : node.attrs.id ?? null;
+    return id2 !== null ? `${node.type.name} ${id2}` : JSON.stringify([node.type.name, nativeAttributes(node), nativeLook(node)]);
+  }
+  function attributesInside(node) {
+    const result = [undeclaredAttributes(node).sort().map((name) => [name, node.attrs[name]])];
+    node.forEach((child) => result.push(attributesInside(child)));
+    return result;
+  }
+  function forEachTextBlock(node, action) {
+    if (node.isTextblock) {
+      action(node);
+      return;
+    }
+    node.descendants((child) => {
+      if (child.isTextblock) action(child);
+      return !child.isTextblock;
+    });
+  }
+
+  // src/content-preservation.js
+  function preserveContent(current, next, edit) {
+    if (!hasDroppedContent(current)) return false;
+    const textBlocks2 = matchTextBlocks(current, next, edit);
+    preserveBlockAttributes(current, next, textBlocks2);
+    for (const block of textBlocks2) {
+      const isEdited = edit?.caret && block.node.attrs.id === edit.caret.textBlockID;
+      preserveInlineContent(block, isEdited ? block.pointAt(edit.caret.offset) : null);
+    }
+    return true;
+  }
+  function hasDroppedContent(node) {
+    if (undeclaredAttributes(node).length > 0) return true;
+    if (node.isText) return node.marks.some(isDroppedMark);
+    for (let index = 0; index < node.childCount; index += 1) {
+      if (hasDroppedContent(node.child(index))) return true;
+    }
+    return false;
+  }
+
+  // src/fragment-update.js
+  function updateFragment(ydoc, fragment, next, mappingState, { origin, verifiesMarks }) {
+    const target = { transact: (operation) => ydoc.transact(operation, origin) };
+    ydoc.transact(() => {
+      updateYFragment(target, fragment, next, mappingState);
+      const texts = verifiesMarks ? textsWithOtherMarks(fragment, next) : [];
+      if (texts.length === 0) return;
+      for (const text2 of texts) {
+        const keys3 = text2.toDelta().flatMap((run) => Object.keys(run.attributes ?? {}));
+        text2.format(0, text2.length, Object.fromEntries(keys3.map((key2) => [key2, null])));
+      }
+      updateYFragment(target, fragment, next, strictMappingFor(fragment));
+    }, origin);
+  }
+  function textsWithOtherMarks(parent, node) {
+    const groups = [];
+    node.forEach((child) => {
+      if (child.isText && Array.isArray(groups.at(-1))) groups.at(-1).push(child);
+      else groups.push(child.isText ? [child] : child);
+    });
+    const children = parent.toArray();
+    return groups.flatMap((group, index) => {
+      if (!Array.isArray(group)) return textsWithOtherMarks(children[index], group);
+      return hasMarksOf(children[index], group) ? [] : [children[index]];
+    });
+  }
+  function hasMarksOf(text2, nodes) {
+    const actual = mappedText(text2, { isOMark: /* @__PURE__ */ new Map() });
+    const expected = [];
+    for (const node of nodes) {
+      const last2 = expected.at(-1);
+      if (last2 && Mark.sameSet(last2.marks, node.marks)) {
+        expected[expected.length - 1] = last2.withText(last2.text + node.text);
+      } else {
+        expected.push(node);
+      }
+    }
+    return actual.length === expected.length && actual.every((run, index) => run.eq(expected[index]));
   }
 
   // src/docmostly-crdt-runtime.js
@@ -13643,7 +14392,7 @@ ${err.toString()}`);
       };
     }
     integrateLocalChange(change) {
-      this.applyDocument(change.after.title, change.after.document, this.localOrigin);
+      this.applyDocument(change.after.title, change.after.document, this.localOrigin, change.edit);
     }
     flushPendingLocalChanges(title, document2) {
       this.applyDocument(title, document2, this.localOrigin);
@@ -13703,21 +14452,18 @@ ${err.toString()}`);
       this.snapshots = [];
       return snapshots;
     }
-    applyDocument(title, document2, origin) {
+    applyDocument(title, document2, origin, edit) {
       this.title = title;
       const mappingState = strictMappingFor(this.fragment);
       const nextDoc = nodeFromNativeJSON(normalizedDocument(document2));
-      preserveContent(mappingState.doc, nextDoc);
-      const transactionTarget = {
-        transact: (operation) => this.ydoc.transact(operation, origin)
-      };
-      updateYFragment(transactionTarget, this.fragment, nextDoc, mappingState);
+      const hasHiddenContent = preserveContent(mappingState.doc, nextDoc, edit);
+      updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, { origin, verifiesMarks: hasHiddenContent });
     }
     /** Read-only mapping for encoding and resolving selections, reused until the document changes. */
     mappingState() {
       if (!this.selectionMapping) {
         const mappingState = strictMappingFor(this.fragment);
-        this.selectionMapping = { ...mappingState, textBlocks: textBlocks2(mappingState.doc) };
+        this.selectionMapping = { ...mappingState, textBlocks: textBlocks(mappingState.doc) };
       }
       return this.selectionMapping;
     }
@@ -13731,7 +14477,7 @@ ${err.toString()}`);
     }
     return { ...document2, type: "doc" };
   }
-  function textBlocks2(inDocument) {
+  function textBlocks(inDocument) {
     const blocks = [];
     inDocument.descendants((node, position) => {
       if (isNativeTextBlock(node)) {

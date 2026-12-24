@@ -2,11 +2,11 @@ import * as Y from "yjs";
 import {
   absolutePositionToRelativePosition,
   relativePositionToAbsolutePosition,
-  updateYFragment,
   yDocToProsemirrorJSON
 } from "y-prosemirror";
 import { base64FromBytes, bytesFromBase64 } from "./base64.js";
 import { preserveContent } from "./content-preservation.js";
+import { updateFragment } from "./fragment-update.js";
 import { nodeFromNativeJSON, strictMappingFor, unsupportedContent } from "./strict-mapping.js";
 
 const fragmentName = "default";
@@ -76,7 +76,7 @@ class DocmostlyCRDTDocument {
   }
 
   integrateLocalChange(change) {
-    this.applyDocument(change.after.title, change.after.document, this.localOrigin);
+    this.applyDocument(change.after.title, change.after.document, this.localOrigin, change.edit);
   }
 
   flushPendingLocalChanges(title, document) {
@@ -146,16 +146,13 @@ class DocmostlyCRDTDocument {
     return snapshots;
   }
 
-  applyDocument(title, document, origin) {
+  applyDocument(title, document, origin, edit) {
     this.title = title;
     // updateYFragment changes the mapping it is given, so this one is never shared.
     const mappingState = strictMappingFor(this.fragment);
     const nextDoc = nodeFromNativeJSON(normalizedDocument(document));
-    preserveContent(mappingState.doc, nextDoc);
-    const transactionTarget = {
-      transact: (operation) => this.ydoc.transact(operation, origin)
-    };
-    updateYFragment(transactionTarget, this.fragment, nextDoc, mappingState);
+    const hasHiddenContent = preserveContent(mappingState.doc, nextDoc, edit);
+    updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, { origin, verifiesMarks: hasHiddenContent });
   }
 
   /** Read-only mapping for encoding and resolving selections, reused until the document changes. */

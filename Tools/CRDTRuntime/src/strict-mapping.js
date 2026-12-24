@@ -75,7 +75,8 @@ function mappedElement(element, meta) {
   return node;
 }
 
-function mappedText(text, meta) {
+/** The text nodes of a shared text, with every mark and attribute it has. */
+export function mappedText(text, meta) {
   return text.toDelta().map((run) => {
     if (typeof run.insert !== "string") throw new UnsupportedContentError(["embedded content"]);
     return schema.text(run.insert, mappedMarks(run.attributes, meta));
