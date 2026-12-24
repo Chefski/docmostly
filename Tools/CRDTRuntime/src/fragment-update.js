@@ -7,14 +7,13 @@ import { mappedText, strictMappingFor } from "./strict-mapping.js";
  *
  * updateYFragment takes a mark without attributes for equal to one that is missing. It would not
  * write a link on text that was bold before, for example when two paragraphs with the same text
- * trade places. `verifiesMarks` finds and writes those marks. Pages without hidden content keep the
- * updates they always had.
+ * trade places. This finds and writes those marks.
  */
-export function updateFragment(ydoc, fragment, next, mappingState, { origin, verifiesMarks }) {
+export function updateFragment(ydoc, fragment, next, mappingState, origin) {
   const target = { transact: (operation) => ydoc.transact(operation, origin) };
   ydoc.transact(() => {
     updateYFragment(target, fragment, next, mappingState);
-    const texts = verifiesMarks ? textsWithOtherMarks(fragment, next) : [];
+    const texts = textsWithOtherMarks(fragment, next);
     if (texts.length === 0) return;
 
     // Without any marks these texts differ from `next` in a way updateYFragment does see.

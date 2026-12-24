@@ -14274,14 +14274,13 @@ ${err.toString()}`);
 
   // src/content-preservation.js
   function preserveContent(current, next, edit) {
-    if (!hasDroppedContent(current)) return false;
+    if (!hasDroppedContent(current)) return;
     const textBlocks2 = matchTextBlocks(current, next, edit);
     preserveBlockAttributes(current, next, textBlocks2);
     for (const block of textBlocks2) {
       const isEdited = edit?.caret && block.node.attrs.id === edit.caret.textBlockID;
       preserveInlineContent(block, isEdited ? block.pointAt(edit.caret.offset) : null);
     }
-    return true;
   }
   function hasDroppedContent(node) {
     if (undeclaredAttributes(node).length > 0) return true;
@@ -14293,11 +14292,11 @@ ${err.toString()}`);
   }
 
   // src/fragment-update.js
-  function updateFragment(ydoc, fragment, next, mappingState, { origin, verifiesMarks }) {
+  function updateFragment(ydoc, fragment, next, mappingState, origin) {
     const target = { transact: (operation) => ydoc.transact(operation, origin) };
     ydoc.transact(() => {
       updateYFragment(target, fragment, next, mappingState);
-      const texts = verifiesMarks ? textsWithOtherMarks(fragment, next) : [];
+      const texts = textsWithOtherMarks(fragment, next);
       if (texts.length === 0) return;
       for (const text2 of texts) {
         const keys3 = text2.toDelta().flatMap((run) => Object.keys(run.attributes ?? {}));
@@ -14456,8 +14455,8 @@ ${err.toString()}`);
       this.title = title;
       const mappingState = strictMappingFor(this.fragment);
       const nextDoc = nodeFromNativeJSON(normalizedDocument(document2));
-      const hasHiddenContent = preserveContent(mappingState.doc, nextDoc, edit);
-      updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, { origin, verifiesMarks: hasHiddenContent });
+      preserveContent(mappingState.doc, nextDoc, edit);
+      updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, origin);
     }
     /** Read-only mapping for encoding and resolving selections, reused until the document changes. */
     mappingState() {

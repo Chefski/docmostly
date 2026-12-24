@@ -13,11 +13,11 @@ import { undeclaredAttributes } from "./text-block.js";
 // attribute that could belong to several nodes makes the edit fail rather than guess.
 
 /**
- * Returns whether the page has anything the native editor drops. `edit` holds what that editor
- * knows about the edit. See NativeEditorCRDTEditDetails.
+ * Changes `next` to include what the native editor drops. `edit` holds what that editor knows about
+ * the edit. See NativeEditorCRDTEditDetails.
  */
 export function preserveContent(current, next, edit) {
-  if (!hasDroppedContent(current)) return false;
+  if (!hasDroppedContent(current)) return;
 
   const textBlocks = matchTextBlocks(current, next, edit);
   preserveBlockAttributes(current, next, textBlocks);
@@ -25,7 +25,6 @@ export function preserveContent(current, next, edit) {
     const isEdited = edit?.caret && block.node.attrs.id === edit.caret.textBlockID;
     preserveInlineContent(block, isEdited ? block.pointAt(edit.caret.offset) : null);
   }
-  return true;
 }
 
 function hasDroppedContent(node) {

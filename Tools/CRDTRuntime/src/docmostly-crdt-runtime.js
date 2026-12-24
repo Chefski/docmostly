@@ -151,8 +151,8 @@ class DocmostlyCRDTDocument {
     // updateYFragment changes the mapping it is given, so this one is never shared.
     const mappingState = strictMappingFor(this.fragment);
     const nextDoc = nodeFromNativeJSON(normalizedDocument(document));
-    const hasHiddenContent = preserveContent(mappingState.doc, nextDoc, edit);
-    updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, { origin, verifiesMarks: hasHiddenContent });
+    preserveContent(mappingState.doc, nextDoc, edit);
+    updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, origin);
   }
 
   /** Read-only mapping for encoding and resolving selections, reused until the document changes. */

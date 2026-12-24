@@ -310,3 +310,24 @@ test("base64 helpers match Node's for every remainder and ignore stray character
   }
   assert.deepEqual(bytesFromBase64("AQ ID\n€"), Uint8Array.of(1, 2, 3));
 });
+
+test("paragraphs with equal text keep their own marks when they trade places", () => {
+  const link = { type: "link", attrs: { href: "https://example.com", internal: false } };
+  const marked = (id, mark) => ({
+    type: "paragraph",
+    attrs: { id, indent: 0 },
+    content: [{ type: "text", text: "Same", marks: [mark] }]
+  });
+  const linked = marked("linked", link);
+  const bold = marked("bold", { type: "bold" });
+  const document = globalThis.docmostlyCRDT.createDocument({ title: "P", document: { type: "doc", content: [linked, bold] } });
+  edit(document, { type: "doc", content: [linked, bold] });
+
+  edit(document, { type: "doc", content: [bold, linked] });
+  document.drainDocumentSnapshots();
+
+  const [first, second] = nativeProjection(document).content;
+  assert.deepEqual(first.content[0].marks.map((mark) => mark.type), ["bold"]);
+  assert.deepEqual(second.content[0].marks.map((mark) => mark.type), ["link"]);
+  assert.equal(second.content[0].marks[0].attrs.href, "https://example.com");
+});
