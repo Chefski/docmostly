@@ -97,31 +97,6 @@ struct CacheRepositoryEditablePageTests {
         #expect(cached.permissions == nil)
     }
 
-    @Test func updatingOnlyThePageIconPreservesTheDocumentAndRefreshesTreeRows() throws {
-        let (repository, context) = makeRepositoryAndContext()
-        let document = ProseMirrorDocument(content: [
-            ProseMirrorNode(type: "paragraph", content: [
-                ProseMirrorNode(type: "text", text: "Keep this body")
-            ])
-        ])
-        try repository.saveEditablePage(editablePage(content: document), scope: scope)
-        try repository.savePageTree(
-            spaceId: "space-1",
-            parentPageId: nil,
-            pages: [htmlPage(title: "Roadmap")],
-            scope: scope
-        )
-
-        try repository.updatePageIcon(pageID: "page-1", icon: "🚀", updatedAt: nil, scope: scope)
-
-        let loadedPage = try repository.loadEditablePage(idOrSlugId: "page-1", scope: scope)
-        let editable = try #require(loadedPage)
-        let treeItem = try #require(context.fetch(FetchDescriptor<CachedPageTreeItem>()).first)
-        #expect(editable.content == document)
-        #expect(editable.icon == "🚀")
-        #expect(treeItem.icon == "🚀")
-    }
-
     @Test func upsertingPageMetadataCreatesMissingRowsAndPreservesExistingDocuments() throws {
         let repository = makeRepository()
         let originalDocument = ProseMirrorDocument(content: [
@@ -252,6 +227,43 @@ struct CacheRepositoryEditablePageTests {
         #expect(links.first?.fileSize == 8_192)
     }
 
+    @Test func savingAPageAgainKeepsAttachmentDetailsTheDocumentDoesNotContain() throws {
+        let repository = makeRepository()
+        let document = ProseMirrorDocument(content: [
+            ProseMirrorNode(
+                type: "attachment",
+                attrs: [
+                    "attachmentId": .string("file-1"),
+                    "url": .string("/api/files/file-1/Plan.pdf"),
+                    "name": .string("Plan.pdf"),
+                    "size": .int(100)
+                ]
+            )
+        ])
+        let createdAt = Date(timeIntervalSince1970: 1_000)
+        try repository.saveAttachmentLinks(
+            [
+                DocmostAttachmentLink(
+                    id: "file-1",
+                    fileName: "Plan.pdf",
+                    path: "/api/files/file-1/Plan.pdf",
+                    fileSize: 50,
+                    fileExt: ".pdf",
+                    createdAt: createdAt
+                )
+            ],
+            pageId: "page-1",
+            scope: scope
+        )
+
+        try repository.saveEditablePage(editablePage(content: document), scope: scope)
+
+        let link = try #require(repository.loadAttachmentLinks(pageId: "page-1", scope: scope).first)
+        #expect(link.fileSize == 100)
+        #expect(link.fileExt == ".pdf")
+        #expect(link.createdAt == createdAt)
+    }
+
     @Test func cachedEditablePagesAreScopedByServerAndUser() throws {
         let repository = makeRepository()
         let otherUserScope = CacheScope(serverBaseURL: "https://docs.example.com", userID: "user-2")
@@ -262,29 +274,6 @@ struct CacheRepositoryEditablePageTests {
         #expect(try repository.loadEditablePage(idOrSlugId: "page-1", scope: scope) != nil)
         #expect(try repository.loadEditablePage(idOrSlugId: "page-1", scope: otherUserScope) == nil)
         #expect(try repository.loadEditablePage(idOrSlugId: "page-1", scope: otherServerScope) == nil)
-    }
-
-    @Test func collaborativeDocumentStateIsDurableAndScopedByServerAndUser() throws {
-        let repository = makeRepository()
-        let stateUpdate = Data([1, 2, 3, 4])
-        let otherUserScope = CacheScope(serverBaseURL: "https://docs.example.com", userID: "user-2")
-        let otherServerScope = CacheScope(serverBaseURL: "https://other.example.com", userID: "user-1")
-
-        try repository.saveCRDTStateUpdate(pageId: "page-1", update: stateUpdate, scope: scope)
-
-        #expect(try repository.loadCRDTStateUpdate(pageId: "page-1", scope: scope) == stateUpdate)
-        #expect(try repository.loadCRDTStateUpdate(pageId: "page-1", scope: otherUserScope) == nil)
-        #expect(try repository.loadCRDTStateUpdate(pageId: "page-1", scope: otherServerScope) == nil)
-    }
-
-    @Test func refreshingRESTProjectionDoesNotDiscardCollaborativeDocumentState() throws {
-        let repository = makeRepository()
-        let stateUpdate = Data([9, 8, 7])
-        try repository.saveCRDTStateUpdate(pageId: "page-1", update: stateUpdate, scope: scope)
-
-        try repository.saveEditablePage(editablePage(content: ProseMirrorDocument()), scope: scope)
-
-        #expect(try repository.loadCRDTStateUpdate(pageId: "page-1", scope: scope) == stateUpdate)
     }
 
     private func makeRepository() -> CacheRepository {

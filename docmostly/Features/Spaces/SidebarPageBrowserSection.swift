@@ -45,6 +45,7 @@ struct SidebarPageBrowserSection: View {
                     ForEach(viewModel.items) { item in
                         PageOpenLink(target: PageOpenTarget(item: item)) {
                             PageBrowserRowView(item: item)
+                                .pageOpenIndicator()
                         }
                         .listRowInsets(PageBrowserMetrics.rowInsets)
                     }

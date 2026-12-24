@@ -14,6 +14,7 @@ struct FavoriteListRow: View {
                 if let target = PageOpenTarget(favorite: favorite) {
                     PageOpenLink(target: target) {
                         FavoriteRowView(favorite: favorite)
+                            .pageOpenIndicator()
                     }
                 } else {
                     FavoriteRowView(favorite: favorite)

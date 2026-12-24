@@ -3,23 +3,41 @@ import Foundation
 nonisolated extension NativeEditorDocument {
     static func blockquoteNode(from block: NativeEditorBlock) -> ProseMirrorNode {
         let textNode = blockquoteTextContainerNode(from: block)
-        guard block.rawNode?.type == "blockquote" else {
+        guard let rawNode = block.rawNode, rawNode.type == "blockquote" else {
             return ProseMirrorNode(type: "blockquote", content: [textNode])
         }
 
-        var content = block.rawNode?.content ?? []
+        var content = rawNode.content ?? []
         if let textIndex = content.firstIndex(where: isBlockquoteTextContainer) {
             content[textIndex] = textNode
+        } else if content.isEmpty {
+            content = [textNode]
         } else {
-            content.insert(textNode, at: content.startIndex)
+            // The block only shows what these nodes hold, and cannot be edited.
+            return rawNode
         }
 
-        let attrs = block.rawNode?.attrs ?? [:]
+        let attrs = rawNode.attrs ?? [:]
         return ProseMirrorNode(
             type: "blockquote",
             attrs: attrs.isEmpty ? nil : attrs,
             content: content
         )
+    }
+
+    /// The text of every paragraph, heading, and code block in a node, one per line.
+    static func textInside(_ node: ProseMirrorNode) -> AttributedString {
+        if isBlockquoteTextContainer(node) {
+            return attributedText(from: inlineContent(from: node.content ?? []))
+        }
+        return (node.content ?? []).reduce(into: AttributedString()) { result, child in
+            let text = textInside(child)
+            guard text.characters.isEmpty == false else { return }
+            if result.characters.isEmpty == false {
+                result += AttributedString("\n")
+            }
+            result += text
+        }
     }
 
     private static func blockquoteTextContainerNode(from block: NativeEditorBlock) -> ProseMirrorNode {

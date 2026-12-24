@@ -2,21 +2,26 @@ import Foundation
 
 extension AppState {
     func loadComments(pageId: String) async throws -> [DocmostComment] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return pageCommentsByID[pageId] ?? []
         }
 
         do {
-            let response: PaginatedResponse<DocmostComment> = try await apiClient.send(.comments(pageId: pageId))
-            pageCommentsByID[pageId] = response.items
+            let serverComments: [DocmostComment] = try await apiClient.sendAllPages {
+                .comments(pageId: pageId, cursor: $0)
+            }
+            // The server does not have the comments that still wait to be sent.
+            let comments = serverComments + (pageCommentsByID[pageId] ?? []).filter(\.isLocallyQueued)
+            pageCommentsByID[pageId] = comments
             isOffline = false
             scheduleOfflineQueueReconciliation()
-            return response.items
+            return comments
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
-            return pageCommentsByID[pageId] ?? []
+            recordRequestFailure(error)
+            // Without the offline badge, an empty list would claim that the page has no comments.
+            guard let comments = pageCommentsByID[pageId] ?? (isOffline ? [] : nil) else { throw error }
+            return comments
         }
     }
 
@@ -25,27 +30,7 @@ extension AppState {
     }
 
     func addPageComment(pageId: String, body: CommentBody) async throws -> DocmostComment {
-        let content = body.jsonString
-        guard let apiClient else {
-            return try await queueComment(pageId: pageId, body: body, content: content, type: .page)
-        }
-
-        do {
-            let comment: DocmostComment = try await apiClient.send(.createComment(
-                pageId: pageId,
-                content: content,
-                type: .page
-            ))
-            applyLocalComment(comment)
-            isOffline = false
-            scheduleOfflineQueueReconciliation()
-            return comment
-        } catch {
-            guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
-            return try await queueComment(pageId: pageId, body: body, content: content, type: .page)
-        }
+        try await sendOrQueueComment(pageId: pageId, body: body, type: .page)
     }
 
     func addCommentReply(pageId: String, parentCommentId: String, text: String) async throws -> DocmostComment {
@@ -61,28 +46,58 @@ extension AppState {
         parentCommentId: String,
         body: CommentBody
     ) async throws -> DocmostComment {
-        let content = body.jsonString
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw CommentMutationAvailabilityError.onlineRequired
         }
+        let signature = commentSignature(
+            pageId: pageId,
+            parentCommentId: parentCommentId,
+            body: body,
+            type: .page,
+            selection: nil
+        )
+        // Taken before sending, so it cannot list the reply itself.
+        let deliveryCheck = signature.map(makeDeliveryCheck)
 
         do {
-            let comment: DocmostComment = try await apiClient.send(.createComment(
-                pageId: pageId,
-                content: content,
-                type: .page,
-                parentCommentId: parentCommentId
-            ))
+            let comment: DocmostComment
+            if let delivered = try await deliveredReply(matching: signature, pageId: pageId, using: apiClient) {
+                comment = delivered
+            } else {
+                comment = try await apiClient.send(.createComment(
+                    pageId: pageId,
+                    content: body.jsonString,
+                    type: .page,
+                    parentCommentId: parentCommentId
+                ))
+            }
+            if let signature {
+                unconfirmedReplies[signature] = nil
+            }
             applyLocalComment(comment)
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return comment
         } catch {
+            guard apiClient.isCurrent else { throw error }
+            if let signature, unconfirmedReplies[signature] == nil, RequestDelivery.mayHaveReachedServer(error) {
+                unconfirmedReplies[signature] = deliveryCheck?.lost(at: .now)
+            }
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             throw CommentMutationAvailabilityError.onlineRequired
         }
+    }
+
+    /// The server's copy of a reply that was sent before without an answer, so that trying again posts it once.
+    private func deliveredReply(
+        matching signature: CommentSignature?,
+        pageId: String,
+        using apiClient: SessionAPIClient
+    ) async throws -> DocmostComment? {
+        guard let signature, let deliveryCheck = unconfirmedReplies[signature] else { return nil }
+        let comments: [DocmostComment] = try await apiClient.sendAllPages { .comments(pageId: pageId, cursor: $0) }
+        return deliveryCheck.deliveredComment(matching: signature, in: comments)
     }
 
     func addInlineComment(
@@ -105,64 +120,167 @@ extension AppState {
         selectedText: String,
         yjsSelection: NativeEditorYjsSelection? = nil
     ) async throws -> DocmostComment {
+        try await sendOrQueueComment(
+            pageId: pageId,
+            body: body,
+            type: .inline,
+            selection: selectedText,
+            yjsSelection: yjsSelection
+        )
+    }
+
+    /// Posts a comment, or queues it when the server cannot take it now or its answer never arrives.
+    private func sendOrQueueComment(
+        pageId: String,
+        body: CommentBody,
+        type: DocmostCommentType,
+        selection: String? = nil,
+        yjsSelection: NativeEditorYjsSelection? = nil
+    ) async throws -> DocmostComment {
         let content = body.jsonString
-        guard let apiClient else {
-            return try await queueComment(
-                pageId: pageId,
-                body: body,
-                content: content,
-                type: .inline,
-                selection: selectedText,
-                yjsSelection: yjsSelection
-            )
+        let payload = OfflineMutationPayload.createComment(
+            localId: "offline-comment-\(UUID().uuidString)",
+            pageId: pageId,
+            content: content,
+            plainText: body.plainText,
+            type: type,
+            selection: selection,
+            yjsSelection: yjsSelection
+        )
+        guard let apiClient = sessionClient else {
+            return try await queueComment(payload)
         }
 
+        // One comment at a time, so that they arrive in the order they were written and each knows the ones before.
+        let scope = cacheScope
+        let page = scope.map { scope in
+            CachedPageKey(serverBaseURL: scope.serverBaseURL, userID: scope.userID, pageID: pageId)
+        }
+        await waitForCommentTurn(on: page)
+        defer { endCommentTurn(on: page) }
+        let mustQueue = await mustQueueComment(onPage: pageId)
+        guard apiClient.isCurrent else {
+            // It was not sent yet, and belongs to the account that wrote it.
+            if let scope {
+                try await enqueueOfflineMutation(payload, scope: scope)
+            }
+            throw CancellationError()
+        }
+        if mustQueue {
+            let comment = try await queueComment(payload)
+            scheduleOfflineQueueReconciliation()
+            return comment
+        }
+
+        let signature = commentSignature(
+            pageId: pageId,
+            parentCommentId: nil,
+            body: body,
+            type: type,
+            selection: selection
+        )
+        // Taken before sending, so it cannot list the comment itself.
+        let deliveryCheck = signature.map(makeDeliveryCheck)
         do {
-            let comment: DocmostComment = try await apiClient.send(.createComment(
-                pageId: pageId,
-                content: content,
-                type: .inline,
-                selection: selectedText,
-                yjsSelection: yjsSelection
-            ))
+            let comment: DocmostComment = try await apiClient.sendChange(
+                queuedAs: payload,
+                deliveryCheck: deliveryCheck
+            ) {
+                try await $0.send(.createComment(
+                    pageId: pageId,
+                    content: content,
+                    type: type,
+                    selection: selection,
+                    yjsSelection: yjsSelection
+                ))
+            }
             applyLocalComment(comment)
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return comment
         } catch {
-            guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            guard apiClient.isCurrent, canQueueComment(after: error) else { throw error }
+            recordRequestFailure(error)
             return try await queueComment(
-                pageId: pageId,
-                body: body,
-                content: content,
-                type: .inline,
-                selection: selectedText,
-                yjsSelection: yjsSelection
+                payload,
+                deliveryCheck: RequestDelivery.mayHaveReachedServer(error) ? deliveryCheck?.lost(at: .now) : nil
             )
         }
     }
 
+    private func waitForCommentTurn(on page: CachedPageKey?) async {
+        guard let page else { return }
+        guard commentTurns[page] != nil else {
+            commentTurns[page] = []
+            return
+        }
+        await withCheckedContinuation { commentTurns[page]?.append($0) }
+    }
+
+    private func endCommentTurn(on page: CachedPageKey?) {
+        guard let page, let waiting = commentTurns[page] else { return }
+        guard let next = waiting.first else {
+            commentTurns[page] = nil
+            return
+        }
+        commentTurns[page]?.removeFirst()
+        next.resume()
+    }
+
+    /// An answer that cannot be read still means that the server took the comment, so it must not be posted again.
+    private func canQueueComment(after error: any Error) -> Bool {
+        switch error {
+        case APIError.decodingFailed, APIError.missingData, APIError.responseTooLarge:
+            offlineQueueRepository != nil || offlineQueue != nil
+        default:
+            canQueueOfflineMutation(after: error)
+        }
+    }
+
+    private func commentSignature(
+        pageId: String,
+        parentCommentId: String?,
+        body: CommentBody,
+        type: DocmostCommentType,
+        selection: String?
+    ) -> CommentSignature? {
+        guard let userID = currentUser?.user.id ?? cacheScope?.userID else { return nil }
+        return CommentSignature(
+            creatorID: userID,
+            pageID: pageId,
+            parentCommentID: parentCommentId,
+            body: body,
+            type: type,
+            selection: selection
+        )
+    }
+
+    /// Lists the comments known on this device, which may be fewer than the server has.
+    private func makeDeliveryCheck(for signature: CommentSignature) -> CommentDeliveryCheck {
+        CommentDeliveryCheck(
+            knownCommentIDs: signature.matchingIDs(in: pageCommentsByID[signature.pageID] ?? []),
+            sentAt: .now
+        )
+    }
+
     func resolveComment(commentId: String, pageId: String, resolved: Bool) async throws -> DocmostComment {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await queueCommentResolution(commentId: commentId, pageId: pageId, resolved: resolved)
         }
 
         do {
-            let comment: DocmostComment = try await apiClient.send(.resolveComment(
-                commentId: commentId,
-                pageId: pageId,
-                resolved: resolved
-            ))
+            let comment: DocmostComment = try await apiClient.sendChange(
+                queuedAs: .resolveComment(commentId: commentId, pageId: pageId, resolved: resolved)
+            ) {
+                try await $0.send(.resolveComment(commentId: commentId, pageId: pageId, resolved: resolved))
+            }
             applyLocalComment(comment)
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return comment
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return try await queueCommentResolution(commentId: commentId, pageId: pageId, resolved: resolved)
         }
     }
@@ -177,7 +295,7 @@ extension AppState {
         }
 
         let content = body.jsonString
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw CommentMutationAvailabilityError.onlineRequired
         }
 
@@ -192,14 +310,13 @@ extension AppState {
             return comment
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             throw CommentMutationAvailabilityError.onlineRequired
         }
     }
 
     func deleteComment(commentId: String) async throws {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw CommentMutationAvailabilityError.onlineRequired
         }
 
@@ -210,8 +327,7 @@ extension AppState {
             scheduleOfflineQueueReconciliation()
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             throw CommentMutationAvailabilityError.onlineRequired
         }
     }
@@ -229,27 +345,19 @@ extension AppState {
     }
 
     private func queueComment(
-        pageId: String,
-        body: CommentBody,
-        content: String,
-        type: DocmostCommentType,
-        selection: String? = nil,
-        yjsSelection: NativeEditorYjsSelection? = nil
+        _ payload: OfflineMutationPayload,
+        deliveryCheck: CommentDeliveryCheck? = nil
     ) async throws -> DocmostComment {
-        let localId = "offline-comment-\(UUID().uuidString)"
-        try await queueOfflineMutation(.createComment(
-            localId: localId,
-            pageId: pageId,
-            content: content,
-            plainText: body.plainText,
-            type: type,
-            selection: selection,
-            yjsSelection: yjsSelection
-        ))
+        guard case .createComment(
+            let localId, let pageId, let content, let plainText, let type, let selection, _
+        ) = payload else {
+            throw CommentMutationAvailabilityError.onlineRequired
+        }
+        try await queueOfflineMutation(payload, deliveryCheck: deliveryCheck)
 
         let comment = DocmostComment(
             id: localId,
-            content: body.plainText,
+            content: plainText,
             selection: selection,
             type: type.rawValue,
             creatorId: currentUser?.user.id ?? "offline",
@@ -257,7 +365,7 @@ extension AppState {
             workspaceId: currentUser?.workspace.id,
             createdAt: Date.now,
             creator: currentUser?.user,
-            body: body
+            body: CommentBody(jsonString: content) ?? CommentBody(plainText: plainText)
         )
         applyLocalComment(comment)
         return comment

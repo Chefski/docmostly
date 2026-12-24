@@ -22,10 +22,11 @@ final class PageReaderViewModel {
     var isLoadingSharingState = false
     var isUpdatingShare = false
     var draftComment = CommentComposerState()
-    var replyDraftsByCommentID: [String: CommentComposerState] = [:]
+    /// Not observed, because views create missing drafts while they render. The drafts themselves are observable.
+    @ObservationIgnored var replyDraftsByCommentID: [String: CommentComposerState] = [:]
     var editDraftsByCommentID: [String: CommentComposerState] = [:]
     var commentErrorsByID: [String: String] = [:]
-    var isPostingComment = false
+    private var postingCommentPageIDs: Set<String> = []
     var postingReplyIDs: Set<String> = []
     var editingCommentIDs: Set<String> = []
     var updatingCommentIDs: Set<String> = []
@@ -48,6 +49,15 @@ final class PageReaderViewModel {
     var engagementErrorMessage: String?
     var labelEditorErrorMessage: String?
 
+    /// The page that everything above belongs to.
+    @ObservationIgnored var companionPageID: String?
+    /// Changes whenever the results of earlier companion loads stop being wanted.
+    @ObservationIgnored var companionLoadID = 0
+    /// Changes when the user edits labels, favorite, or watch state, so a load that was already running keeps it.
+    @ObservationIgnored var engagementEditRevision = 0
+    /// Unsent comments of pages that are not on screen.
+    @ObservationIgnored var draftCommentsByPageID: [String: CommentComposerState] = [:]
+
     var openCommentCount: Int {
         openComments.count
     }
@@ -56,38 +66,20 @@ final class PageReaderViewModel {
         resolvedComments.count
     }
 
-    func loadCompanions(pageID: String, appState: AppState) async {
-        isLoading = true
-        errorMessage = nil
-        resetSharingState()
-        defer { isLoading = false }
-
-        async let cachedAttachmentLinks = appState.attachmentLinks(pageId: pageID)
-        async let loadedComments = captureLoad {
-            try await appState.loadComments(pageId: pageID)
-        }
-        async let loadedEngagement = fetchEngagement(pageID: pageID, appState: appState)
-
-        let cachedLinks = await cachedAttachmentLinks
-        attachmentLinks = await appState.loadAttachmentDetails(pageId: pageID, fallbackLinks: cachedLinks)
-        let commentOutcome = await loadedComments
-        comments = commentOutcome.value ?? []
-        commentErrorMessage = commentOutcome.errorMessage
-        apply(await loadedEngagement)
-    }
-
-    func loadEngagement(pageID: String, appState: AppState) async {
-        apply(await fetchEngagement(pageID: pageID, appState: appState))
-    }
-
     func toggleFavorite(pageID: String, appState: AppState) async {
-        guard isTogglingFavorite == false else { return }
+        guard isShowing(pageID), isTogglingFavorite == false else { return }
 
         isTogglingFavorite = true
+        engagementEditRevision &+= 1
         engagementErrorMessage = nil
         let wasFavorite = isFavoritePage
         isFavoritePage.toggle()
-        defer { isTogglingFavorite = false }
+        defer {
+            if isShowing(pageID) {
+                isTogglingFavorite = false
+                engagementEditRevision &+= 1
+            }
+        }
 
         do {
             if wasFavorite {
@@ -96,17 +88,24 @@ final class PageReaderViewModel {
                 try await appState.addFavorite(type: .page, pageId: pageID)
             }
         } catch {
+            guard isShowing(pageID) else { return }
             isFavoritePage = wasFavorite
             engagementErrorMessage = error.localizedDescription
         }
     }
 
     func toggleWatch(pageID: String, appState: AppState) async {
-        guard isTogglingWatch == false else { return }
+        guard isShowing(pageID), isTogglingWatch == false else { return }
 
         isTogglingWatch = true
+        engagementEditRevision &+= 1
         engagementErrorMessage = nil
-        defer { isTogglingWatch = false }
+        defer {
+            if isShowing(pageID) {
+                isTogglingWatch = false
+                engagementEditRevision &+= 1
+            }
+        }
 
         do {
             let response: WatchStatusResponse
@@ -115,14 +114,16 @@ final class PageReaderViewModel {
             } else {
                 response = try await appState.watchPage(pageId: pageID)
             }
+            guard isShowing(pageID) else { return }
             isWatchingPage = response.watching
         } catch {
+            guard isShowing(pageID) else { return }
             engagementErrorMessage = error.localizedDescription
         }
     }
 
     func addLabel(named draftName: String, pageID: String, appState: AppState) async {
-        guard isUpdatingLabels == false else { return }
+        guard isShowing(pageID), isUpdatingLabels == false else { return }
 
         let normalizedName = DocmostLabelNameValidator.normalized(draftName)
         if let validationMessage = DocmostLabelNameValidator.validationMessage(
@@ -134,44 +135,66 @@ final class PageReaderViewModel {
         }
 
         isUpdatingLabels = true
+        engagementEditRevision &+= 1
         labelEditorErrorMessage = nil
-        defer { isUpdatingLabels = false }
+        defer { finishUpdatingLabels(pageID: pageID) }
 
         do {
-            labels = try await appState.addPageLabels(pageId: pageID, names: [normalizedName])
+            let updatedLabels = try await appState.addPageLabels(pageId: pageID, names: [normalizedName])
+            guard isShowing(pageID) else { return }
+            labels = updatedLabels
         } catch {
+            guard isShowing(pageID) else { return }
             labelEditorErrorMessage = error.localizedDescription
         }
     }
 
     func removeLabel(_ label: DocmostLabel, pageID: String, appState: AppState) async {
-        guard isUpdatingLabels == false else { return }
+        guard isShowing(pageID), isUpdatingLabels == false else { return }
 
         isUpdatingLabels = true
+        engagementEditRevision &+= 1
         labelEditorErrorMessage = nil
-        defer { isUpdatingLabels = false }
+        defer { finishUpdatingLabels(pageID: pageID) }
 
         do {
             try await appState.removePageLabel(pageId: pageID, labelId: label.id)
+            guard isShowing(pageID) else { return }
             labels.removeAll { $0.id == label.id }
         } catch {
+            guard isShowing(pageID) else { return }
             labelEditorErrorMessage = error.localizedDescription
         }
     }
 
-    func postComment(pageID: String, appState: AppState) async {
-        guard draftComment.isEmpty == false else { return }
-        let body = draftComment.body
+    private func finishUpdatingLabels(pageID: String) {
+        guard isShowing(pageID) else { return }
+        isUpdatingLabels = false
+        engagementEditRevision &+= 1
+    }
 
-        isPostingComment = true
+    /// Whether a comment on the page on screen is on its way. It stays true while the reader visits another page.
+    var isPostingComment: Bool {
+        guard let companionPageID else { return postingCommentPageIDs.isEmpty == false }
+        return postingCommentPageIDs.contains(companionPageID)
+    }
+
+    func postComment(pageID: String, appState: AppState) async {
+        let draft = draftComment
+        guard draft.isEmpty == false, postingCommentPageIDs.contains(pageID) == false else { return }
+        let body = draft.body
+
+        postingCommentPageIDs.insert(pageID)
         commentErrorMessage = nil
-        defer { isPostingComment = false }
+        defer { postingCommentPageIDs.remove(pageID) }
 
         do {
             let comment = try await appState.addPageComment(pageId: pageID, body: body)
+            draft.reset(ifStill: body)
+            guard isShowing(pageID) else { return }
             applyCreatedComment(comment)
-            draftComment.reset()
         } catch {
+            guard isShowing(pageID) else { return }
             commentErrorMessage = error.localizedDescription
         }
     }
@@ -194,8 +217,13 @@ final class PageReaderViewModel {
                 parentCommentId: parentComment.id,
                 body: body
             )
-            applyCreatedReply(reply, parentCommentID: parentComment.id)
+            guard isShowing(pageID) else {
+                draft.reset(ifStill: body)
+                return
+            }
+            applyCreatedReply(reply, parentCommentID: parentComment.id, postedBody: body)
         } catch {
+            guard isShowing(pageID) else { return }
             commentErrorMessage = error.localizedDescription
             commentErrorsByID[parentComment.id] = error.localizedDescription
         }
@@ -266,6 +294,7 @@ final class PageReaderViewModel {
             let updatedComment = try await appState.updateComment(comment, body: body)
             applyEditedComment(updatedComment)
         } catch {
+            guard isShowing(comment.pageId) else { return }
             commentErrorMessage = error.localizedDescription
             commentErrorsByID[comment.id] = error.localizedDescription
         }
@@ -290,6 +319,7 @@ final class PageReaderViewModel {
                 await removeInlineComment?(comment.id)
             }
         } catch {
+            guard isShowing(comment.pageId) else { return }
             commentErrorMessage = error.localizedDescription
             commentErrorsByID[comment.id] = error.localizedDescription
         }
@@ -327,6 +357,7 @@ final class PageReaderViewModel {
         } catch {
             applyUpdatedComment(comment)
             await markInlineCommentResolved?(comment.id, comment.isResolved)
+            guard isShowing(pageID) else { return }
             commentErrorMessage = error.localizedDescription
             commentErrorsByID[comment.id] = error.localizedDescription
         }
@@ -340,9 +371,9 @@ final class PageReaderViewModel {
         }
     }
 
-    func applyCreatedReply(_ reply: DocmostComment, parentCommentID: String) {
+    func applyCreatedReply(_ reply: DocmostComment, parentCommentID: String, postedBody: CommentBody) {
         applyCreatedComment(reply)
-        replyDraftsByCommentID[parentCommentID]?.reset()
+        replyDraftsByCommentID[parentCommentID]?.reset(ifStill: postedBody)
         commentErrorsByID[parentCommentID] = nil
     }
 
@@ -398,71 +429,6 @@ final class PageReaderViewModel {
     func isLoadingBacklinks(pageID: String, direction: DocmostBacklinkDirection) -> Bool {
         loadingBacklinkDirections.contains(PageReaderBacklinkLoadKey(pageID: pageID, direction: direction))
     }
-
-    private func fetchEngagement(pageID: String, appState: AppState) async -> PageReaderEngagementSnapshot {
-        async let loadedBreadcrumbs = captureLoad {
-            try await appState.loadPageBreadcrumbs(pageId: pageID)
-        }
-        async let loadedLabels = captureLoad {
-            try await appState.loadPageLabels(pageId: pageID)
-        }
-        async let loadedBacklinkCounts = captureLoad {
-            try await appState.loadPageBacklinkCounts(pageId: pageID)
-        }
-        async let loadedFavoriteIDs = captureLoad {
-            try await appState.loadFavoriteIds(type: .page)
-        }
-        async let loadedWatchStatus = captureLoad {
-            try await appState.loadPageWatchStatus(pageId: pageID)
-        }
-
-        let breadcrumbsOutcome = await loadedBreadcrumbs
-        let labelsOutcome = await loadedLabels
-        let backlinkCountsOutcome = await loadedBacklinkCounts
-        let favoriteIDsOutcome = await loadedFavoriteIDs
-        let watchStatusOutcome = await loadedWatchStatus
-
-        return PageReaderEngagementSnapshot(
-            pageID: pageID,
-            breadcrumbs: breadcrumbsOutcome.value ?? [],
-            labels: labelsOutcome.value ?? [],
-            backlinkCounts: backlinkCountsOutcome.value ?? .empty,
-            isFavoritePage: favoriteIDsOutcome.value?.contains(pageID) ?? false,
-            isWatchingPage: watchStatusOutcome.value?.watching,
-            errorMessage: [
-                breadcrumbsOutcome.errorMessage,
-                labelsOutcome.errorMessage,
-                backlinkCountsOutcome.errorMessage,
-                favoriteIDsOutcome.errorMessage,
-                watchStatusOutcome.errorMessage
-            ].compactMap(\.self).first
-        )
-    }
-
-    private func apply(_ snapshot: PageReaderEngagementSnapshot) {
-        breadcrumbs = snapshot.breadcrumbs
-        labels = snapshot.labels
-        backlinkCounts = snapshot.backlinkCounts
-        backlinkPageID = snapshot.pageID
-        backlinkPagesByDirection = [:]
-        backlinkNextCursorByDirection = [:]
-        backlinkHasNextPageByDirection = [:]
-        loadingBacklinkDirections = []
-        backlinkErrorMessage = nil
-        isFavoritePage = snapshot.isFavoritePage
-        isWatchingPage = snapshot.isWatchingPage
-        engagementErrorMessage = snapshot.errorMessage
-    }
-
-    private func captureLoad<Value: Sendable>(
-        _ operation: () async throws -> Value
-    ) async -> PageReaderLoadOutcome<Value> {
-        do {
-            return PageReaderLoadOutcome(value: try await operation(), errorMessage: nil)
-        } catch {
-            return PageReaderLoadOutcome(value: nil, errorMessage: error.localizedDescription)
-        }
-    }
 }
 
 extension PageReaderViewModel {
@@ -476,9 +442,14 @@ extension PageReaderViewModel {
     }
 
     func loadSharingState(pageID: String, appState: AppState) async {
+        guard isShowing(pageID) else { return }
         isLoadingSharingState = true
         sharingErrorMessage = nil
-        defer { isLoadingSharingState = false }
+        defer {
+            if isShowing(pageID) {
+                isLoadingSharingState = false
+            }
+        }
 
         async let loadedShare = captureLoad {
             try await appState.loadPageShare(pageId: pageID)
@@ -488,15 +459,18 @@ extension PageReaderViewModel {
         }
 
         let shareOutcome = await loadedShare
+        guard isShowing(pageID) else { return }
         pageShare = shareOutcome.value ?? nil
 
         let restrictionOutcome = await loadedRestriction
+        guard isShowing(pageID) else { return }
         pageRestrictionInfo = restrictionOutcome.value ?? nil
 
         if let info = pageRestrictionInfo, info.hasDirectRestriction {
             let membersOutcome = await captureLoad {
                 try await appState.loadPagePermissionMembers(pageId: pageID)
             }
+            guard isShowing(pageID) else { return }
             pagePermissionMembers = membersOutcome.value ?? []
             sharingErrorMessage = membersOutcome.errorMessage
         } else {
@@ -509,20 +483,28 @@ extension PageReaderViewModel {
     }
 
     func setPublicSharing(_ isEnabled: Bool, pageID: String, appState: AppState) async {
-        guard isUpdatingShare == false else { return }
+        guard isShowing(pageID), isUpdatingShare == false else { return }
 
         isUpdatingShare = true
         sharingErrorMessage = nil
-        defer { isUpdatingShare = false }
+        defer {
+            if isShowing(pageID) {
+                isUpdatingShare = false
+            }
+        }
 
         do {
             if isEnabled {
-                pageShare = try await appState.createPageShare(pageId: pageID)
+                let share = try await appState.createPageShare(pageId: pageID)
+                guard isShowing(pageID) else { return }
+                pageShare = share
             } else if let shareID = pageShare?.id {
                 try await appState.deletePageShare(shareId: shareID)
+                guard isShowing(pageID) else { return }
                 pageShare = nil
             }
         } catch {
+            guard isShowing(pageID) else { return }
             sharingErrorMessage = error.localizedDescription
         }
     }
@@ -533,19 +515,26 @@ extension PageReaderViewModel {
         searchIndexing: Bool? = nil,
         appState: AppState
     ) async {
-        guard isUpdatingShare == false, let shareID = pageShare?.id else { return }
+        guard isShowing(pageID), isUpdatingShare == false, let shareID = pageShare?.id else { return }
 
         isUpdatingShare = true
         sharingErrorMessage = nil
-        defer { isUpdatingShare = false }
+        defer {
+            if isShowing(pageID) {
+                isUpdatingShare = false
+            }
+        }
 
         do {
-            pageShare = try await appState.updatePageShare(
+            let share = try await appState.updatePageShare(
                 shareId: shareID,
                 includeSubPages: includeSubPages,
                 searchIndexing: searchIndexing
             )
+            guard isShowing(pageID) else { return }
+            pageShare = share
         } catch {
+            guard isShowing(pageID) else { return }
             sharingErrorMessage = error.localizedDescription
             await loadSharingState(pageID: pageID, appState: appState)
         }
@@ -555,19 +544,4 @@ extension PageReaderViewModel {
 nonisolated struct PageReaderBacklinkLoadKey: Hashable, Sendable {
     let pageID: String
     let direction: DocmostBacklinkDirection
-}
-
-private struct PageReaderEngagementSnapshot: Sendable {
-    let pageID: String
-    let breadcrumbs: [DocmostPage]
-    let labels: [DocmostLabel]
-    let backlinkCounts: DocmostBacklinkCounts
-    let isFavoritePage: Bool
-    let isWatchingPage: Bool?
-    let errorMessage: String?
-}
-
-private struct PageReaderLoadOutcome<Value: Sendable>: Sendable {
-    let value: Value?
-    let errorMessage: String?
 }

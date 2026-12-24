@@ -2,7 +2,6 @@ import Foundation
 import SwiftData
 
 nonisolated enum OfflinePageUpdateSupersessionResult: Equatable, Sendable {
-    case enqueued
     case superseded
     case newerPendingUpdatePreserved
 }
@@ -13,7 +12,6 @@ nonisolated enum OfflinePageUpdateAcknowledgementResult: Equatable, Sendable {
     case newerPendingUpdatePreserved
 }
 
-// swiftlint:disable:next type_body_length
 nonisolated final class OfflineMutationQueue {
     private let context: ModelContext
     private let encoder = JSONEncoder()
@@ -24,7 +22,11 @@ nonisolated final class OfflineMutationQueue {
     }
 
     @discardableResult
-    func enqueue(_ payload: OfflineMutationPayload, scope: CacheScope) throws -> OfflineMutationRecord {
+    func enqueue(
+        _ payload: OfflineMutationPayload,
+        scope: CacheScope,
+        deliveryCheck: CommentDeliveryCheck? = nil
+    ) throws -> OfflineMutationRecord {
         let payload = try preservingOldestPageUpdateBase(in: payload, scope: scope)
         let payloadData = try encoder.encode(payload)
         let replacementOrder = try removeCoalescedMutation(for: payload, scope: scope)
@@ -39,72 +41,10 @@ nonisolated final class OfflineMutationQueue {
             payloadData: payloadData,
             replayOrder: replayOrder
         )
+        mutation.deliveryCheckData = try deliveryCheck.map(encoder.encode)
         context.insert(mutation)
         try context.save()
         return try record(from: mutation)
-    }
-
-    func supersedePendingPageUpdate(
-        pageId: String,
-        title: String,
-        document: ProseMirrorDocument,
-        baseTitle: String? = nil,
-        baseDocument: ProseMirrorDocument? = nil,
-        snapshotCapturedAt: Date,
-        scope: CacheScope
-    ) throws -> OfflinePageUpdateSupersessionResult {
-        var payload = OfflineMutationPayload.updatePage(
-            pageId: pageId,
-            title: title,
-            document: document,
-            baseTitle: baseTitle,
-            baseDocument: baseDocument
-        )
-        let coalescingKey = "\(OfflineMutationKind.updatePage.rawValue):\(pageId)"
-        let matches = try pageUpdateMutations(coalescingKey: coalescingKey, scope: scope)
-        guard let retainedMutation = matches.first else {
-            let mutation = QueuedOfflineMutation(
-                payload: payload,
-                scope: scope,
-                payloadData: try encoder.encode(payload),
-                replayOrder: try nextReplayOrder(scope: scope)
-            )
-            mutation.createdAt = snapshotCapturedAt
-            mutation.updatedAt = snapshotCapturedAt
-            context.insert(mutation)
-            try context.save()
-            return .enqueued
-        }
-        let retainedPayload = try decoder.decode(OfflineMutationPayload.self, from: retainedMutation.payloadData)
-        let oldestBaseDocument = if case .updatePage(_, _, _, _, let document) = retainedPayload {
-            document
-        } else {
-            baseDocument
-        }
-        payload = .updatePage(
-            pageId: pageId,
-            title: title,
-            document: document,
-            baseTitle: retainedPayload.pageUpdateBaseTitle ?? baseTitle,
-            baseDocument: oldestBaseDocument
-        )
-        guard matches.allSatisfy({ $0.createdAt <= snapshotCapturedAt }) else {
-            return .newerPendingUpdatePreserved
-        }
-
-        retainedMutation.kindRaw = payload.kind.rawValue
-        retainedMutation.coalescingKey = coalescingKey
-        retainedMutation.payloadData = try encoder.encode(payload)
-        retainedMutation.createdAt = snapshotCapturedAt
-        retainedMutation.updatedAt = .now
-        retainedMutation.attemptCount = 0
-        retainedMutation.lastErrorMessage = nil
-
-        for mutation in matches.dropFirst() {
-            context.delete(mutation)
-        }
-        try context.save()
-        return .superseded
     }
 
     func acknowledgePendingPageUpdate(
@@ -122,7 +62,7 @@ nonisolated final class OfflineMutationQueue {
                     mutation.coalescingKey == coalescingKey
             }
         )
-        let matches = try context.fetch(descriptor)
+        let matches = try context.fetch(descriptor).filter(isReadable)
         guard matches.isEmpty == false else { return .noPendingUpdate }
         guard matches.allSatisfy({ $0.createdAt <= snapshotCapturedAt }) else {
             return .newerPendingUpdatePreserved
@@ -133,80 +73,6 @@ nonisolated final class OfflineMutationQueue {
         }
         try context.save()
         return .acknowledged
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    func resolvePendingPageUpdateKeepingLocal(
-        pageId: String,
-        title: String,
-        document: ProseMirrorDocument,
-        remoteBaseTitle: String,
-        remoteBaseDocument: ProseMirrorDocument,
-        replacingThrough cutoff: Date,
-        resolvedAt: Date,
-        scope: CacheScope
-    ) throws -> OfflinePageUpdateSupersessionResult {
-        let legacyPayload = OfflineMutationPayload.updatePage(
-            pageId: pageId,
-            title: title,
-            document: document,
-            baseTitle: remoteBaseTitle,
-            baseDocument: remoteBaseDocument
-        )
-        let coalescingKey = "\(OfflineMutationKind.updatePage.rawValue):\(pageId)"
-        let serverBaseURL = scope.serverBaseURL
-        let userID = scope.userID
-        let descriptor = FetchDescriptor<QueuedOfflineMutation>(
-            predicate: #Predicate { mutation in
-                mutation.cacheServerBaseURL == serverBaseURL &&
-                    mutation.cacheUserID == userID &&
-                    mutation.coalescingKey == coalescingKey
-            },
-            sortBy: [
-                SortDescriptor(\.replayOrder),
-                SortDescriptor(\.createdAt)
-            ]
-        )
-        let matches = try context.fetch(descriptor)
-
-        guard matches.allSatisfy({ $0.createdAt <= cutoff }) else {
-            return .newerPendingUpdatePreserved
-        }
-
-        guard let retainedMutation = matches.first else {
-            let mutation = QueuedOfflineMutation(
-                payload: legacyPayload,
-                scope: scope,
-                payloadData: try encoder.encode(legacyPayload),
-                replayOrder: try nextReplayOrder(scope: scope),
-                createdAt: resolvedAt
-            )
-            context.insert(mutation)
-            try context.save()
-            return .enqueued
-        }
-
-        let payload = try resolvedPageUpdatePayload(
-            from: retainedMutation,
-            legacyPayload: legacyPayload,
-            title: title,
-            document: document,
-            remoteBaseTitle: remoteBaseTitle
-        )
-
-        retainedMutation.kindRaw = payload.kind.rawValue
-        retainedMutation.coalescingKey = coalescingKey
-        retainedMutation.payloadData = try encoder.encode(payload)
-        retainedMutation.createdAt = resolvedAt
-        retainedMutation.updatedAt = resolvedAt
-        retainedMutation.attemptCount = 0
-        retainedMutation.lastErrorMessage = nil
-
-        for mutation in matches.dropFirst() {
-            context.delete(mutation)
-        }
-        try context.save()
-        return .superseded
     }
 
     func removePendingPageLabel(pageId: String, localId: String, scope: CacheScope) throws {
@@ -233,10 +99,15 @@ nonisolated final class OfflineMutationQueue {
         }
     }
 
-    func pending(scope: CacheScope, limit: Int? = nil) throws -> [OfflineMutationRecord] {
+    /// The changes waiting to be sent, oldest first. Rows that cannot be decoded are left out.
+    func pending(scope: CacheScope) throws -> [OfflineMutationRecord] {
+        try contents(scope: scope).records
+    }
+
+    func contents(scope: CacheScope) throws -> OfflineMutationQueueContents {
         let serverBaseURL = scope.serverBaseURL
         let userID = scope.userID
-        var descriptor = FetchDescriptor<QueuedOfflineMutation>(
+        let descriptor = FetchDescriptor<QueuedOfflineMutation>(
             predicate: #Predicate { mutation in
                 mutation.cacheServerBaseURL == serverBaseURL && mutation.cacheUserID == userID
             },
@@ -245,21 +116,28 @@ nonisolated final class OfflineMutationQueue {
                 SortDescriptor(\.createdAt)
             ]
         )
-        if let limit {
-            descriptor.fetchLimit = limit
+        return try context.fetch(descriptor).reduce(into: OfflineMutationQueueContents()) { contents, mutation in
+            if let record = try? record(from: mutation) {
+                if let settledComment = record.settledComment {
+                    contents.settledComments.append(settledComment)
+                } else if record.discardedAt == nil {
+                    contents.records.append(record)
+                } else {
+                    contents.discarded.append(record)
+                }
+            } else {
+                contents.unreadable.append(
+                    UnreadableOfflineMutation(id: mutation.id, createdAt: mutation.createdAt)
+                )
+            }
         }
-        return try context.fetch(descriptor).map(record(from:))
     }
 
-    func count(scope: CacheScope) throws -> Int {
-        let serverBaseURL = scope.serverBaseURL
-        let userID = scope.userID
-        let descriptor = FetchDescriptor<QueuedOfflineMutation>(
-            predicate: #Predicate { mutation in
-                mutation.cacheServerBaseURL == serverBaseURL && mutation.cacheUserID == userID
-            }
-        )
-        return try context.fetchCount(descriptor)
+    /// The change as it is now, or nil when it was sent, removed, replaced or discarded.
+    func record(id: String, scope: CacheScope) throws -> OfflineMutationRecord? {
+        guard let mutation = try mutation(id: id, scope: scope),
+              mutation.discardedAt == nil, mutation.settledCommentID == nil else { return nil }
+        return try record(from: mutation)
     }
 
     func remove(id: String, scope: CacheScope) throws {
@@ -268,12 +146,97 @@ nonisolated final class OfflineMutationQueue {
         try context.save()
     }
 
-    func markFailed(id: String, scope: CacheScope, message: String) throws {
+    /// Records that this change could not be sent and when to try it again.
+    func markFailed(id: String, scope: CacheScope, message: String, at date: Date = .now) throws {
         guard let mutation = try mutation(id: id, scope: scope) else { return }
-        mutation.attemptCount += 1
+        // Earlier versions counted attempts without ever waiting between them.
+        mutation.attemptCount = mutation.nextAttemptAt == nil ? 1 : mutation.attemptCount + 1
         mutation.lastErrorMessage = message
-        mutation.updatedAt = Date.now
+        mutation.nextAttemptAt = date.addingTimeInterval(
+            OfflineMutationBackoff.delay(afterAttempt: mutation.attemptCount)
+        )
+        mutation.updatedAt = date
         try context.save()
+    }
+
+    /// Makes a failed change due now. It keeps its error until it was sent.
+    func resetBackoff(id: String, scope: CacheScope) throws {
+        guard let mutation = try mutation(id: id, scope: scope), mutation.nextAttemptAt != nil else { return }
+        mutation.attemptCount = 0
+        mutation.nextAttemptAt = .distantPast
+        try context.save()
+    }
+
+    func setDiscarded(at date: Date?, id: String, scope: CacheScope) throws {
+        guard let mutation = try mutation(id: id, scope: scope) else { return }
+        mutation.discardedAt = date
+        // The page is still sent if the user goes on editing it, but then without the title they gave up.
+        if date != nil, let record = try? record(from: mutation),
+           case .updatePageMetadata(let pageID, _, let baseTitle?) = record.payload {
+            mutation.payloadData = try encoder.encode(OfflineMutationPayload.updatePageMetadata(
+                pageId: pageID, title: baseTitle, baseTitle: baseTitle
+            ))
+        }
+        try context.save()
+    }
+
+    /// Pass nil when the server is known not to have the comment.
+    func setDeliveryCheck(_ deliveryCheck: CommentDeliveryCheck?, id: String, scope: CacheScope) throws {
+        guard let mutation = try mutation(id: id, scope: scope) else { return }
+        mutation.deliveryCheckData = try deliveryCheck.map { try encoder.encode($0) }
+        try context.save()
+    }
+
+    /// Takes a comment out of the queue because the server has it as `serverID`.
+    ///
+    /// The same save makes sure that no other queued comment is taken for the same one on the server, and puts the
+    /// new ID into queued pages. An inline comment that the editor marked itself leaves its two IDs behind.
+    func settleComment(id: String, as serverID: String, scope: CacheScope) throws {
+        guard let mutation = try mutation(id: id, scope: scope) else { return }
+        guard case .createComment(
+            let localID, let pageID, _, _, let type, let selection, let yjsSelection
+        ) = try record(from: mutation).payload else { return }
+
+        for other in try mutations(ofKind: .createComment, scope: scope) where other.id != id {
+            guard let record = try? record(from: other), record.payload.pageID == pageID,
+                  let deliveryCheck = record.deliveryCheck else { continue }
+            other.deliveryCheckData = try encoder.encode(deliveryCheck.excluding(serverID))
+        }
+        if type == .inline, yjsSelection == nil, serverID != localID {
+            mutation.settledCommentID = serverID
+            mutation.updatedAt = .now
+            mutation.payloadData = try encoder.encode(OfflineMutationPayload.createComment(
+                localId: localID, pageId: pageID, content: "", plainText: "", type: type,
+                selection: selection, yjsSelection: nil
+            ))
+        } else {
+            context.delete(mutation)
+        }
+        try replaceQueuedInlineCommentID(localId: localID, serverId: serverID, scope: scope)
+        try context.save()
+    }
+
+    /// Forgets the IDs of comments that were sent before `date`, when no editor can still add their marks.
+    func removeSettledComments(before date: Date, exceptOnPages pageIDs: Set<String>, scope: CacheScope) throws {
+        for mutation in try mutations(ofKind: .createComment, scope: scope)
+        where mutation.settledCommentID != nil && mutation.updatedAt < date {
+            if let pageID = try? record(from: mutation).payload.pageID, pageIDs.contains(pageID) { continue }
+            context.delete(mutation)
+        }
+        try context.save()
+    }
+
+    private func mutations(ofKind kind: OfflineMutationKind, scope: CacheScope) throws -> [QueuedOfflineMutation] {
+        let serverBaseURL = scope.serverBaseURL
+        let userID = scope.userID
+        let kindRaw = kind.rawValue
+        return try context.fetch(FetchDescriptor<QueuedOfflineMutation>(
+            predicate: #Predicate { mutation in
+                mutation.cacheServerBaseURL == serverBaseURL &&
+                    mutation.cacheUserID == userID &&
+                    mutation.kindRaw == kindRaw
+            }
+        ))
     }
 
     private func removeCoalescedMutation(for payload: OfflineMutationPayload, scope: CacheScope) throws -> Int? {
@@ -288,7 +251,8 @@ nonisolated final class OfflineMutationQueue {
                     mutation.coalescingKey == coalescingKey
             }
         )
-        let matches = try context.fetch(descriptor)
+        // A row this version cannot read may hold something the new change does not replace.
+        let matches = try context.fetch(descriptor).filter(isReadable)
         let replayOrder = matches.map(\.replayOrder).min()
         for mutation in matches {
             context.delete(mutation)
@@ -304,7 +268,7 @@ nonisolated final class OfflineMutationQueue {
 
         let serverBaseURL = scope.serverBaseURL
         let userID = scope.userID
-        var descriptor = FetchDescriptor<QueuedOfflineMutation>(
+        let descriptor = FetchDescriptor<QueuedOfflineMutation>(
             predicate: #Predicate { mutation in
                 mutation.cacheServerBaseURL == serverBaseURL &&
                     mutation.cacheUserID == userID &&
@@ -312,12 +276,19 @@ nonisolated final class OfflineMutationQueue {
             },
             sortBy: [SortDescriptor(\.createdAt)]
         )
-        descriptor.fetchLimit = 1
-        guard let existingMutation = try context.fetch(descriptor).first else { return payload }
-        let existingPayload = try decoder.decode(OfflineMutationPayload.self, from: existingMutation.payloadData)
+        guard let existingPayload = try context.fetch(descriptor).lazy
+            .compactMap({ try? self.record(from: $0).payload })
+            .first else {
+            return payload
+        }
 
         switch payload {
-        case .updatePageMetadata(let pageId, let title, _):
+        case .updatePageMetadata(let pageId, let title, let baseTitle):
+            // A queued body edit saw a title without changing it, so the new title starts from its own base.
+            if case .updatePageMetadata(_, let queuedTitle, let queuedBaseTitle) = existingPayload,
+               queuedTitle == queuedBaseTitle {
+                return .updatePageMetadata(pageId: pageId, title: title, baseTitle: baseTitle ?? queuedBaseTitle)
+            }
             return .updatePageMetadata(
                 pageId: pageId,
                 title: title,
@@ -375,7 +346,7 @@ nonisolated final class OfflineMutationQueue {
         var changes: [(mutation: QueuedOfflineMutation, update: PreparedPendingMutationUpdate)] = []
 
         for mutation in mutations {
-            let payload = try decoder.decode(OfflineMutationPayload.self, from: mutation.payloadData)
+            guard let payload = try? record(from: mutation).payload else { continue }
             switch try transform(payload) {
             case .unchanged:
                 continue
@@ -451,8 +422,19 @@ nonisolated final class OfflineMutationQueue {
             updatedAt: mutation.updatedAt,
             replayOrder: mutation.replayOrder,
             attemptCount: mutation.attemptCount,
-            lastErrorMessage: mutation.lastErrorMessage
+            lastErrorMessage: mutation.lastErrorMessage,
+            nextAttemptAt: mutation.nextAttemptAt,
+            // Without a readable check nothing on the server can be taken for this comment, so it is sent.
+            deliveryCheck: mutation.deliveryCheckData.flatMap { data in
+                try? decoder.decode(CommentDeliveryCheck.self, from: data)
+            },
+            discardedAt: mutation.discardedAt,
+            settledCommentID: mutation.settledCommentID
         )
+    }
+
+    private func isReadable(_ mutation: QueuedOfflineMutation) -> Bool {
+        (try? record(from: mutation)) != nil
     }
 }
 
@@ -460,109 +442,6 @@ nonisolated extension OfflineMutationQueue {
     func removeCoalescedMutations(for payload: OfflineMutationPayload, scope: CacheScope) throws {
         _ = try removeCoalescedMutation(for: payload, scope: scope)
         try context.save()
-    }
-
-    // swiftlint:disable:next function_parameter_count
-    func supersedePendingCRDTPageUpdate(
-        pageId: String,
-        title: String,
-        document: ProseMirrorDocument,
-        stateUpdate: Data,
-        baseTitle: String? = nil,
-        snapshotCapturedAt: Date,
-        scope: CacheScope
-    ) throws -> OfflinePageUpdateSupersessionResult {
-        var payload = OfflineMutationPayload.updatePageCRDT(
-            pageId: pageId,
-            title: title,
-            document: document,
-            stateUpdate: stateUpdate,
-            baseTitle: baseTitle
-        )
-        let coalescingKey = "\(OfflineMutationKind.updatePage.rawValue):\(pageId)"
-        let matches = try pageUpdateMutations(coalescingKey: coalescingKey, scope: scope)
-
-        guard let retainedMutation = matches.first else {
-            let mutation = QueuedOfflineMutation(
-                payload: payload,
-                scope: scope,
-                payloadData: try encoder.encode(payload),
-                replayOrder: try nextReplayOrder(scope: scope),
-                createdAt: snapshotCapturedAt
-            )
-            context.insert(mutation)
-            try context.save()
-            return .enqueued
-        }
-
-        let retainedPayload = try decoder.decode(OfflineMutationPayload.self, from: retainedMutation.payloadData)
-        payload = .updatePageCRDT(
-            pageId: pageId,
-            title: title,
-            document: document,
-            stateUpdate: stateUpdate,
-            baseTitle: retainedPayload.pageUpdateBaseTitle ?? baseTitle
-        )
-        guard matches.allSatisfy({ $0.createdAt <= snapshotCapturedAt }) else {
-            return .newerPendingUpdatePreserved
-        }
-
-        retainedMutation.kindRaw = payload.kind.rawValue
-        retainedMutation.coalescingKey = coalescingKey
-        retainedMutation.payloadData = try encoder.encode(payload)
-        retainedMutation.createdAt = snapshotCapturedAt
-        retainedMutation.updatedAt = .now
-        retainedMutation.attemptCount = 0
-        retainedMutation.lastErrorMessage = nil
-
-        for mutation in matches.dropFirst() {
-            context.delete(mutation)
-        }
-        try context.save()
-        return .superseded
-    }
-
-    private func pageUpdateMutations(
-        coalescingKey: String,
-        scope: CacheScope
-    ) throws -> [QueuedOfflineMutation] {
-        let serverBaseURL = scope.serverBaseURL
-        let userID = scope.userID
-        let descriptor = FetchDescriptor<QueuedOfflineMutation>(
-            predicate: #Predicate { mutation in
-                mutation.cacheServerBaseURL == serverBaseURL &&
-                    mutation.cacheUserID == userID &&
-                    mutation.coalescingKey == coalescingKey
-            },
-            sortBy: [
-                SortDescriptor(\.replayOrder),
-                SortDescriptor(\.createdAt)
-            ]
-        )
-        return try context.fetch(descriptor)
-    }
-
-    private func resolvedPageUpdatePayload(
-        from retainedMutation: QueuedOfflineMutation,
-        legacyPayload: OfflineMutationPayload,
-        title: String,
-        document: ProseMirrorDocument,
-        remoteBaseTitle: String
-    ) throws -> OfflineMutationPayload {
-        let retainedPayload = try decoder.decode(
-            OfflineMutationPayload.self,
-            from: retainedMutation.payloadData
-        )
-        guard case .updatePageCRDT(let pageId, _, _, let stateUpdate, _) = retainedPayload else {
-            return legacyPayload
-        }
-        return .updatePageCRDT(
-            pageId: pageId,
-            title: title,
-            document: document,
-            stateUpdate: stateUpdate,
-            baseTitle: remoteBaseTitle
-        )
     }
 }
 

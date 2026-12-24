@@ -5,13 +5,21 @@ import Observation
 @Observable
 final class NotificationListViewModel {
     private static let pageSize = 30
+    /// Older pages without anything unread that load before the reader has to ask for more.
+    private static let maximumPagesWithoutUnread = 3
 
     private var pages = CursorPageAccumulator<DocmostNotification>()
     private(set) var locallyReadIDs: Set<String> = []
     @ObservationIgnored private var loadRequestID: UUID?
+    @ObservationIgnored private var paginationGeneration: UInt = 0
+    private var pagesWithoutUnread = 0
 
     var selectedType: NotificationListType = .all
-    var selectedFilter: NotificationFilter = .all
+    var selectedFilter: NotificationFilter = .all {
+        didSet {
+            pagesWithoutUnread = 0
+        }
+    }
     var isLoading = false
     var isLoadingNextPage = false
     var isMarkingAllRead = false
@@ -46,13 +54,40 @@ final class NotificationListViewModel {
         pages.hasNextPage
     }
 
+    /// The server cannot filter by unread, so looking for unread items means loading everything in between.
+    func loadsNextPageAutomatically(unreadCount: Int) -> Bool {
+        switch selectedFilter {
+        case .all:
+            true
+        case .unread:
+            visibleNotifications.count < unreadCount && pagesWithoutUnread < Self.maximumPagesWithoutUnread
+        }
+    }
+
     func isUnread(_ notification: DocmostNotification) -> Bool {
         notification.isUnread && locallyReadIDs.contains(notification.id) == false
     }
 
-    func load(appState: AppState, store: NotificationStore) async {
+    /// Refreshes the list and the unread count together.
+    func refresh(appState: AppState, store: NotificationStore) async {
+        async let count: Void = store.refreshUnreadCount(appState: appState)
+        await load(appState: appState)
+        await count
+    }
+
+    func load(appState: AppState) async {
+        await load { type in
+            try await appState.loadNotifications(type: type, limit: Self.pageSize)
+        }
+    }
+
+    func load(
+        operation: (NotificationListType) async throws -> PaginatedResponse<DocmostNotification>
+    ) async {
         let requestID = UUID()
         let requestedType = selectedType
+        paginationGeneration &+= 1
+        isLoadingNextPage = false
         loadRequestID = requestID
         isLoading = true
         errorMessage = nil
@@ -63,49 +98,50 @@ final class NotificationListViewModel {
             }
         }
 
-        async let loadedNotifications = captureLoad {
-            try await appState.loadNotifications(type: requestedType, limit: Self.pageSize)
-        }
-        async let loadedUnreadCount = captureLoad {
-            try await appState.loadUnreadNotificationCount()
-        }
-
-        let notificationOutcome = await loadedNotifications
-        let unreadCountOutcome = await loadedUnreadCount
+        let outcome = await LoadOutcome.capture { try await operation(requestedType) }
         guard Task.isCancelled == false, loadRequestID == requestID, selectedType == requestedType else { return }
 
-        if let response = notificationOutcome.value {
+        if let response = outcome.value {
             applyInitialPage(response)
         }
-        if let count = unreadCountOutcome.value {
-            store.reconcile(unreadCount: count)
-        }
-        errorMessage = notificationOutcome.errorMessage
-        if notificationOutcome.errorMessage == nil, let unreadError = unreadCountOutcome.errorMessage {
-            store.recordRefreshError(unreadError)
-        }
+        errorMessage = outcome.errorMessage
+    }
+
+    /// Continues past the pages that `loadsNextPageAutomatically` stopped at.
+    func loadOlder(appState: AppState) async {
+        pagesWithoutUnread = 0
+        await loadNextPage(appState: appState)
     }
 
     func loadNextPage(appState: AppState) async {
+        await loadNextPage { type, cursor in
+            try await appState.loadNotifications(type: type, cursor: cursor, limit: Self.pageSize)
+        }
+    }
+
+    func loadNextPage(
+        operation: (NotificationListType, String) async throws -> PaginatedResponse<DocmostNotification>
+    ) async {
         guard isLoading == false, isLoadingNextPage == false, let cursor = pages.nextCursor else { return }
         let requestedType = selectedType
+        let generation = paginationGeneration
         isLoadingNextPage = true
         nextPageErrorMessage = nil
-        defer { isLoadingNextPage = false }
-
-        do {
-            let response = try await appState.loadNotifications(
-                type: requestedType,
-                cursor: cursor,
-                limit: Self.pageSize
-            )
-            guard Task.isCancelled == false, selectedType == requestedType else { return }
-            applyNextPage(response, requestedCursor: cursor)
-        } catch is CancellationError {
-            return
-        } catch {
-            nextPageErrorMessage = error.localizedDescription
+        defer {
+            if paginationGeneration == generation {
+                isLoadingNextPage = false
+            }
         }
+
+        let outcome = await LoadOutcome.capture { try await operation(requestedType, cursor) }
+        guard Task.isCancelled == false,
+              paginationGeneration == generation,
+              selectedType == requestedType else { return }
+
+        if let response = outcome.value {
+            applyNextPage(response, requestedCursor: cursor)
+        }
+        nextPageErrorMessage = outcome.errorMessage
     }
 
     func markRead(
@@ -126,12 +162,13 @@ final class NotificationListViewModel {
             try await appState.markAllNotificationsRead()
         }
         if errorMessage == nil {
-            await load(appState: appState, store: store)
+            await refresh(appState: appState, store: store)
         }
     }
 
     func applyInitialPage(_ response: PaginatedResponse<DocmostNotification>) {
         pages.replace(with: response)
+        pagesWithoutUnread = 0
         locallyReadIDs = locallyReadIDs.filter { id in
             response.items.contains { $0.id == id && $0.isUnread }
         }
@@ -141,7 +178,9 @@ final class NotificationListViewModel {
         _ response: PaginatedResponse<DocmostNotification>,
         requestedCursor: String
     ) {
+        let previousVisibleCount = visibleNotifications.count
         pages.append(response, requestedCursor: requestedCursor)
+        pagesWithoutUnread = visibleNotifications.count > previousVisibleCount ? 0 : pagesWithoutUnread + 1
     }
 
     func markRead(
@@ -193,18 +232,6 @@ final class NotificationListViewModel {
             errorMessage = error.localizedDescription
         }
     }
-
-    private func captureLoad<Value: Sendable>(
-        _ operation: () async throws -> Value
-    ) async -> NotificationLoadOutcome<Value> {
-        do {
-            return NotificationLoadOutcome(value: try await operation(), errorMessage: nil)
-        } catch is CancellationError {
-            return NotificationLoadOutcome(value: nil, errorMessage: nil)
-        } catch {
-            return NotificationLoadOutcome(value: nil, errorMessage: error.localizedDescription)
-        }
-    }
 }
 
 nonisolated struct NotificationSectionGroup: Identifiable, Sendable {
@@ -214,7 +241,8 @@ nonisolated struct NotificationSectionGroup: Identifiable, Sendable {
     var id: NotificationTimeSection { section }
 }
 
-private struct NotificationLoadOutcome<Value: Sendable>: Sendable {
-    let value: Value?
-    let errorMessage: String?
+/// What the notification list shows. A change of either part needs a single new load.
+nonisolated struct NotificationListLoadKey: Hashable, Sendable {
+    let type: NotificationListType
+    let contentRevision: Int
 }

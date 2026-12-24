@@ -104,7 +104,7 @@ struct CommentDecodingTests {
 
     @Test func plainTextPayloadEncodesLineBreaksAsParagraphs() throws {
         let data = try #require(
-            CommentPayload.plainText("First paragraph\nSecond paragraph").jsonString.data(using: .utf8)
+            CommentBody(plainText: "First paragraph\nSecond paragraph").jsonString.data(using: .utf8)
         )
         let payload = try JSONDecoder().decode(EncodedCommentPayload.self, from: data)
 

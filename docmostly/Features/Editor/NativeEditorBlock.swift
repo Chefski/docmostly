@@ -32,7 +32,16 @@ nonisolated struct NativeEditorBlock: Identifiable, Equatable {
     }
 
     var isEditable: Bool {
-        kind.isEditable && inlineContent == nil
+        kind.isEditable && inlineContent == nil && isQuoteWithoutText == false
+    }
+
+    /// Whether this is a quote that holds only other blocks, such as a list. It shows their text, and saving an edit to
+    /// that text would lose the blocks.
+    private var isQuoteWithoutText: Bool {
+        guard kind == .blockquote, let rawNode, rawNode.type == "blockquote", rawNode.content?.isEmpty == false else {
+            return false
+        }
+        return NativeEditorDocument.firstTextContainer(in: rawNode) == nil
     }
 
     static func == (lhs: NativeEditorBlock, rhs: NativeEditorBlock) -> Bool {

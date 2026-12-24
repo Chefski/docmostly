@@ -2,12 +2,13 @@ import Foundation
 import SwiftUI
 
 extension NativeEditorMarkdownParser {
-    static func tableBlock(
+    /// Rows past the limit of one table continue in further tables, so a long table keeps all its rows.
+    static func tableBlocks(
         in lines: [String],
         startingAt index: Array<String>.Index
-    ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
+    ) -> (blocks: [NativeEditorBlock], endIndex: Array<String>.Index)? {
         if let htmlTable = htmlTableBlock(in: lines, startingAt: index) {
-            return htmlTable
+            return ([htmlTable.block], htmlTable.endIndex)
         }
 
         let separatorIndex = lines.index(after: index)
@@ -34,15 +35,7 @@ extension NativeEditorMarkdownParser {
         ]
         var currentIndex = lines.index(after: separatorIndex)
 
-        while currentIndex < lines.endIndex, rows.count < NativeEditorTable.maximumRowCount {
-            let line = lines[currentIndex]
-            guard
-                let cells = markdownTableCells(from: line),
-                isMarkdownTableSeparatorRow(line, columnCount: columnCount) == false
-            else {
-                break
-            }
-
+        while currentIndex < lines.endIndex, let cells = markdownTableCells(from: lines[currentIndex]) {
             rows.append(
                 tableRow(
                     from: cells,
@@ -54,15 +47,19 @@ extension NativeEditorMarkdownParser {
             currentIndex = lines.index(after: currentIndex)
         }
 
+        let blocks = stride(from: 0, to: rows.count, by: NativeEditorTable.maximumRowCount).map { start in
+            tableBlock(from: Array(rows[start...].prefix(NativeEditorTable.maximumRowCount)))
+        }
+        return (blocks, currentIndex)
+    }
+
+    private static func tableBlock(from rows: [NativeEditorTableRow]) -> NativeEditorBlock {
         let table = NativeEditorTable(rows: rows)
-        return (
-            NativeEditorBlock(
-                kind: .table(table),
-                text: AttributedString(NativeEditorDocument.previewText(for: .table(table))),
-                alignment: .left,
-                rawNode: NativeEditorTableNodeFactory.node(from: table)
-            ),
-            currentIndex
+        return NativeEditorBlock(
+            kind: .table(table),
+            text: AttributedString(NativeEditorDocument.previewText(for: .table(table))),
+            alignment: .left,
+            rawNode: NativeEditorTableNodeFactory.node(from: table)
         )
     }
 
@@ -142,60 +139,37 @@ extension NativeEditorMarkdownParser {
             cells.removeLast()
         }
 
-        let trimmedCells = cells.map { $0.trimmingCharacters(in: .whitespaces) }
-        guard trimmedCells.isEmpty == false, trimmedCells.contains(where: { $0.isEmpty == false }) else {
-            return nil
-        }
-
-        return trimmedCells
+        return cells.isEmpty ? nil : cells.map { $0.trimmingCharacters(in: .whitespaces) }
     }
 
+    /// Splits at pipes, except escaped ones and those inside code spans. `\|` stands for a pipe everywhere, while other
+    /// backslashes belong to the text of the cell.
     private static func splitMarkdownTableCells(from line: String) -> [String] {
         var cells = [""]
-        var isEscaped = false
-        let codeSpanRanges = markdownCodeSpanRanges(in: line[...], bodyStart: line.startIndex)
+        var codeSpans = MarkdownCodeSpans(in: line[...], startingAt: line.startIndex)
         var index = line.startIndex
 
         while index < line.endIndex {
             let character = line[index]
-            defer { index = line.index(after: index) }
+            let nextIndex = line.index(after: index)
+            let isInsideCode = codeSpans.contains(index)
 
-            if isInsideMarkdownCodeSpan(index, ranges: codeSpanRanges) {
-                cells[cells.count - 1].append(character)
+            if character == "\\", nextIndex < line.endIndex, isInsideCode == false || line[nextIndex] == "|" {
+                let nextCharacter = line[nextIndex]
+                cells[cells.count - 1] += nextCharacter == "|" ? "|" : "\\\(nextCharacter)"
+                index = line.index(after: nextIndex)
                 continue
             }
 
-            if isEscaped {
-                if character == "|" {
-                    cells[cells.count - 1].append(character)
-                } else if character == "\\" {
-                    cells[cells.count - 1].append(character)
-                } else {
-                    cells[cells.count - 1].append("\\")
-                    cells[cells.count - 1].append(character)
-                }
-                isEscaped = false
-                continue
-            }
-
-            if character == "\\" {
-                isEscaped = true
-            } else if character == "|" {
+            if character == "|", isInsideCode == false {
                 cells.append("")
             } else {
                 cells[cells.count - 1].append(character)
             }
-        }
-
-        if isEscaped {
-            cells[cells.count - 1].append("\\")
+            index = nextIndex
         }
 
         return cells
-    }
-
-    private static func isMarkdownTableSeparatorRow(_ line: String, columnCount: Int) -> Bool {
-        markdownTableSeparatorColumnAlignments(from: line, columnCount: columnCount) != nil
     }
 
     private static func markdownTableSeparatorColumnAlignments(
@@ -217,8 +191,7 @@ extension NativeEditorMarkdownParser {
     private static func isMarkdownTableSeparatorCell(_ text: String) -> Bool {
         let trimmedText = text.trimmingCharacters(in: .whitespaces)
         let separator = trimmedText.trimmingCharacters(in: CharacterSet(charactersIn: ":"))
-        guard separator.count >= 3 else { return false }
-        return separator.allSatisfy { $0 == "-" }
+        return separator.isEmpty == false && separator.allSatisfy { $0 == "-" }
     }
 
     private static func markdownTableSeparatorAlignment(from text: String) -> NativeEditorTextAlignment? {
@@ -246,7 +219,7 @@ extension NativeEditorMarkdownParser {
             let inlineContent = cell.inlineContent,
             tableCellCanExportInlineMarkdown(cell)
         else {
-            return cell.plainText
+            return inlineMarkdown(from: AttributedString(cell.plainText))
         }
 
         if tableCellInlineContentContainsUnsafeLink(inlineContent) {
@@ -285,7 +258,7 @@ extension NativeEditorMarkdownParser {
             guard case .text(_, let marks) = item else { return false }
             return marks.contains { mark in
                 guard case .link(let href, _) = mark else { return false }
-                return href.isEmpty == false && NativeEditorDocument.safeLinkURL(from: href) == nil
+                return href.isEmpty == false && NativeEditorDocument.preservedLink(href: href) == nil
             }
         }
     }
@@ -306,15 +279,14 @@ extension NativeEditorMarkdownParser {
         }
         var segment = AttributedString(text)
         NativeEditorDocument.apply(nonLinkMarks, to: &segment)
-        let label = escapedMarkdownTableLinkLabel(inlineMarkdown(from: segment))
-        return "[\(label)](\(markdownTableLinkDestination(from: href)))"
+        return "[\(inlineMarkdown(from: segment))](\(markdownTableLinkDestination(from: href)))"
     }
 
     private static func unsafeTableCellLinkHref(from marks: [NativeEditorTextMark]) -> String? {
         marks.compactMap { mark -> String? in
             guard case .link(let href, _) = mark,
                   href.isEmpty == false,
-                  NativeEditorDocument.safeLinkURL(from: href) == nil else {
+                  NativeEditorDocument.preservedLink(href: href) == nil else {
                 return nil
             }
 
@@ -367,40 +339,12 @@ extension NativeEditorMarkdownParser {
         }
     }
 
-    private static func escapedMarkdownTableCell(_ text: String) -> String {
-        var output = ""
-        var previousCharacter: Character?
-        var isInsideAngleWrappedLinkDestination = false
-
-        for character in text {
-            if character == "<", previousCharacter == "(" {
-                isInsideAngleWrappedLinkDestination = true
-            }
-
-            if character == "\\", isInsideAngleWrappedLinkDestination == false {
-                output += "\\\\"
-            } else if character == "|" {
-                output += "\\|"
-            } else if character == "\n" || character == "\r" {
-                output += " "
-            } else {
-                output.append(character)
-            }
-
-            if character == ">", isInsideAngleWrappedLinkDestination {
-                isInsideAngleWrappedLinkDestination = false
-            }
-            previousCharacter = character
-        }
-
-        return output
-    }
-
-    private static func escapedMarkdownTableLinkLabel(_ text: String) -> String {
-        text
-            .replacing("\\", with: "\\\\")
-            .replacing("[", with: "\\[")
-            .replacing("]", with: "\\]")
+    /// The cell is Markdown already, so only what would end the cell or the row needs care.
+    private static func escapedMarkdownTableCell(_ markdown: String) -> String {
+        markdown
+            .replacing("|", with: "\\|")
+            .replacing("\n", with: " ")
+            .replacing("\r", with: " ")
     }
 
     private static func markdownTableLinkDestination(from href: String) -> String {

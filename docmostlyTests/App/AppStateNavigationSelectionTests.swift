@@ -109,6 +109,77 @@ struct AppStateNavigationSelectionTests {
         #expect(appState.selectedPageID == nil)
     }
 
+    @Test func openingAPageFromTheSpacesListLeavesItsSpaceToGoBackTo() {
+        let appState = makeAppState()
+
+        appState.selectPage(id: "page-1", spaceID: "space-1")
+
+        #expect(appState.selectedSidebarDestination == .space("space-1"))
+    }
+
+    @Test func subpagesStackOnTheSelectedPageUntilAnotherPageOpens() {
+        let appState = makeAppState()
+        appState.selectPage(id: "parent", spaceID: "space-1")
+
+        appState.openSubpage(target("child"))
+        appState.openSubpage(target("grandchild"))
+        #expect(appState.selectedPageID == "parent")
+        #expect(appState.visiblePageID == "grandchild")
+
+        // A breadcrumb can lead back to the page that is already selected.
+        appState.selectPage(id: "parent", spaceID: "space-1")
+        #expect(appState.subpagePath.isEmpty)
+        #expect(appState.visiblePageID == "parent")
+    }
+
+    /// The split view reports the list both when a subpage closes and when the page itself does, before or after the
+    /// subpage is gone.
+    @Test(arguments: [true, false])
+    func closingASubpageKeepsThePageBelowItOpen(reportsListFirst: Bool) async {
+        let appState = makeAppState()
+        appState.selectPage(id: "parent", spaceID: "space-1")
+        appState.openSubpage(target("child"))
+
+        if reportsListFirst {
+            appState.returnToList()
+        }
+        appState.showSubpages([])
+        appState.returnToList()
+        #expect(appState.visiblePageID == "parent")
+
+        while appState.isClosingSubpage {
+            await Task.yield()
+        }
+        appState.returnToList()
+        #expect(appState.visiblePageID == nil)
+    }
+
+    @Test func deletingASubpageReturnsToThePageItWasOpenedFrom() {
+        let appState = makeAppState()
+        appState.selectPage(id: "parent", spaceID: "space-1")
+        appState.openSubpage(target("child"))
+        appState.openSubpage(target("grandchild"))
+
+        appState.closePage("child")
+        #expect(appState.visiblePageID == "parent")
+
+        appState.closePage("parent")
+        #expect(appState.visiblePageID == nil)
+    }
+
+    @Test func reloadingSpacesDoesNotLeaveTheSpacesList() {
+        let appState = makeAppState()
+        appState.spaces = [space(id: "space-1", name: "Product")]
+        appState.selectSpace(id: "space-1")
+
+        appState.returnToSpaces()
+        appState.selectDefaultSpaceIfNeeded()
+        #expect(appState.selectedSidebarDestination == nil)
+
+        appState.selectSpace(id: "space-1")
+        #expect(appState.isBrowsingSpaces == false)
+    }
+
     @Test func defaultSpaceSelectionDoesNotOverrideAnExistingSpace() {
         let appState = makeAppState()
         appState.selectedSpaceID = "space-2"
@@ -192,6 +263,10 @@ struct AppStateNavigationSelectionTests {
         #expect(appState.selectedSpaceID == "space-1")
         #expect(appState.selectedSidebarDestination == .space("space-1"))
         #expect(appState.selectedPageID == nil)
+    }
+
+    private func target(_ slugID: String) -> PageOpenTarget {
+        PageOpenTarget(id: "id-\(slugID)", slugId: slugID, spaceId: "space-1")
     }
 
     private func makeAppState() -> AppState {

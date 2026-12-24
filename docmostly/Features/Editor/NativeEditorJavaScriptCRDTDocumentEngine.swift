@@ -11,6 +11,7 @@ nonisolated enum NativeEditorJSCRDTEngineError: Error, LocalizedError, Equatable
     case invalidJSONResult(String)
     case invalidDate(String)
     case remotePayloadTooLarge
+    case unsupportedContent([String])
 
     var errorDescription: String? {
         switch self {
@@ -32,6 +33,8 @@ nonisolated enum NativeEditorJSCRDTEngineError: Error, LocalizedError, Equatable
             "The JavaScript collaboration runtime returned an invalid date: \(value)."
         case .remotePayloadTooLarge:
             "The remote collaboration update is too large."
+        case .unsupportedContent(let names):
+            NativeEditorUnsupportedContent(names: names).message
         }
     }
 }
@@ -39,61 +42,45 @@ nonisolated enum NativeEditorJSCRDTEngineError: Error, LocalizedError, Equatable
 @MainActor
 final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
     nonisolated let requiresInitialRemoteSnapshot = true
-    private let context: JSContext
+    let runtime: NativeEditorJSCRDTRuntime
     private let runtimeDocument: JSValue
     private let localUpdateStream: AsyncStream<Data>
     private let localUpdateContinuation: AsyncStream<Data>.Continuation
     private let snapshotStream: AsyncStream<NativeEditorCRDTDocumentSnapshot>
     private let snapshotContinuation: AsyncStream<NativeEditorCRDTDocumentSnapshot>.Continuation
 
-    init(
+    convenience init(
         pageID: String,
         title: String,
         document: NativeEditorDocument,
         runtimeSource: String
     ) throws {
-        guard let context = JSContext() else {
-            throw NativeEditorJSCRDTEngineError.contextUnavailable
-        }
+        try self.init(
+            pageID: pageID,
+            title: title,
+            document: document,
+            runtime: NativeEditorJSCRDTRuntime(source: runtimeSource)
+        )
+    }
 
+    init(
+        pageID: String,
+        title: String,
+        document: NativeEditorDocument,
+        runtime: NativeEditorJSCRDTRuntime
+    ) throws {
         let localUpdates = AsyncStream.makeStream(of: Data.self)
         let snapshots = AsyncStream.makeStream(of: NativeEditorCRDTDocumentSnapshot.self)
-        self.context = context
+        self.runtime = runtime
         localUpdateStream = localUpdates.stream
         localUpdateContinuation = localUpdates.continuation
         snapshotStream = snapshots.stream
         snapshotContinuation = snapshots.continuation
-
-        context.exception = nil
-        _ = context.evaluateScript(runtimeSource)
-        try Self.throwIfException(in: context)
-
-        guard
-            let runtime = context.objectForKeyedSubscript("docmostlyCRDT"),
-            let factory = runtime.objectForKeyedSubscript("createDocument"),
-            factory.isUndefined == false,
-            factory.isNull == false
-        else {
-            throw NativeEditorJSCRDTEngineError.missingRuntimeFactory
-        }
-
-        let seed = RuntimeSeed(
+        runtimeDocument = try runtime.makeDocument(seed: RuntimeSeed(
             pageID: pageID,
             title: title,
             document: document.proseMirrorDocument
-        )
-        let seedValue = try Self.javaScriptValue(from: seed, in: context)
-        context.exception = nil
-        guard let runtimeDocument = runtime.invokeMethod("createDocument", withArguments: [seedValue]) else {
-            try Self.throwIfException(in: context)
-            throw NativeEditorJSCRDTEngineError.documentCreationFailed
-        }
-        try Self.throwIfException(in: context)
-        guard runtimeDocument.isUndefined == false, runtimeDocument.isNull == false else {
-            throw NativeEditorJSCRDTEngineError.documentCreationFailed
-        }
-
-        self.runtimeDocument = runtimeDocument
+        ))
         try validateRequiredRuntimeFunctions()
     }
 
@@ -134,11 +121,13 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
 
     func currentDocumentSnapshot() async throws -> NativeEditorCRDTDocumentSnapshot? {
         let value = try callRequired("currentSnapshot")
-        return try decode(
-            NativeEditorJSCRDTRuntimeSnapshot.self,
-            from: value,
-            function: "currentSnapshot"
-        ).crdtSnapshot()
+        return try readingPage {
+            try decode(
+                NativeEditorJSCRDTRuntimeSnapshot.self,
+                from: value,
+                function: "currentSnapshot"
+            ).crdtSnapshot()
+        }
     }
 
     func applyRemoteUpdateAndCaptureSnapshotSynchronously(
@@ -160,10 +149,10 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
         publishUpdates: Bool
     ) throws -> [Data] {
         let payload = RuntimeLocalChange(
-            before: RuntimeHistorySnapshot(snapshot: change.before),
-            after: RuntimeHistorySnapshot(snapshot: change.after)
+            after: RuntimeHistorySnapshot(snapshot: change.after),
+            edit: NativeEditorCRDTEditDetails(change: change)
         )
-        _ = try callRequired("integrateLocalChange", arguments: [Self.javaScriptValue(from: payload, in: context)])
+        _ = try callRequired("integrateLocalChange", arguments: [runtime.value(from: payload)])
         return try drainRuntimeOutputs(publishUpdates: publishUpdates)
     }
 
@@ -199,7 +188,7 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
             NativeEditorJSCRDTRuntimeSaveResult.self,
             from: callRequired(
                 "flushPendingLocalChanges",
-                arguments: [title, Self.javaScriptValue(from: document.proseMirrorDocument, in: context)]
+                arguments: [title, runtime.value(from: document.proseMirrorDocument)]
             ),
             function: "flushPendingLocalChanges"
         )
@@ -208,8 +197,7 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
         return NativeEditorCRDTCommittedSave(
             result: NativeEditorCRDTSaveResult(
                 title: result.title,
-                updatedAt: try NativeEditorJSCRDTDateParser.date(from: result.updatedAt),
-                documentStateUpdate: try await encodeDocumentState()
+                updatedAt: try NativeEditorJSCRDTDateParser.date(from: result.updatedAt)
             ),
             updates: updates
         )
@@ -236,7 +224,6 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
     ) throws -> [NativeEditorCRDTDocumentSnapshot] {
         try Self.validateRemotePayload(update)
         _ = try callRequired("applyRemoteUpdate", arguments: [update.base64EncodedString()])
-        _ = try drainLocalUpdates(publish: false)
         return try takeDocumentSnapshots()
     }
 
@@ -257,12 +244,23 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
 
     private func takeDocumentSnapshots() throws -> [NativeEditorCRDTDocumentSnapshot] {
         guard let value = try callOptional("drainDocumentSnapshots") else { return [] }
-        let snapshots = try decode(
-            [NativeEditorJSCRDTRuntimeSnapshot].self,
-            from: value,
-            function: "drainDocumentSnapshots"
-        )
-        return try snapshots.map { try $0.crdtSnapshot() }
+        return try readingPage {
+            try decode(
+                [NativeEditorJSCRDTRuntimeSnapshot].self,
+                from: value,
+                function: "drainDocumentSnapshots"
+            ).map { try $0.crdtSnapshot() }
+        }
+    }
+
+    /// The shared document is intact when its page is too large or too deep to decode, but nobody
+    /// here can see it, so it must not be edited.
+    private func readingPage<Result>(_ decode: () throws -> Result) throws -> Result {
+        do {
+            return try decode()
+        } catch is DecodingError {
+            throw NativeEditorJSCRDTEngineError.unsupportedContent(["a page too large to open"])
+        }
     }
 
     private func callRequired(_ name: String, arguments: [Any] = []) throws -> JSValue {
@@ -281,12 +279,9 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
             return nil
         }
 
-        context.exception = nil
-        guard let result = runtimeDocument.invokeMethod(name, withArguments: arguments) else {
-            try Self.throwIfException(in: context)
+        guard let result = try runtime.invoke(name, on: runtimeDocument, arguments: arguments) else {
             throw NativeEditorJSCRDTEngineError.missingFunction(name)
         }
-        try Self.throwIfException(in: context)
         return result
     }
 
@@ -304,7 +299,7 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
     }
 
     private func decode<Value: Decodable>(_ type: Value.Type, from value: JSValue, function: String) throws -> Value {
-        let data = try jsonData(from: value, function: function)
+        let data = try runtime.jsonData(from: value, function: function)
         return try JSONDecoder().decode(type, from: data)
     }
 
@@ -315,7 +310,7 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
     ) throws -> Result? {
         guard let value = try callOptional(
             function,
-            arguments: [Self.javaScriptValue(from: payload, in: context)]
+            arguments: [runtime.value(from: payload)]
         ) else { return nil }
 
         return try optionalDecoded(resultType, from: value, function: function)
@@ -329,65 +324,6 @@ final class NativeEditorJSCRDTDocumentEngine: NativeEditorCRDTDocumentEngine {
         guard value.isUndefined == false, value.isNull == false else { return nil }
 
         return try decode(type, from: value, function: function)
-    }
-
-    private func jsonData(from value: JSValue, function: String) throws -> Data {
-        if value.isString, let string = value.toString() {
-            return Data(string.utf8)
-        }
-
-        guard
-            let json = context.objectForKeyedSubscript("JSON"),
-            let stringified = json.invokeMethod("stringify", withArguments: [value])
-        else {
-            throw NativeEditorJSCRDTEngineError.invalidJSONResult(function)
-        }
-        try Self.throwIfException(in: context)
-
-        guard
-            stringified.isUndefined == false,
-            stringified.isNull == false,
-            let string = stringified.toString()
-        else {
-            throw NativeEditorJSCRDTEngineError.invalidJSONResult(function)
-        }
-
-        return Data(string.utf8)
-    }
-
-    private static func javaScriptValue<Value: Encodable>(
-        from value: Value,
-        in context: JSContext
-    ) throws -> JSValue {
-        let data = try JSONEncoder().encode(value)
-        guard let json = String(bytes: data, encoding: .utf8) else {
-            throw NativeEditorJSCRDTEngineError.invalidJSONResult("JSONEncoder")
-        }
-        let literal = try javaScriptStringLiteral(json)
-
-        context.exception = nil
-        guard let value = context.evaluateScript("JSON.parse(\(literal))") else {
-            try throwIfException(in: context)
-            throw NativeEditorJSCRDTEngineError.invalidJSONResult("JSON.parse")
-        }
-        try throwIfException(in: context)
-        return value
-    }
-
-    private static func javaScriptStringLiteral(_ string: String) throws -> String {
-        let data = try JSONEncoder().encode(string)
-        guard let literal = String(bytes: data, encoding: .utf8) else {
-            throw NativeEditorJSCRDTEngineError.invalidJSONResult("JSONEncoder")
-        }
-        return literal
-    }
-
-    private static func throwIfException(in context: JSContext) throws {
-        guard let exception = context.exception, exception.isUndefined == false else { return }
-
-        let message = exception.toString() ?? "Unknown JavaScript exception."
-        context.exception = nil
-        throw NativeEditorJSCRDTEngineError.scriptEvaluationFailed(message)
     }
 
     private static func validateRemotePayload(_ data: Data) throws {
@@ -413,6 +349,7 @@ private extension NativeEditorJSCRDTDocumentEngine {
             throw NativeEditorJSCRDTEngineError.missingFunction(name)
         }
 
+        let context = runtime.context
         context.exception = nil
         let validatorScript = "(function(document, name) { return typeof document[name] === 'function'; })"
         guard
@@ -420,10 +357,10 @@ private extension NativeEditorJSCRDTDocumentEngine {
             let isCallable = validator.call(withArguments: [runtimeDocument, name])?.toBool(),
             isCallable
         else {
-            try Self.throwIfException(in: context)
+            try NativeEditorJSCRDTRuntime.throwIfException(in: context)
             throw NativeEditorJSCRDTEngineError.missingFunction(name)
         }
-        try Self.throwIfException(in: context)
+        try NativeEditorJSCRDTRuntime.throwIfException(in: context)
     }
 
     static var requiredRuntimeFunctions: [String] {
@@ -447,6 +384,7 @@ private extension NativeEditorJSCRDTDocumentEngine {
 @MainActor
 final class NativeEditorJSCRDTEngineFactory: NativeEditorCRDTDocumentEngineFactory {
     private let runtimeSource: String
+    private var sharedRuntime: NativeEditorJSCRDTRuntime?
 
     init(runtimeSource: String) {
         self.runtimeSource = runtimeSource
@@ -461,8 +399,17 @@ final class NativeEditorJSCRDTEngineFactory: NativeEditorCRDTDocumentEngineFacto
             pageID: pageID,
             title: title,
             document: document,
-            runtimeSource: runtimeSource
+            runtime: runtime()
         )
+    }
+
+    private func runtime() throws -> NativeEditorJSCRDTRuntime {
+        if let sharedRuntime {
+            return sharedRuntime
+        }
+        let runtime = try NativeEditorJSCRDTRuntime(source: runtimeSource)
+        sharedRuntime = runtime
+        return runtime
     }
 }
 
@@ -473,8 +420,8 @@ private struct RuntimeSeed: Encodable {
 }
 
 private struct RuntimeLocalChange: Encodable {
-    let before: RuntimeHistorySnapshot
     let after: RuntimeHistorySnapshot
+    let edit: NativeEditorCRDTEditDetails
 }
 
 private struct RuntimeHistorySnapshot: Encodable {

@@ -175,6 +175,69 @@ struct NativeEditorMentionMarkdownTests {
         #expect(attrs["entityId"] == .string("user-1"))
     }
 
+    @Test(arguments: [
+        "The p/e ratio is high",
+        "Read docs/p/readme.md first",
+        "https://www.instagram.com/p/Cabc123/",
+        "See https://example.com/p/some-post for more"
+    ])
+    func textThatOnlyLooksLikeAPageRouteStaysText(_ markdown: String) throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(from: markdown).first)
+
+        #expect(String(block.text.characters) == markdown)
+        #expect(block.text.runs.allSatisfy { $0[NativeEditorMentionAttribute.self] == nil })
+    }
+
+    @Test func linkToAnotherSiteKeepsItsAddress() throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(
+            from: "[photo](https://www.instagram.com/p/Cabc123/)"
+        ).first)
+        let run = try #require(block.text.runs.first)
+
+        #expect(String(block.text.characters) == "photo")
+        #expect(run[NativeEditorMentionAttribute.self] == nil)
+        #expect(run.link?.absoluteString == "https://www.instagram.com/p/Cabc123/")
+    }
+
+    @Test(arguments: [
+        "/p/roadmap-abc123",
+        "/s/product/p/roadmap-abc123",
+        "https://docs.example.com/s/product/p/roadmap-abc123",
+        "https://example.com/docs/s/product/p/roadmap-abc123",
+        "[Roadmap](/p/roadmap-abc123)"
+    ])
+    func docmostPageRoutesBecomeMentions(_ markdown: String) throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(from: markdown).first)
+        let mention = try #require(block.text.runs.first?[NativeEditorMentionAttribute.self])
+
+        #expect(mention.slugID == "abc123")
+    }
+
+    @Test(arguments: [
+        #"<a href="https://example.com">x</a>"#,
+        #"<span data-comment-id="c1">x</span>"#,
+        #"<span data-type="status" data-color="green">x</span>"#,
+        #"<span data-type="mention" data-entity-type="user" data-id="1">x</span>"#,
+        "[Roadmap](/p/roadmap-abc123)",
+        "open /p/roadmap-abc123 now"
+    ])
+    func docmostSyntaxInsideInlineCodeStaysCode(_ code: String) throws {
+        let markdown = "Write `\(code)` here"
+        let block = try #require(NativeEditorMarkdownParser.blocks(from: markdown).first)
+        let codeRun = try #require(block.text.runs.first { $0.inlinePresentationIntent == .code })
+
+        #expect(String(block.text.characters) == "Write \(code) here")
+        #expect(String(block.text[codeRun.range].characters) == code)
+        #expect(NativeEditorMarkdownParser.markdown(from: [block]) == markdown)
+    }
+
+    @Test func literalBacktickDoesNotHideLaterTags() throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(from: "One \\` tick, <u>under</u>").first)
+
+        #expect(String(block.text.characters) == "One ` tick, under")
+        #expect(block.text.runs.contains { $0.underlineStyle != nil })
+    }
+
     private func userMentionHTML() -> String {
         #"<span data-type="mention" data-id="mention-1" data-label="Taylor" "# +
             #"data-entity-type="user" data-entity-id="user-1" data-creator-id="creator-1">"# +

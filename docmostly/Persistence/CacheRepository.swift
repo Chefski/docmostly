@@ -227,20 +227,6 @@ nonisolated final class CacheRepository {
         try loadPage(idOrSlugId: idOrSlugId, scope: scope)?.asEditablePage()
     }
 
-    func loadCRDTStateUpdate(pageId: String, scope: CacheScope) throws -> Data? {
-        try loadCRDTDocument(pageId: pageId, scope: scope)?.stateUpdate
-    }
-
-    func saveCRDTStateUpdate(pageId: String, update: Data, scope: CacheScope) throws {
-        if let cachedDocument = try loadCRDTDocument(pageId: pageId, scope: scope) {
-            guard cachedDocument.stateUpdate != update else { return }
-            cachedDocument.update(stateUpdate: update)
-        } else {
-            context.insert(CachedCRDTDocument(pageId: pageId, stateUpdate: update, scope: scope))
-        }
-        try saveIfNeeded(true)
-    }
-
     func saveLocalEditableDraft(
         pageId: String,
         title: String,
@@ -258,10 +244,6 @@ nonisolated final class CacheRepository {
             throw APIError.connectionFailed("This page is not cached for offline editing.")
         }
         return page
-    }
-
-    func loadPageSnapshot(idOrSlugId: String, scope: CacheScope) throws -> CachedPageSnapshot? {
-        try loadPage(idOrSlugId: idOrSlugId, scope: scope)?.snapshot()
     }
 
     func loadRecentPages(limit: Int = 20, scope: CacheScope) throws -> [CachedPage] {
@@ -309,55 +291,72 @@ nonisolated final class CacheRepository {
         let clampedLimit = max(0, request.limit)
         guard clampedLimit > 0 else { return [] }
 
-        let clampedOffset = max(0, request.offset)
         let serverBaseURL = scope.serverBaseURL
         let userID = scope.userID
-        let descriptor = FetchDescriptor<CachedPage>(
+        let query = request.query
+        let spaceID = request.spaceId ?? ""
+        let creatorID = request.creatorId
+        let isInAnySpace = request.spaceId == nil
+        let isByAnyone = request.creatorId == nil
+        var descriptor = FetchDescriptor<CachedPage>(
             predicate: #Predicate { page in
-                page.cacheServerBaseURL == serverBaseURL && page.cacheUserID == userID
+                page.cacheServerBaseURL == serverBaseURL &&
+                    page.cacheUserID == userID &&
+                    (isInAnySpace || page.spaceId == spaceID) &&
+                    (isByAnyone || page.creatorId == creatorID) &&
+                    (page.title.localizedStandardContains(query) ||
+                        // Written as `(page.searchText ?? "")`, this has no SQL form and would crash.
+                        page.searchText?.localizedStandardContains(query) == true ||
+                        page.htmlContent.localizedStandardContains(query))
             },
             sortBy: [SortDescriptor(\.lastOpenedAt, order: .reverse)]
         )
-        let pages = try context.fetch(descriptor)
-        return pages
-            .filter { page in
-                let matchesSpace = request.spaceId == nil || page.spaceId == request.spaceId
-                let matchesCreator = request.creatorId == nil || page.creatorId == request.creatorId
-                let matchesQuery = page.title.localizedStandardContains(request.query) ||
-                    page.htmlContent.localizedStandardContains(request.query)
-                return matchesSpace && matchesCreator && matchesQuery
-            }
-            .dropFirst(clampedOffset)
-            .prefix(clampedLimit)
-            .map { page in
-                DocmostSearchResult(
-                    id: page.id,
-                    title: page.title,
-                    icon: page.icon,
-                    parentPageId: page.parentPageId,
-                    slugId: page.slugId,
-                    creatorId: page.creatorId,
-                    createdAt: nil,
-                    updatedAt: page.updatedAt,
-                    rank: nil,
-                    highlight: "Cached page",
-                    space: SearchResultSpace(
-                        id: page.spaceId,
-                        name: page.spaceSlug ?? "Cached",
-                        slug: page.spaceSlug,
-                        icon: nil
-                    )
+        descriptor.fetchLimit = clampedLimit
+        descriptor.fetchOffset = max(0, request.offset)
+        return try context.fetch(descriptor).map { page in
+            DocmostSearchResult(
+                id: page.id,
+                title: page.title,
+                icon: page.icon,
+                parentPageId: page.parentPageId,
+                slugId: page.slugId,
+                creatorId: page.creatorId,
+                createdAt: nil,
+                updatedAt: page.updatedAt,
+                rank: nil,
+                highlight: "Cached page",
+                space: SearchResultSpace(
+                    id: page.spaceId,
+                    name: page.spaceSlug ?? "Cached",
+                    slug: page.spaceSlug,
+                    icon: nil
                 )
-            }
+            )
+        }
     }
 
-    func clearAll() throws {
-        try deleteAll(CachedAttachment.self)
-        try deleteAll(CachedCRDTDocument.self)
-        try deleteAll(CachedPage.self)
-        try deleteAll(CachedPageTreeItem.self)
-        try deleteAll(CachedSpace.self)
-        try saveIfNeeded(true)
+    /// The pages `creatorID` created, most recently opened first.
+    func loadPages(
+        createdBy creatorID: String,
+        spaceId: String?,
+        limit: Int,
+        scope: CacheScope
+    ) throws -> [DocmostPage] {
+        let serverBaseURL = scope.serverBaseURL
+        let userID = scope.userID
+        let spaceID = spaceId ?? ""
+        let isInAnySpace = spaceId == nil
+        var descriptor = FetchDescriptor<CachedPage>(
+            predicate: #Predicate { page in
+                page.cacheServerBaseURL == serverBaseURL &&
+                    page.cacheUserID == userID &&
+                    page.creatorId == creatorID &&
+                    (isInAnySpace || page.spaceId == spaceID)
+            },
+            sortBy: [SortDescriptor(\.lastOpenedAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = limit
+        return try context.fetch(descriptor).map { $0.asPage() }
     }
 
     private func saveIfNeeded(_ hasChanges: Bool) throws {
@@ -413,20 +412,6 @@ nonisolated final class CacheRepository {
         return try context.fetch(descriptor)
     }
 
-    private func loadCRDTDocument(pageId: String, scope: CacheScope) throws -> CachedCRDTDocument? {
-        let serverBaseURL = scope.serverBaseURL
-        let userID = scope.userID
-        var descriptor = FetchDescriptor<CachedCRDTDocument>(
-            predicate: #Predicate { document in
-                document.cacheServerBaseURL == serverBaseURL &&
-                    document.cacheUserID == userID &&
-                    document.pageId == pageId
-            }
-        )
-        descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
-    }
-
     private func syncAttachments(
         _ links: [DocmostAttachmentLink],
         pageId: String,
@@ -454,6 +439,8 @@ nonisolated final class CacheRepository {
 
         for link in links {
             if let existing = existingByID.removeValue(forKey: link.id) {
+                // Links read from a document lack the details the server reported earlier.
+                let link = link.fillingMissingDetails(from: existing.asLink())
                 if existing.matches(link: link) == false {
                     existing.update(link: link)
                     hasChanges = true
@@ -499,34 +486,65 @@ nonisolated extension CacheRepository {
         }
         try saveIfNeeded(true)
     }
+}
 
-    func updatePageIcon(pageID: String, icon: String?, updatedAt: Date?, scope: CacheScope) throws {
-        var hasChanges = false
-        if let page = try loadPage(idOrSlugId: pageID, scope: scope) {
-            if page.icon != icon || (updatedAt != nil && page.updatedAt != updatedAt) {
-                page.icon = icon
-                if let updatedAt {
-                    page.updatedAt = updatedAt
-                }
-                page.cachedAt = .now
-                hasChanges = true
-            }
+// MARK: - Maintenance
+
+nonisolated extension CacheRepository {
+    /// Removes everything the server can provide again. `unsentPages` keep their row, because it is the only way to
+    /// open them offline, and the shared state their edits are merged with.
+    func clearAll(keeping unsentPages: Set<CachedPageKey> = []) throws {
+        for attachment in try context.fetch(FetchDescriptor<CachedAttachment>())
+        where unsentPages.contains(attachment.pageKey) == false {
+            context.delete(attachment)
         }
+        for document in try context.fetch(FetchDescriptor<CachedCRDTDocument>())
+        where unsentPages.contains(document.pageKey) == false {
+            context.delete(document)
+        }
+        for page in try context.fetch(FetchDescriptor<CachedPage>()) where unsentPages.contains(page.pageKey) == false {
+            context.delete(page)
+        }
+        try deleteAll(CachedPageTreeItem.self)
+        try deleteAll(CachedSpace.self)
+        try saveIfNeeded(true)
+    }
 
+    /// Removes pages that were neither opened nor changed since `date` and returns their IDs.
+    func removePages(unusedSince date: Date, keeping unsentPages: Set<CachedPageKey>, scope: CacheScope) throws
+        -> Set<String> {
         let serverBaseURL = scope.serverBaseURL
         let userID = scope.userID
-        let descriptor = FetchDescriptor<CachedPageTreeItem>(
-            predicate: #Predicate { item in
-                item.cacheServerBaseURL == serverBaseURL &&
-                    item.cacheUserID == userID &&
-                    item.id == pageID
+        let descriptor = FetchDescriptor<CachedPage>(
+            predicate: #Predicate { page in
+                page.cacheServerBaseURL == serverBaseURL &&
+                    page.cacheUserID == userID &&
+                    page.lastOpenedAt < date &&
+                    page.cachedAt < date &&
+                    page.searchText != nil
             }
         )
-        for item in try context.fetch(descriptor) where item.icon != icon {
-            item.icon = icon
-            item.cachedAt = .now
-            hasChanges = true
+        var removedPageIDs: Set<String> = []
+        for page in try context.fetch(descriptor) where unsentPages.contains(page.pageKey) == false {
+            for attachment in try loadAttachments(pageId: page.id, scope: scope) {
+                context.delete(attachment)
+            }
+            removedPageIDs.insert(page.id)
+            context.delete(page)
         }
-        try saveIfNeeded(hasChanges)
+        try saveIfNeeded(removedPageIDs.isEmpty == false)
+        return removedPageIDs
+    }
+
+    /// Indexes up to `limit` pages written by earlier versions and returns how many there were.
+    func indexPagesForSearch(limit: Int) throws -> Int {
+        var descriptor = FetchDescriptor<CachedPage>(predicate: #Predicate { $0.searchText == nil })
+        descriptor.fetchLimit = limit
+        let pages = try context.fetch(descriptor)
+        for page in pages {
+            page.indexForSearch()
+        }
+        try saveIfNeeded(pages.isEmpty == false)
+        return pages.count
     }
 }

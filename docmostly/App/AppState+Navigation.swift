@@ -41,7 +41,8 @@ extension AppState {
             selectedSpaceID = spaceID
             rememberSelectedSpace(id: spaceID)
 
-            if revealSpaceInSidebar {
+            // Without a destination there would be no list to go back to.
+            if revealSpaceInSidebar || selectedSidebarDestination == nil {
                 selectedSidebarDestination = .space(spaceID)
             }
         }
@@ -59,6 +60,52 @@ extension AppState {
         )
     }
 
+    /// Opens a page from a link inside the page being read, so that going back returns to that page.
+    func openSubpage(_ target: PageOpenTarget) {
+        #if os(macOS)
+        openPage(target)
+        #else
+        subpagePath.append(target)
+        #endif
+    }
+
+    /// Follows the navigation stack when the reader goes back through subpages.
+    func showSubpages(_ path: [PageOpenTarget]) {
+        if path.count < subpagePath.count {
+            isClosingSubpage = true
+            Task {
+                isClosingSubpage = false
+            }
+        }
+        subpagePath = path
+    }
+
+    /// Closes the selected page after the reader went back to the list, but not when they only closed a subpage.
+    func returnToList() {
+        guard subpagePath.isEmpty, isClosingSubpage == false else { return }
+        clearSelectedPage()
+    }
+
+    /// The page on screen, which is the last subpage opened or else the selected page.
+    var visiblePageID: String? {
+        subpagePath.last?.slugId ?? selectedPageID
+    }
+
+    /// Goes back to the list of spaces in a window that shows one column at a time.
+    func returnToSpaces() {
+        clearSelectedPage()
+        selectSidebarDestination(nil)
+        isBrowsingSpaces = true
+    }
+
+    /// Closes a page that was deleted, along with the subpages opened from it.
+    func closePage(_ pageID: String) {
+        if let index = subpagePath.firstIndex(where: { $0.slugId == pageID || $0.id == pageID }) {
+            subpagePath.removeSubrange(index...)
+        }
+        clearSelectedPage(ifMatching: pageID)
+    }
+
     func clearSelectedPage() {
         selectedPageID = nil
         selectedCommentID = nil
@@ -70,6 +117,7 @@ extension AppState {
     }
 
     func resetNavigationSelection() {
+        isBrowsingSpaces = false
         selectedSidebarDestination = nil
         selectedSpaceID = nil
         selectedPageID = nil
@@ -78,7 +126,7 @@ extension AppState {
 
     func selectDefaultSpaceIfNeeded() {
         if let selectedSpaceID, spaces.contains(where: { $0.id == selectedSpaceID }) {
-            if selectedSidebarDestination == nil {
+            if selectedSidebarDestination == nil, isBrowsingSpaces == false {
                 selectedSidebarDestination = .space(selectedSpaceID)
             }
             return

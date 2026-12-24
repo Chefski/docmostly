@@ -1,0 +1,2565 @@
+{
+ "comment": "Recorded from the runtime shipped before the strict mapping. Do not regenerate to make a failing test pass.",
+ "cases": [
+  {
+   "name": "plain typing",
+   "steps": [
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p0",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "First"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p1",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Second"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQqSIQAHAQdkZWZhdWx0AwlwYXJhZ3JhcGgHAJIhAAYEAJIhAQVGaXJzdCgAkiEAAmlkAXcCcDAoAJIhAAZpbmRlbnQBfQCHkiEAAwlwYXJhZ3JhcGgHAJIhCQYEAJIhCgZTZWNvbmQoAJIhCQJpZAF3AnAxKACSIQkGaW5kZW50AX0AAA=="
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p0",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "First!"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p1",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Second"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQGSIROEkiEGASEA"
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p0",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "First!"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p1",
+         "indent": 0
+        }
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p2",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Second"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQSSIRSokiERAXcCcDLHkiEAkiEJAwlwYXJhZ3JhcGgoAJIhFQJpZAF3AnAxKACSIRUGaW5kZW50AX0AAZIhAREB"
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p0",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Second"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQGSIRiokiEUAXcCcDABkiECAAkTBQ=="
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p0",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Se"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p1",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "cond"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQWSIRmHkiEJAwlwYXJhZ3JhcGgHAJIhGQYEAJIhGgRjb25kKACSIRkCaWQBdwJwMSgAkiEZBmluZGVudAF9AAGSIQENBA=="
+     ]
+    }
+   ],
+   "finalState": "ARKSIQABAQdkZWZhdWx0AQAIh5IhAAMJcGFyYWdyYXBoBwCSIQkGBACSIQoCU2WBkiEMBCEAkiEJAmlkASgAkiEJBmluZGVudAF9AAABoZIhEQHBkiEAkiEJAQACqJIhFAF3AnAwh5IhCQMJcGFyYWdyYXBoBwCSIRkGBACSIRoEY29uZCgAkiEZAmlkAXcCcDEoAJIhGQZpbmRlbnQBfQABkiEDAAkNBRMF"
+  },
+  {
+   "name": "every supported node and mark",
+   "steps": [
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "heading",
+        "attrs": {
+         "id": "head",
+         "level": 2,
+         "indent": 0,
+         "textAlign": "center"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Plan",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "intro",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Visit "
+         },
+         {
+          "type": "text",
+          "text": "Docmost",
+          "marks": [
+           {
+            "type": "link",
+            "attrs": {
+             "href": "https://docmost.com"
+            }
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": " now"
+         },
+         {
+          "type": "hardBreak"
+         },
+         {
+          "type": "text",
+          "text": "styled",
+          "marks": [
+           {
+            "type": "italic"
+           },
+           {
+            "type": "underline"
+           },
+           {
+            "type": "strike"
+           },
+           {
+            "type": "highlight",
+            "attrs": {
+             "color": "#faf594",
+             "colorName": "yellow"
+            }
+           },
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#2563EB"
+            }
+           },
+           {
+            "type": "comment",
+            "attrs": {
+             "commentId": "c1",
+             "resolved": false
+            }
+           }
+          ]
+         },
+         {
+          "type": "mention",
+          "attrs": {
+           "id": "m1",
+           "label": "Roadmap",
+           "entityType": "page",
+           "entityId": "p1",
+           "slugId": "s",
+           "creatorId": "u",
+           "anchorId": "a"
+          }
+         },
+         {
+          "type": "status",
+          "attrs": {
+           "text": "Ship",
+           "color": "green"
+          }
+         },
+         {
+          "type": "mathInline",
+          "attrs": {
+           "text": "x^2"
+          }
+         },
+         {
+          "type": "text",
+          "text": "H",
+          "marks": [
+           {
+            "type": "code"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "2",
+          "marks": [
+           {
+            "type": "subscript"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "3",
+          "marks": [
+           {
+            "type": "superscript"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "One"
+             }
+            ]
+           },
+           {
+            "type": "bulletList",
+            "content": [
+             {
+              "type": "listItem",
+              "content": [
+               {
+                "type": "paragraph",
+                "attrs": {
+                 "id": "li2",
+                 "indent": 0
+                },
+                "content": [
+                 {
+                  "type": "text",
+                  "text": "Nested"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "orderedList",
+        "attrs": {
+         "start": 3
+        },
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li3",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Three"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "taskList",
+        "content": [
+         {
+          "type": "taskItem",
+          "attrs": {
+           "checked": true
+          },
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "ti1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Done"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "blockquote",
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "bq",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Quote"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "codeBlock",
+        "attrs": {
+         "language": "swift"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "let x = 1"
+         }
+        ]
+       },
+       {
+        "type": "table",
+        "content": [
+         {
+          "type": "tableRow",
+          "content": [
+           {
+            "type": "tableHeader",
+            "attrs": {
+             "colwidth": [
+              210
+             ],
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "th",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Feature"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "tableCell",
+            "attrs": {
+             "backgroundColorName": "gray",
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "tc",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Cell"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "callout",
+        "attrs": {
+         "type": "warning",
+         "icon": "x"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "co",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Check"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "details",
+        "attrs": {
+         "open": true
+        },
+        "content": [
+         {
+          "type": "detailsSummary",
+          "content": [
+           {
+            "type": "text",
+            "text": "Sum"
+           }
+          ]
+         },
+         {
+          "type": "detailsContent",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "de",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Body"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "columns",
+        "attrs": {
+         "layout": "two_equal",
+         "widthMode": "wide"
+        },
+        "content": [
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "L"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c2",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "R"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "image",
+        "attrs": {
+         "src": "/i.png",
+         "alt": "A",
+         "width": "75%",
+         "height": 320,
+         "align": "center",
+         "attachmentId": "i1",
+         "size": 2048,
+         "aspectRatio": 1.6
+        }
+       },
+       {
+        "type": "video",
+        "attrs": {
+         "src": "/v.mp4",
+         "attachmentId": "v1"
+        }
+       },
+       {
+        "type": "audio",
+        "attrs": {
+         "src": "/a.m4a",
+         "size": 1024
+        }
+       },
+       {
+        "type": "pdf",
+        "attrs": {
+         "src": "/s.pdf",
+         "name": "S",
+         "attachmentId": "p1",
+         "size": 1,
+         "width": 800,
+         "height": 600
+        }
+       },
+       {
+        "type": "attachment",
+        "attrs": {
+         "url": "/z.zip",
+         "name": "Z",
+         "mime": "application/zip",
+         "size": 5,
+         "attachmentId": "z1"
+        }
+       },
+       {
+        "type": "pageBreak"
+       },
+       {
+        "type": "horizontalRule"
+       },
+       {
+        "type": "subpages"
+       },
+       {
+        "type": "embed",
+        "attrs": {
+         "src": "https://e",
+         "provider": "YouTube",
+         "align": "center",
+         "width": 800,
+         "height": 450
+        }
+       },
+       {
+        "type": "youtube",
+        "attrs": {
+         "src": "https://y"
+        }
+       },
+       {
+        "type": "drawio",
+        "attrs": {
+         "src": "/d.svg",
+         "title": "D",
+         "width": "80%"
+        }
+       },
+       {
+        "type": "excalidraw",
+        "attrs": {
+         "src": "/x.svg",
+         "title": "X"
+        }
+       },
+       {
+        "type": "mathBlock",
+        "attrs": {
+         "text": "E"
+        }
+       },
+       {
+        "type": "transclusionSource",
+        "attrs": {
+         "id": "sync"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "ts",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Shared"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "transclusionReference",
+        "attrs": {
+         "sourcePageId": "p1",
+         "transclusionId": "sync"
+        }
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "tail",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Tail"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AdUBkiEABwEHZGVmYXVsdAMHaGVhZGluZwcAkiEABgYAkiEBBGJvbGQCe32EkiECBFBsYW6GkiEGBGJvbGQEbnVsbCgAkiEAAmlkAXcEaGVhZCgAkiEABmluZGVudAF9ACgAkiEACXRleHRBbGlnbgF3BmNlbnRlcigAkiEABWxldmVsAX0Ch5IhAAMJcGFyYWdyYXBoBwCSIQwGBACSIQ0GVmlzaXQghpIhEwRsaW5rLHsiaHJlZiI6Imh0dHBzOi8vZG9jbW9zdC5jb20iLCJ0YXJnZXQiOm51bGx9hJIhFAdEb2Ntb3N0hpIhGwRsaW5rBG51bGyEkiEcBCBub3eHkiENAwloYXJkQnJlYWuHkiEhBgYAkiEiBml0YWxpYwJ7fYaSISMJdW5kZXJsaW5lAnt9hpIhJAZzdHJpa2UCe32GkiElCWhpZ2hsaWdodCh7ImNvbG9yIjoiI2ZhZjU5NCIsImNvbG9yTmFtZSI6InllbGxvdyJ9hpIhJgl0ZXh0U3R5bGUTeyJjb2xvciI6IiMyNTYzRUIifYaSIScHY29tbWVudCN7ImNvbW1lbnRJZCI6ImMxIiwicmVzb2x2ZWQiOmZhbHNlfYSSISgGc3R5bGVkhpIhLgZpdGFsaWMEbnVsbIaSIS8JdW5kZXJsaW5lBG51bGyGkiEwBnN0cmlrZQRudWxshpIhMQloaWdobGlnaHQEbnVsbIaSITIJdGV4dFN0eWxlBG51bGyGkiEzB2NvbW1lbnQEbnVsbIeSISIDB21lbnRpb24oAJIhNQJpZAF3Am0xKACSITUFbGFiZWwBdwdSb2FkbWFwKACSITUKZW50aXR5VHlwZQF3BHBhZ2UoAJIhNQhlbnRpdHlJZAF3AnAxKACSITUGc2x1Z0lkAXcBcygAkiE1CWNyZWF0b3JJZAF3AXUoAJIhNQhhbmNob3JJZAF3AWGHkiE1AwZzdGF0dXMoAJIhPQR0ZXh0AXcEU2hpcCgAkiE9BWNvbG9yAXcFZ3JlZW6HkiE9AwptYXRoSW5saW5lKACSIUAEdGV4dAF3A3heMoeSIUAGBgCSIUIEY29kZQJ7fYSSIUMBSIaSIUQEY29kZQRudWxshpIhRQlzdWJzY3JpcHQCe32EkiFGATKGkiFHCXN1YnNjcmlwdARudWxshpIhSAtzdXBlcnNjcmlwdAJ7fYSSIUkBM4aSIUoLc3VwZXJzY3JpcHQEbnVsbCgAkiEMAmlkAXcFaW50cm8oAJIhDAZpbmRlbnQBfQCHkiEMAwpidWxsZXRMaXN0BwCSIU4DCGxpc3RJdGVtBwCSIU8DCXBhcmFncmFwaAcAkiFQBgQAkiFRA09uZSgAkiFQAmlkAXcDbGkxKACSIVAGaW5kZW50AX0Ah5IhUAMKYnVsbGV0TGlzdAcAkiFXAwhsaXN0SXRlbQcAkiFYAwlwYXJhZ3JhcGgHAJIhWQYEAJIhWgZOZXN0ZWQoAJIhWQJpZAF3A2xpMigAkiFZBmluZGVudAF9AIeSIU4DC29yZGVyZWRMaXN0BwCSIWMDCGxpc3RJdGVtBwCSIWQDCXBhcmFncmFwaAcAkiFlBgQAkiFmBVRocmVlKACSIWUCaWQBdwNsaTMoAJIhZQZpbmRlbnQBfQAoAJIhYwVzdGFydAF9A4eSIWMDCHRhc2tMaXN0BwCSIW8DCHRhc2tJdGVtBwCSIXADCXBhcmFncmFwaAcAkiFxBgQAkiFyBERvbmUoAJIhcQJpZAF3A3RpMSgAkiFxBmluZGVudAF9ACgAkiFwB2NoZWNrZWQBeIeSIW8DCmJsb2NrcXVvdGUHAJIhegMJcGFyYWdyYXBoBwCSIXsGBACSIXwFUXVvdGUoAJIhewJpZAF3AmJxKACSIXsGaW5kZW50AX0Ah5IhegMJY29kZUJsb2NrBwCSIYQBBgQAkiGFAQlsZXQgeCA9IDEoAJIhhAEIbGFuZ3VhZ2UBdwVzd2lmdIeSIYQBAwV0YWJsZQcAkiGQAQMIdGFibGVSb3cHAJIhkQEDC3RhYmxlSGVhZGVyBwCSIZIBAwlwYXJhZ3JhcGgHAJIhkwEGBACSIZQBB0ZlYXR1cmUoAJIhkwECaWQBdwJ0aCgAkiGTAQZpbmRlbnQBfQAoAJIhkgEHY29sc3BhbgF9ASgAkiGSAQdyb3dzcGFuAX0BKACSIZIBCGNvbHdpZHRoAXUBfZIDh5IhkgEDCXRhYmxlQ2VsbAcAkiGhAQMJcGFyYWdyYXBoBwCSIaIBBgQAkiGjAQRDZWxsKACSIaIBAmlkAXcCdGMoAJIhogEGaW5kZW50AX0AKACSIaEBB2NvbHNwYW4BfQEoAJIhoQEHcm93c3BhbgF9ASgAkiGhARNiYWNrZ3JvdW5kQ29sb3JOYW1lAXcEZ3JheYeSIZABAwdjYWxsb3V0BwCSIa0BAwlwYXJhZ3JhcGgHAJIhrgEGBACSIa8BBUNoZWNrKACSIa4BAmlkAXcCY28oAJIhrgEGaW5kZW50AX0AKACSIa0BBHR5cGUBdwd3YXJuaW5nKACSIa0BBGljb24BdwF4h5IhrQEDB2RldGFpbHMHAJIhuQEDDmRldGFpbHNTdW1tYXJ5BwCSIboBBgQAkiG7AQNTdW2HkiG6AQMOZGV0YWlsc0NvbnRlbnQHAJIhvwEDCXBhcmFncmFwaAcAkiHAAQYEAJIhwQEEQm9keSgAkiHAAQJpZAF3AmRlKACSIcABBmluZGVudAF9ACgAkiG5AQRvcGVuAXiHkiG5AQMHY29sdW1ucwcAkiHJAQMGY29sdW1uBwCSIcoBAwlwYXJhZ3JhcGgHAJIhywEGBACSIcwBAUwoAJIhywECaWQBdwJjMSgAkiHLAQZpbmRlbnQBfQCHkiHKAQMGY29sdW1uBwCSIdABAwlwYXJhZ3JhcGgHAJIh0QEGBACSIdIBAVIoAJIh0QECaWQBdwJjMigAkiHRAQZpbmRlbnQBfQAoAJIhyQEGbGF5b3V0AXcJdHdvX2VxdWFsKACSIckBCXdpZHRoTW9kZQF3BHdpZGWHkiHJAQMFaW1hZ2UoAJIh2AEDc3JjAXcGL2kucG5nKACSIdgBA2FsdAF3AUEoAJIh2AEMYXR0YWNobWVudElkAXcCaTEoAJIh2AEEc2l6ZQF9gCAoAJIh2AEFd2lkdGgBdwM3NSUoAJIh2AEGaGVpZ2h0AX2ABSgAkiHYAQthc3BlY3RSYXRpbwF7P/mZmZmZmZooAJIh2AEFYWxpZ24BdwZjZW50ZXKHkiHYAQMFdmlkZW8oAJIh4QEDc3JjAXcGL3YubXA0KACSIeEBDGF0dGFjaG1lbnRJZAF3AnYxh5Ih4QEDBWF1ZGlvKACSIeQBA3NyYwF3Bi9hLm00YSgAkiHkAQRzaXplAX2AEIeSIeQBAwNwZGYoAJIh5wEDc3JjAXcGL3MucGRmKACSIecBBG5hbWUBdwFTKACSIecBDGF0dGFjaG1lbnRJZAF3AnAxKACSIecBBHNpemUBfQEoAJIh5wEFd2lkdGgBfaAMKACSIecBBmhlaWdodAF9mAmHkiHnAQMKYXR0YWNobWVudCgAkiHuAQN1cmwBdwYvei56aXAoAJIh7gEEbmFtZQF3AVooAJIh7gEEbWltZQF3D2FwcGxpY2F0aW9uL3ppcCgAkiHuAQRzaXplAX0FKACSIe4BDGF0dGFjaG1lbnRJZAF3Anoxh5Ih7gEDCXBhZ2VCcmVha4eSIfQBAw5ob3Jpem9udGFsUnVsZYeSIfUBAwhzdWJwYWdlc4eSIfYBAwVlbWJlZCgAkiH3AQNzcmMBdwlodHRwczovL2UoAJIh9wEIcHJvdmlkZXIBdwdZb3VUdWJlKACSIfcBBWFsaWduAXcGY2VudGVyKACSIfcBBXdpZHRoAX2gDCgAkiH3AQZoZWlnaHQBfYIHh5Ih9wEDB3lvdXR1YmUoAJIh/QEDc3JjAXcJaHR0cHM6Ly95h5Ih/QEDBmRyYXdpbygAkiH/AQNzcmMBdwYvZC5zdmcoAJIh/wEFdGl0bGUBdwFEKACSIf8BBXdpZHRoAXcDODAlh5Ih/wEDCmV4Y2FsaWRyYXcoAJIhgwIDc3JjAXcGL3guc3ZnKACSIYMCBXRpdGxlAXcBWIeSIYMCAwltYXRoQmxvY2soAJIhhgIEdGV4dAF3AUWHkiGGAgMSdHJhbnNjbHVzaW9uU291cmNlBwCSIYgCAwlwYXJhZ3JhcGgHAJIhiQIGBACSIYoCBlNoYXJlZCgAkiGJAgJpZAF3AnRzKACSIYkCBmluZGVudAF9ACgAkiGIAgJpZAF3BHN5bmOHkiGIAgMVdHJhbnNjbHVzaW9uUmVmZXJlbmNlKACSIZQCDHNvdXJjZVBhZ2VJZAF3AnAxKACSIZQCDnRyYW5zY2x1c2lvbklkAXcEc3luY4eSIZQCAwlwYXJhZ3JhcGgHAJIhlwIGBACSIZgCBFRhaWwoAJIhlwICaWQBdwR0YWlsKACSIZcCBmluZGVudAF9AAA="
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "heading",
+        "attrs": {
+         "id": "head",
+         "level": 2,
+         "indent": 0,
+         "textAlign": "center"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Plan",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "intro",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Visit "
+         },
+         {
+          "type": "text",
+          "text": "Docmost",
+          "marks": [
+           {
+            "type": "link",
+            "attrs": {
+             "href": "https://docmost.com"
+            }
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": " later"
+         },
+         {
+          "type": "hardBreak"
+         },
+         {
+          "type": "text",
+          "text": "styled",
+          "marks": [
+           {
+            "type": "italic"
+           },
+           {
+            "type": "underline"
+           },
+           {
+            "type": "strike"
+           },
+           {
+            "type": "highlight",
+            "attrs": {
+             "color": "#faf594",
+             "colorName": "yellow"
+            }
+           },
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#2563EB"
+            }
+           },
+           {
+            "type": "comment",
+            "attrs": {
+             "commentId": "c1",
+             "resolved": false
+            }
+           }
+          ]
+         },
+         {
+          "type": "mention",
+          "attrs": {
+           "id": "m1",
+           "label": "Roadmap",
+           "entityType": "page",
+           "entityId": "p1",
+           "slugId": "s",
+           "creatorId": "u",
+           "anchorId": "a"
+          }
+         },
+         {
+          "type": "status",
+          "attrs": {
+           "text": "Ship",
+           "color": "green"
+          }
+         },
+         {
+          "type": "mathInline",
+          "attrs": {
+           "text": "x^2"
+          }
+         },
+         {
+          "type": "text",
+          "text": "H",
+          "marks": [
+           {
+            "type": "code"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "2",
+          "marks": [
+           {
+            "type": "subscript"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "3",
+          "marks": [
+           {
+            "type": "superscript"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "One"
+             }
+            ]
+           },
+           {
+            "type": "bulletList",
+            "content": [
+             {
+              "type": "listItem",
+              "content": [
+               {
+                "type": "paragraph",
+                "attrs": {
+                 "id": "li2",
+                 "indent": 0
+                },
+                "content": [
+                 {
+                  "type": "text",
+                  "text": "Nested"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "orderedList",
+        "attrs": {
+         "start": 3
+        },
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li3",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Three"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "taskList",
+        "content": [
+         {
+          "type": "taskItem",
+          "attrs": {
+           "checked": true
+          },
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "ti1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Done"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "blockquote",
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "bq",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Quote"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "codeBlock",
+        "attrs": {
+         "language": "swift"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "let x = 1"
+         }
+        ]
+       },
+       {
+        "type": "table",
+        "content": [
+         {
+          "type": "tableRow",
+          "content": [
+           {
+            "type": "tableHeader",
+            "attrs": {
+             "colwidth": [
+              210
+             ],
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "th",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Feature"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "tableCell",
+            "attrs": {
+             "backgroundColorName": "gray",
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "tc",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Cell"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "callout",
+        "attrs": {
+         "type": "warning",
+         "icon": "x"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "co",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Check"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "details",
+        "attrs": {
+         "open": true
+        },
+        "content": [
+         {
+          "type": "detailsSummary",
+          "content": [
+           {
+            "type": "text",
+            "text": "Sum"
+           }
+          ]
+         },
+         {
+          "type": "detailsContent",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "de",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Body"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "columns",
+        "attrs": {
+         "layout": "two_equal",
+         "widthMode": "wide"
+        },
+        "content": [
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "L"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c2",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "R"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "image",
+        "attrs": {
+         "src": "/i.png",
+         "alt": "A",
+         "width": "75%",
+         "height": 320,
+         "align": "center",
+         "attachmentId": "i1",
+         "size": 2048,
+         "aspectRatio": 1.6
+        }
+       },
+       {
+        "type": "video",
+        "attrs": {
+         "src": "/v.mp4",
+         "attachmentId": "v1"
+        }
+       },
+       {
+        "type": "audio",
+        "attrs": {
+         "src": "/a.m4a",
+         "size": 1024
+        }
+       },
+       {
+        "type": "pdf",
+        "attrs": {
+         "src": "/s.pdf",
+         "name": "S",
+         "attachmentId": "p1",
+         "size": 1,
+         "width": 800,
+         "height": 600
+        }
+       },
+       {
+        "type": "attachment",
+        "attrs": {
+         "url": "/z.zip",
+         "name": "Z",
+         "mime": "application/zip",
+         "size": 5,
+         "attachmentId": "z1"
+        }
+       },
+       {
+        "type": "pageBreak"
+       },
+       {
+        "type": "horizontalRule"
+       },
+       {
+        "type": "subpages"
+       },
+       {
+        "type": "embed",
+        "attrs": {
+         "src": "https://e",
+         "provider": "YouTube",
+         "align": "center",
+         "width": 800,
+         "height": 450
+        }
+       },
+       {
+        "type": "youtube",
+        "attrs": {
+         "src": "https://y"
+        }
+       },
+       {
+        "type": "drawio",
+        "attrs": {
+         "src": "/d.svg",
+         "title": "D",
+         "width": "80%"
+        }
+       },
+       {
+        "type": "excalidraw",
+        "attrs": {
+         "src": "/x.svg",
+         "title": "X"
+        }
+       },
+       {
+        "type": "mathBlock",
+        "attrs": {
+         "text": "E"
+        }
+       },
+       {
+        "type": "transclusionSource",
+        "attrs": {
+         "id": "sync"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "ts",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Shared"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "transclusionReference",
+        "attrs": {
+         "sourcePageId": "p1",
+         "transclusionId": "sync"
+        }
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "tail",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Tail"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQGSIZ8ChJIhIAVsYXRlcgGSIQEeAw=="
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "intro",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Visit "
+         },
+         {
+          "type": "text",
+          "text": "Docmost",
+          "marks": [
+           {
+            "type": "link",
+            "attrs": {
+             "href": "https://docmost.com"
+            }
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": " later"
+         },
+         {
+          "type": "hardBreak"
+         },
+         {
+          "type": "text",
+          "text": "styled",
+          "marks": [
+           {
+            "type": "italic"
+           },
+           {
+            "type": "underline"
+           },
+           {
+            "type": "strike"
+           },
+           {
+            "type": "highlight",
+            "attrs": {
+             "color": "#faf594",
+             "colorName": "yellow"
+            }
+           },
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#2563EB"
+            }
+           },
+           {
+            "type": "comment",
+            "attrs": {
+             "commentId": "c1",
+             "resolved": false
+            }
+           }
+          ]
+         },
+         {
+          "type": "mention",
+          "attrs": {
+           "id": "m1",
+           "label": "Roadmap",
+           "entityType": "page",
+           "entityId": "p1",
+           "slugId": "s",
+           "creatorId": "u",
+           "anchorId": "a"
+          }
+         },
+         {
+          "type": "status",
+          "attrs": {
+           "text": "Ship",
+           "color": "green"
+          }
+         },
+         {
+          "type": "mathInline",
+          "attrs": {
+           "text": "x^2"
+          }
+         },
+         {
+          "type": "text",
+          "text": "H",
+          "marks": [
+           {
+            "type": "code"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "2",
+          "marks": [
+           {
+            "type": "subscript"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "3",
+          "marks": [
+           {
+            "type": "superscript"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "One"
+             }
+            ]
+           },
+           {
+            "type": "bulletList",
+            "content": [
+             {
+              "type": "listItem",
+              "content": [
+               {
+                "type": "paragraph",
+                "attrs": {
+                 "id": "li2",
+                 "indent": 0
+                },
+                "content": [
+                 {
+                  "type": "text",
+                  "text": "Nested"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "orderedList",
+        "attrs": {
+         "start": 3
+        },
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li3",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Three"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "taskList",
+        "content": [
+         {
+          "type": "taskItem",
+          "attrs": {
+           "checked": true
+          },
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "ti1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Done"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "blockquote",
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "bq",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Quote"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "codeBlock",
+        "attrs": {
+         "language": "swift"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "let x = 1"
+         }
+        ]
+       },
+       {
+        "type": "table",
+        "content": [
+         {
+          "type": "tableRow",
+          "content": [
+           {
+            "type": "tableHeader",
+            "attrs": {
+             "colwidth": [
+              210
+             ],
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "th",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Feature"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "tableCell",
+            "attrs": {
+             "backgroundColorName": "gray",
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "tc",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Cell"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "callout",
+        "attrs": {
+         "type": "warning",
+         "icon": "x"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "co",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Check"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "details",
+        "attrs": {
+         "open": true
+        },
+        "content": [
+         {
+          "type": "detailsSummary",
+          "content": [
+           {
+            "type": "text",
+            "text": "Sum"
+           }
+          ]
+         },
+         {
+          "type": "detailsContent",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "de",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Body"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "columns",
+        "attrs": {
+         "layout": "two_equal",
+         "widthMode": "wide"
+        },
+        "content": [
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "L"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c2",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "R"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "image",
+        "attrs": {
+         "src": "/i.png",
+         "alt": "A",
+         "width": "75%",
+         "height": 320,
+         "align": "center",
+         "attachmentId": "i1",
+         "size": 2048,
+         "aspectRatio": 1.6
+        }
+       },
+       {
+        "type": "video",
+        "attrs": {
+         "src": "/v.mp4",
+         "attachmentId": "v1"
+        }
+       },
+       {
+        "type": "audio",
+        "attrs": {
+         "src": "/a.m4a",
+         "size": 1024
+        }
+       },
+       {
+        "type": "pdf",
+        "attrs": {
+         "src": "/s.pdf",
+         "name": "S",
+         "attachmentId": "p1",
+         "size": 1,
+         "width": 800,
+         "height": 600
+        }
+       },
+       {
+        "type": "attachment",
+        "attrs": {
+         "url": "/z.zip",
+         "name": "Z",
+         "mime": "application/zip",
+         "size": 5,
+         "attachmentId": "z1"
+        }
+       },
+       {
+        "type": "pageBreak"
+       },
+       {
+        "type": "horizontalRule"
+       },
+       {
+        "type": "subpages"
+       },
+       {
+        "type": "embed",
+        "attrs": {
+         "src": "https://e",
+         "provider": "YouTube",
+         "align": "center",
+         "width": 800,
+         "height": 450
+        }
+       },
+       {
+        "type": "youtube",
+        "attrs": {
+         "src": "https://y"
+        }
+       },
+       {
+        "type": "drawio",
+        "attrs": {
+         "src": "/d.svg",
+         "title": "D",
+         "width": "80%"
+        }
+       },
+       {
+        "type": "excalidraw",
+        "attrs": {
+         "src": "/x.svg",
+         "title": "X"
+        }
+       },
+       {
+        "type": "mathBlock",
+        "attrs": {
+         "text": "E"
+        }
+       },
+       {
+        "type": "transclusionSource",
+        "attrs": {
+         "id": "sync"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "ts",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Shared"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "transclusionReference",
+        "attrs": {
+         "sourcePageId": "p1",
+         "transclusionId": "sync"
+        }
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "tail",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Tail"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AAGSIQEADA=="
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "tail",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Tail"
+         }
+        ]
+       },
+       {
+        "type": "transclusionReference",
+        "attrs": {
+         "sourcePageId": "p1",
+         "transclusionId": "sync"
+        }
+       },
+       {
+        "type": "transclusionSource",
+        "attrs": {
+         "id": "sync"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "ts",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Shared"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "mathBlock",
+        "attrs": {
+         "text": "E"
+        }
+       },
+       {
+        "type": "excalidraw",
+        "attrs": {
+         "src": "/x.svg",
+         "title": "X"
+        }
+       },
+       {
+        "type": "drawio",
+        "attrs": {
+         "src": "/d.svg",
+         "title": "D",
+         "width": "80%"
+        }
+       },
+       {
+        "type": "youtube",
+        "attrs": {
+         "src": "https://y"
+        }
+       },
+       {
+        "type": "embed",
+        "attrs": {
+         "src": "https://e",
+         "provider": "YouTube",
+         "align": "center",
+         "width": 800,
+         "height": 450
+        }
+       },
+       {
+        "type": "subpages"
+       },
+       {
+        "type": "horizontalRule"
+       },
+       {
+        "type": "pageBreak"
+       },
+       {
+        "type": "attachment",
+        "attrs": {
+         "url": "/z.zip",
+         "name": "Z",
+         "mime": "application/zip",
+         "size": 5,
+         "attachmentId": "z1"
+        }
+       },
+       {
+        "type": "pdf",
+        "attrs": {
+         "src": "/s.pdf",
+         "name": "S",
+         "attachmentId": "p1",
+         "size": 1,
+         "width": 800,
+         "height": 600
+        }
+       },
+       {
+        "type": "audio",
+        "attrs": {
+         "src": "/a.m4a",
+         "size": 1024
+        }
+       },
+       {
+        "type": "video",
+        "attrs": {
+         "src": "/v.mp4",
+         "attachmentId": "v1"
+        }
+       },
+       {
+        "type": "image",
+        "attrs": {
+         "src": "/i.png",
+         "alt": "A",
+         "width": "75%",
+         "height": 320,
+         "align": "center",
+         "attachmentId": "i1",
+         "size": 2048,
+         "aspectRatio": 1.6
+        }
+       },
+       {
+        "type": "columns",
+        "attrs": {
+         "layout": "two_equal",
+         "widthMode": "wide"
+        },
+        "content": [
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "L"
+             }
+            ]
+           }
+          ]
+         },
+         {
+          "type": "column",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "c2",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "R"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "details",
+        "attrs": {
+         "open": true
+        },
+        "content": [
+         {
+          "type": "detailsSummary",
+          "content": [
+           {
+            "type": "text",
+            "text": "Sum"
+           }
+          ]
+         },
+         {
+          "type": "detailsContent",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "de",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Body"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "callout",
+        "attrs": {
+         "type": "warning",
+         "icon": "x"
+        },
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "co",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Check"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "table",
+        "content": [
+         {
+          "type": "tableRow",
+          "content": [
+           {
+            "type": "tableHeader",
+            "attrs": {
+             "colwidth": [
+              210
+             ],
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "th",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Feature"
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "type": "tableCell",
+            "attrs": {
+             "backgroundColorName": "gray",
+             "colspan": 1,
+             "rowspan": 1
+            },
+            "content": [
+             {
+              "type": "paragraph",
+              "attrs": {
+               "id": "tc",
+               "indent": 0
+              },
+              "content": [
+               {
+                "type": "text",
+                "text": "Cell"
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "codeBlock",
+        "attrs": {
+         "language": "swift"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "let x = 1"
+         }
+        ]
+       },
+       {
+        "type": "blockquote",
+        "content": [
+         {
+          "type": "paragraph",
+          "attrs": {
+           "id": "bq",
+           "indent": 0
+          },
+          "content": [
+           {
+            "type": "text",
+            "text": "Quote"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "taskList",
+        "content": [
+         {
+          "type": "taskItem",
+          "attrs": {
+           "checked": true
+          },
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "ti1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Done"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "orderedList",
+        "attrs": {
+         "start": 3
+        },
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li3",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "Three"
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "bulletList",
+        "content": [
+         {
+          "type": "listItem",
+          "content": [
+           {
+            "type": "paragraph",
+            "attrs": {
+             "id": "li1",
+             "indent": 0
+            },
+            "content": [
+             {
+              "type": "text",
+              "text": "One"
+             }
+            ]
+           },
+           {
+            "type": "bulletList",
+            "content": [
+             {
+              "type": "listItem",
+              "content": [
+               {
+                "type": "paragraph",
+                "attrs": {
+                 "id": "li2",
+                 "indent": 0
+                },
+                "content": [
+                 {
+                  "type": "text",
+                  "text": "Nested"
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "intro",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Visit "
+         },
+         {
+          "type": "text",
+          "text": "Docmost",
+          "marks": [
+           {
+            "type": "link",
+            "attrs": {
+             "href": "https://docmost.com"
+            }
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": " again"
+         },
+         {
+          "type": "hardBreak"
+         },
+         {
+          "type": "text",
+          "text": "styled",
+          "marks": [
+           {
+            "type": "italic"
+           },
+           {
+            "type": "underline"
+           },
+           {
+            "type": "strike"
+           },
+           {
+            "type": "highlight",
+            "attrs": {
+             "color": "#faf594",
+             "colorName": "yellow"
+            }
+           },
+           {
+            "type": "textStyle",
+            "attrs": {
+             "color": "#2563EB"
+            }
+           },
+           {
+            "type": "comment",
+            "attrs": {
+             "commentId": "c1",
+             "resolved": false
+            }
+           }
+          ]
+         },
+         {
+          "type": "mention",
+          "attrs": {
+           "id": "m1",
+           "label": "Roadmap",
+           "entityType": "page",
+           "entityId": "p1",
+           "slugId": "s",
+           "creatorId": "u",
+           "anchorId": "a"
+          }
+         },
+         {
+          "type": "status",
+          "attrs": {
+           "text": "Ship",
+           "color": "green"
+          }
+         },
+         {
+          "type": "mathInline",
+          "attrs": {
+           "text": "x^2"
+          }
+         },
+         {
+          "type": "text",
+          "text": "H",
+          "marks": [
+           {
+            "type": "code"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "2",
+          "marks": [
+           {
+            "type": "subscript"
+           }
+          ]
+         },
+         {
+          "type": "text",
+          "text": "3",
+          "marks": [
+           {
+            "type": "superscript"
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "type": "heading",
+        "attrs": {
+         "id": "head",
+         "level": 2,
+         "indent": 0,
+         "textAlign": "center"
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Plan",
+          "marks": [
+           {
+            "type": "bold"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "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"
+     ]
+    }
+   ],
+   "finalState": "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ZSgAkiHfAwJpZAF3A2xpMSgAkiHfAwZpbmRlbnQBfQCHkiHfAwMKYnVsbGV0TGlzdAcAkiHmAwMIbGlzdEl0ZW0HAJIh5wMDCXBhcmFncmFwaAcAkiHoAwYEAJIh6QMGTmVzdGVkKACSIegDAmlkAXcDbGkyKACSIegDBmluZGVudAF9AKiSIZ0CAXcFaW50cm+EkiGcAgZWaXNpdCCEkiH4AwdEb2Ntb3N0hJIh/wMGIGFnYWluxpIh+AOSIfkDBGxpbmsseyJocmVmIjoiaHR0cHM6Ly9kb2Ntb3N0LmNvbSIsInRhcmdldCI6bnVsbH3GkiH/A5IhgAQEbGluawRudWxsh5IhmAIDCWhhcmRCcmVha4eSIYgEBgYAkiGJBAZpdGFsaWMCe32GkiGKBAl1bmRlcmxpbmUCe32GkiGLBAZzdHJpa2UCe32GkiGMBAloaWdobGlnaHQoeyJjb2xvciI6IiNmYWY1OTQiLCJjb2xvck5hbWUiOiJ5ZWxsb3cifYaSIY0ECXRleHRTdHlsZRN7ImNvbG9yIjoiIzI1NjNFQiJ9hpIhjgQHY29tbWVudCN7ImNvbW1lbnRJZCI6ImMxIiwicmVzb2x2ZWQiOmZhbHNlfYSSIY8EBnN0eWxlZIaSIZUEBml0YWxpYwRudWxshpIhlgQJdW5kZXJsaW5lBG51bGyGkiGXBAZzdHJpa2UEbnVsbIaSIZgECWhpZ2hsaWdodARudWxshpIhmQQJdGV4dFN0eWxlBG51bGyGkiGaBAdjb21tZW50BG51bGyHkiGJBAMHbWVudGlvbigAkiGcBAJpZAF3Am0xKACSIZwEBWxhYmVsAXcHUm9hZG1hcCgAkiGcBAplbnRpdHlUeXBlAXcEcGFnZSgAkiGcBAhlbnRpdHlJZAF3AnAxKACSIZwEBnNsdWdJZAF3AXMoAJIhnAQJY3JlYXRvcklkAXcBdSgAkiGcBAhhbmNob3JJZAF3AWGHkiGcBAMGc3RhdHVzKACSIaQEBHRleHQBdwRTaGlwKACSIaQEBWNvbG9yAXcFZ3JlZW6HkiGkBAMKbWF0aElubGluZSgAkiGnBAR0ZXh0AXcDeF4yh5IhpwQGBgCSIakEBGNvZGUCe32EkiGqBAFIhpIhqwQEY29kZQRudWxshpIhrAQJc3Vic2NyaXB0Ant9hJIhrQQBMoaSIa4ECXN1YnNjcmlwdARudWxshpIhrwQLc3VwZXJzY3JpcHQCe32EkiGwBAEzhpIhsQQLc3VwZXJzY3JpcHQEbnVsbIeSIZcCAwdoZWFkaW5nBwCSIbMEBgYAkiG0BARib2xkAnt9hJIhtQQEUGxhboaSIbkEBGJvbGQEbnVsbCgAkiGzBAJpZAF3BGhlYWQoAJIhswQGaW5kZW50AX0AKACSIbMECXRleHRBbGlnbgF3BmNlbnRlcigAkiGzBAVsZXZlbAF9AgGSIQUADA4/TskBmQIFnwIF"
+  },
+  {
+   "name": "missing defaults are normalised",
+   "steps": [
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "One"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "content": [
+         {
+          "type": "text",
+          "text": "Two"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQiSIQAHAQdkZWZhdWx0AwlwYXJhZ3JhcGgHAJIhAAYEAJIhAQNPbmUoAJIhAAZpbmRlbnQBfQCHkiEAAwlwYXJhZ3JhcGgHAJIhBgYEAJIhBwNUd28oAJIhBgZpbmRlbnQBfQAA"
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p0",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "One"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p1",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Two"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQKSIQwoAJIhAAJpZAF3AnAwKACSIQYCaWQBdwJwMQA="
+     ]
+    },
+    {
+     "document": {
+      "type": "doc",
+      "content": [
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p0",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "One"
+         }
+        ]
+       },
+       {
+        "type": "paragraph",
+        "attrs": {
+         "id": "p1",
+         "indent": 0
+        },
+        "content": [
+         {
+          "type": "text",
+          "text": "Two?"
+         }
+        ]
+       }
+      ]
+     },
+     "updates": [
+      "AQGSIQ6EkiEKAT8A"
+     ]
+    }
+   ],
+   "finalState": "AQuSIQAHAQdkZWZhdWx0AwlwYXJhZ3JhcGgHAJIhAAYEAJIhAQNPbmUoAJIhAAZpbmRlbnQBfQCHkiEAAwlwYXJhZ3JhcGgHAJIhBgYEAJIhBwNUd28oAJIhBgZpbmRlbnQBfQAoAJIhAAJpZAF3AnAwKACSIQYCaWQBdwJwMYSSIQoBPwA="
+  }
+ ]
+}

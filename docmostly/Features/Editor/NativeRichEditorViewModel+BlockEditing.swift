@@ -5,7 +5,7 @@ extension NativeRichEditorViewModel {
     func setActiveBlockKind(_ kind: NativeEditorBlockKind) {
         performUndoableEdit {
             guard let index = activeBlockIndex else { return }
-            document.blocks[index].kind = kind
+            document.changeKind(ofBlockAt: index, to: kind)
         }
     }
 
@@ -28,11 +28,14 @@ extension NativeRichEditorViewModel {
                     return
                 }
 
-                document.blocks[index] = replacementBlock
+                document.blocks.replaceSubrange(
+                    index...index,
+                    with: [replacementBlock] + document.additionalBlocks(inBlockAt: index)
+                )
                 return
             }
 
-            document.blocks[index].kind = command.blockKind
+            document.changeKind(ofBlockAt: index, to: command.blockKind)
             if let slashContext {
                 document.blocks[index].text.replaceSubrange(slashContext.range, with: AttributedString(""))
                 document.blocks[index].selection = AttributedTextSelection()
@@ -89,7 +92,10 @@ extension NativeRichEditorViewModel {
                 return
             }
 
-            document.blocks[index] = replacementBlock
+            document.blocks.replaceSubrange(
+                index...index,
+                with: [replacementBlock] + document.additionalBlocks(inBlockAt: index)
+            )
             insertedBlockID = replacementBlock.id
         }
 
@@ -248,8 +254,14 @@ extension NativeRichEditorViewModel {
         return NativeEditorInlineMark.activeMarks(for: block.selection, in: block.text).contains(mark)
     }
 
+    /// The marks for text typed into a block. Only the active block has any, so other rows skip the lookup.
     func typingInlineMarks(for blockID: UUID) -> Set<NativeEditorInlineMark> {
-        guard let block = document.blocks.first(where: { $0.id == blockID }) else { return [] }
+        guard
+            blockID == activeBlockID,
+            let block = document.blocks.first(where: { $0.id == blockID })
+        else {
+            return []
+        }
         if block.selection.hasSelectedRanges(in: block.text) == false,
            inlineTypingContext?.blockID == block.id {
             return inlineTypingContext?.marks ?? []
@@ -340,6 +352,9 @@ extension NativeRichEditorViewModel {
                 document.blocks[0].kind = .paragraph
                 document.blocks[0].alignment = .left
                 document.blocks[0].indentLevel = 0
+                document.blocks[0].selection = AttributedTextSelection()
+                document.blocks[0].inlineContent = nil
+                document.blocks[0].rawNode = nil
             } else {
                 document.blocks.remove(at: index)
             }

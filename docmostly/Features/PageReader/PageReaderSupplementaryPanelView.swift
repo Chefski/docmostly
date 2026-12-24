@@ -13,7 +13,6 @@ struct PageReaderSupplementaryPanelView: View {
     let spaceSharingDisabled: Bool
     let publicShareURL: URL?
     let serverURLString: String
-    let tableOfContentsItems: [PageReaderTableOfContentsItem]
     let selectHeading: (PageReaderTableOfContentsItem) -> Void
     let focusedCommentID: String?
     let focusInlineComment: (String) -> Void
@@ -26,6 +25,8 @@ struct PageReaderSupplementaryPanelView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            #if os(macOS)
+            // On iPhone and iPad the panel is a sheet with a title bar of its own.
             HStack {
                 Text(panel.title)
                     .font(.headline)
@@ -38,6 +39,7 @@ struct PageReaderSupplementaryPanelView: View {
             }
 
             Divider()
+            #endif
 
             switch panel {
             case .details:
@@ -59,7 +61,7 @@ struct PageReaderSupplementaryPanelView: View {
                 )
             case .tableOfContents:
                 PageReaderTableOfContentsPanelView(
-                    items: tableOfContentsItems,
+                    editorViewModel: editorViewModel,
                     select: selectHeading
                 )
             case .attachments:

@@ -11,6 +11,8 @@ actor NativeEditorCollaborationPresenceClient {
     private let localClientID: Int
     private var localAwarenessClock = 0
     private var activeDocumentName: String?
+    private var activeConnectionID: UUID?
+    private var activeSyncDriver: NativeEditorCollaborationSyncDriver?
     private var hasSentLocalAwareness = false
     private var awarenessStore = NativeEditorAwarenessStateStore()
 
@@ -46,8 +48,10 @@ actor NativeEditorCollaborationPresenceClient {
             localAwarenessUpdates: localAwarenessUpdates
         )
 
+        let connectionID = UUID()
         let receiver = Task {
             await connect(
+                id: connectionID,
                 context: context,
                 continuation: streamPair.continuation
             )
@@ -55,7 +59,7 @@ actor NativeEditorCollaborationPresenceClient {
 
         streamPair.continuation.onTermination = { _ in
             Task {
-                await self.disconnectGracefully()
+                await self.disconnectGracefully(ifActive: connectionID)
                 receiver.cancel()
             }
         }
@@ -76,16 +80,27 @@ actor NativeEditorCollaborationPresenceClient {
         task = nil
         authenticatedScope = nil
         activeDocumentName = nil
+        activeConnectionID = nil
+        if let activeSyncDriver {
+            Task { await activeSyncDriver.connectionDidClose() }
+        }
+        activeSyncDriver = nil
         hasSentLocalAwareness = false
         awarenessStore.reset()
     }
 
     private func connect(
+        id connectionID: UUID,
         context: NativeEditorCollaborationSessionContext,
         continuation: AsyncThrowingStream<NativeEditorCollaborationEvent, any Error>.Continuation
     ) async {
         await disconnectGracefully()
+        guard Task.isCancelled == false else {
+            continuation.finish()
+            return
+        }
 
+        activeConnectionID = connectionID
         var request = URLRequest(url: context.url)
         request.httpShouldHandleCookies = false
         let task = urlSession.webSocketTask(with: request)
@@ -115,6 +130,8 @@ actor NativeEditorCollaborationPresenceClient {
             continuation.finish(throwing: error)
         }
 
+        // A newer connection may have taken over while this one was winding down.
+        guard activeConnectionID == connectionID else { return }
         disconnect()
     }
 
@@ -225,6 +242,7 @@ private extension NativeEditorCollaborationPresenceClient {
             context: context,
             updates: localUpdateSubscription?.updates
         )
+        await activeSyncDriver?.connectionDidStartSendingLocalUpdates()
         try await configureLocalAwarenessUpdates(for: scope, context: context)
         continuation.yield(.authenticated(scope))
     }
@@ -236,6 +254,7 @@ private extension NativeEditorCollaborationPresenceClient {
     ) {
         if context.allowsLocalDocumentUpdates(for: scope), let updates {
             startLocalUpdateSender(using: context.syncDriver, updates: updates)
+            activeSyncDriver = context.syncDriver
         } else {
             stopLocalUpdateSender()
         }
@@ -256,11 +275,19 @@ private extension NativeEditorCollaborationPresenceClient {
         }
     }
 
+    /// Leaves a connection that has since been replaced alone.
+    func disconnectGracefully(ifActive connectionID: UUID) async {
+        guard activeConnectionID == connectionID else { return }
+        await disconnectGracefully()
+    }
+
     func disconnectGracefully() async {
+        let connectionID = activeConnectionID
         if let activeDocumentName {
             try? await sendLocalAwarenessRemovalIfNeeded(documentName: activeDocumentName)
         }
 
+        guard activeConnectionID == connectionID else { return }
         disconnect()
     }
 
@@ -344,6 +371,8 @@ private extension NativeEditorCollaborationPresenceClient {
 
                 do {
                     try await self?.sendLocalAwareness(context: context)
+                    // The stream keeps only its latest element, so the final caret position is sent.
+                    try await Task.sleep(for: NativeEditorAwarenessTiming.localUpdateInterval)
                 } catch {
                     return
                 }

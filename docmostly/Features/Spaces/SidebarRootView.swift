@@ -3,6 +3,7 @@ import SwiftUI
 struct SidebarRootView: View {
     @Environment(AppState.self) private var appState
     @Environment(NotificationStore.self) private var notificationStore
+    @Environment(\.showsSingleColumn) private var showsSingleColumn
     @State private var pageBrowserViewModel = PageBrowserViewModel()
 
     var body: some View {
@@ -32,7 +33,7 @@ struct SidebarRootView: View {
         .navigationBarTitleDisplayMode(.inline)
         #endif
         .toolbar(content: toolbarContent)
-        .navigationSplitViewColumnWidth(min: 220, ideal: 260, max: 320)
+        .navigationSplitViewColumnWidth(min: 220, ideal: MainShellLayout.sidebarWidth, max: 320)
         .refreshable {
             _ = await appState.loadSpaces()
             await loadPageBrowser()
@@ -40,14 +41,20 @@ struct SidebarRootView: View {
         .task(id: pageBrowserTaskKey) {
             await loadPageBrowser()
         }
-        .pageOpenDestination()
+        .task(id: appState.pageEditRevision) {
+            await pageBrowserViewModel.reloadAfterEdits(provider: appState, reload: loadPageBrowser)
+        }
     }
 
     private var sidebarSelection: Binding<SidebarDestination?> {
         Binding {
             appState.selectedSidebarDestination
         } set: { destination in
-            appState.selectSidebarDestination(destination)
+            if destination == nil, showsSingleColumn {
+                appState.returnToSpaces()
+            } else {
+                appState.selectSidebarDestination(destination)
+            }
         }
     }
 

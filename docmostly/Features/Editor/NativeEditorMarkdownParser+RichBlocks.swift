@@ -6,6 +6,12 @@ extension NativeEditorMarkdownParser {
         in lines: [String],
         startingAt index: Array<String>.Index
     ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
+        // Everything below starts with a tag, `:::` or `$$`.
+        guard let firstCharacter = lines[index].first(where: { $0.isWhitespace == false }),
+              "<:$".contains(firstCharacter) else {
+            return nil
+        }
+
         if let mathBlock = mathFenceBlock(in: lines, startingAt: index) {
             return mathBlock
         }
@@ -46,7 +52,10 @@ extension NativeEditorMarkdownParser {
     }
 
     static func singleLineRichBlock(from line: String) -> NativeEditorBlock? {
-        editableHTMLBlock(from: line) ?? singleLineMathFenceBlock(from: line) ?? pageBreakHTMLBlock(from: line) ??
+        guard let firstCharacter = line.first, "<$![".contains(firstCharacter) else { return nil }
+        return editableHTMLBlock(from: line) ??
+            singleLineMathFenceBlock(from: line) ??
+            pageBreakHTMLBlock(from: line) ??
             imageMarkdownBlock(from: line) ??
             iframeEmbedMarkdownBlock(from: line) ??
             linkedFileMarkdownBlock(from: line)
@@ -174,18 +183,15 @@ extension NativeEditorMarkdownParser {
         while currentIndex < lines.endIndex {
             let currentLine = lines[currentIndex]
             if currentLine.trimmingCharacters(in: .whitespaces) == ":::" {
+                let contentNodes = markdownContainerNodes(from: content)
                 let callout = NativeEditorCalloutBlock(
                     style: sanitizedCalloutStyle(String(styleText)),
                     icon: nil,
-                    previewText: content.joined(separator: "\n").trimmedMarkdownBlockText
+                    previewText: containerPreviewText(from: contentNodes)
                 )
-                return (
-                    richBlock(
-                        kind: .callout(callout),
-                        rawNode: NativeEditorRichBlockNodeFactory.calloutNode(from: callout)
-                    ),
-                    lines.index(after: currentIndex)
-                )
+                var rawNode = NativeEditorRichBlockNodeFactory.calloutNode(from: callout)
+                rawNode.content = contentNodes
+                return (richBlock(kind: .callout(callout), rawNode: rawNode), lines.index(after: currentIndex))
             }
 
             content.append(currentLine)
@@ -195,73 +201,60 @@ extension NativeEditorMarkdownParser {
         return nil
     }
 
+    /// Details that Docmost did not write, as used in many README files. The body is Markdown.
     private static func detailsHTMLBlock(
         in lines: [String],
         startingAt index: Array<String>.Index
     ) -> (block: NativeEditorBlock, endIndex: Array<String>.Index)? {
-        let line = lines[index].trimmingCharacters(in: .whitespaces)
-        guard line.localizedCaseInsensitiveCompare("<details>") == .orderedSame else {
+        guard htmlTagAttributes(from: lines[index], tagName: "details") != nil,
+              let body = htmlContainerBody(in: lines, startingAt: index, tagName: "details") else {
             return nil
         }
 
-        var summary = "Details"
-        var body: [String] = []
-        var currentIndex = lines.index(after: index)
-
-        while currentIndex < lines.endIndex {
-            let line = lines[currentIndex]
-            let trimmedLine = line.trimmingCharacters(in: .whitespaces)
-            if trimmedLine.localizedCaseInsensitiveCompare("</details>") == .orderedSame {
-                let details = NativeEditorDetailsBlock(
-                    summary: summary,
-                    previewText: body.joined(separator: "\n").trimmedMarkdownBlockText,
-                    isOpen: true
-                )
-                return (
-                    richBlock(
-                        kind: .details(details),
-                        rawNode: NativeEditorRichBlockNodeFactory.detailsNode(from: details)
-                    ),
-                    lines.index(after: currentIndex)
-                )
-            }
-
-            if let parsedSummary = summaryText(from: trimmedLine) {
-                summary = parsedSummary
-            } else {
-                body.append(line)
-            }
-            currentIndex = lines.index(after: currentIndex)
+        let html = body.lines.joined(separator: "\n")
+        var markdown = html
+        if let summary = outermostHTMLElements(named: "summary", in: html).first,
+           let summaryRange = Range(summary.range, in: markdown) {
+            markdown.removeSubrange(summaryRange)
         }
 
-        return nil
+        let summaryNodes = htmlTableDetailsSummaryNodes(from: html)
+        let contentNodes = markdownContainerNodes(from: containerBodyLines(from: markdown))
+        let details = NativeEditorDetailsBlock(
+            summary: NativeEditorDocument.plainText(in: summaryNodes),
+            previewText: containerPreviewText(from: contentNodes),
+            isOpen: true
+        )
+        return (
+            richBlock(
+                kind: .details(details),
+                rawNode: detailsNode(isOpen: true, summary: summaryNodes, content: contentNodes)
+            ),
+            body.endIndex
+        )
+    }
+
+    /// The content of a callout or details block written in Markdown. The nested editor can edit any of these blocks.
+    private static func markdownContainerNodes(from lines: [String]) -> [ProseMirrorNode] {
+        let nodes = parsingContainerContent { NativeEditorDocument.nodes(from: blocks(fromLines: lines)) }
+        let plainText = nodes.map(NativeEditorSimpleContentSafety.plainBlockText(in:)) ?? lines.joined(separator: "\n")
+        guard let text = plainText else { return nodes ?? [] }
+        let content = NativeEditorDocument.inlineNodes(from: AttributedString(text))
+        return [ProseMirrorNode(type: "paragraph", content: content)]
     }
 
     static func imageMarkdownBlock(from line: String) -> NativeEditorBlock? {
         guard
             line.hasPrefix("!["),
-            let closeAltIndex = line.firstIndex(of: "]")
+            let link = markdownLinkParts(in: line, labelStart: line.index(after: line.startIndex)),
+            link.closeIndex == line.index(before: line.endIndex)
         else {
             return nil
         }
 
-        let openDestinationIndex = line.index(after: closeAltIndex)
-        guard
-            openDestinationIndex < line.endIndex,
-            line[openDestinationIndex] == "(",
-            let closeDestinationIndex = line.lastIndex(of: ")"),
-            closeDestinationIndex > openDestinationIndex,
-            closeDestinationIndex == line.index(before: line.endIndex)
-        else {
-            return nil
-        }
-
-        let altStartIndex = line.index(line.startIndex, offsetBy: 2)
-        let altText = unescapedMarkdownLinkText(String(line[altStartIndex..<closeAltIndex]))
-        let destinationStartIndex = line.index(after: openDestinationIndex)
-        let destination = String(line[destinationStartIndex..<closeDestinationIndex])
-        let source = markdownLinkSource(from: destination)
-        let title = markdownLinkTitle(from: destination)
+        let altText = unescapedMarkdownLinkText(link.label)
+        let source = markdownLinkSource(from: link.destination)
+        let title = markdownLinkTitle(from: link.destination)
         let attachmentID = docmostAttachmentID(from: source)
         guard source.isEmpty == false else { return nil }
 
@@ -286,25 +279,14 @@ extension NativeEditorMarkdownParser {
     private static func linkedFileMarkdownBlock(from line: String) -> NativeEditorBlock? {
         guard
             line.hasPrefix("["),
-            let closeTitleIndex = line.firstIndex(of: "]")
+            let link = markdownLinkParts(in: line, labelStart: line.startIndex),
+            link.closeIndex == line.index(before: line.endIndex)
         else {
             return nil
         }
 
-        let openDestinationIndex = line.index(after: closeTitleIndex)
-        guard
-            openDestinationIndex < line.endIndex,
-            line[openDestinationIndex] == "(",
-            let closeDestinationIndex = line.lastIndex(of: ")"),
-            closeDestinationIndex == line.index(before: line.endIndex)
-        else {
-            return nil
-        }
-
-        let titleStartIndex = line.index(after: line.startIndex)
-        let title = unescapedMarkdownLinkText(String(line[titleStartIndex..<closeTitleIndex]))
-        let destinationStartIndex = line.index(after: openDestinationIndex)
-        let source = markdownLinkSource(from: String(line[destinationStartIndex..<closeDestinationIndex]))
+        let title = unescapedMarkdownLinkText(link.label)
+        let source = markdownLinkSource(from: link.destination)
         guard source.isEmpty == false, let kind = linkedFileBlockKind(title: title, source: source) else {
             return nil
         }
@@ -395,7 +377,8 @@ extension NativeEditorMarkdownParser {
         }
 
         let titlePart = markdownLinkTitlePart(from: media.title)
-        return "![\(escapedMarkdownLinkText(media.alternativeText ?? ""))](\(source)\(titlePart))"
+        let altText = escapedMarkdownLinkText(media.alternativeText ?? "")
+        return "![\(altText)](\(markdownLinkDestination(for: source, isWholeLine: true))\(titlePart))"
     }
 
     private static func mediaLinkMarkdown(from media: NativeEditorMediaBlock, fallbackTitle: String) -> String {
@@ -440,7 +423,7 @@ extension NativeEditorMarkdownParser {
 
     private static func linkMarkdown(title: String, url: String?) -> String {
         guard let url, url.isEmpty == false else { return title }
-        return "[\(escapedMarkdownLinkText(title))](\(url))"
+        return "[\(escapedMarkdownLinkText(title))](\(markdownLinkDestination(for: url, isWholeLine: true)))"
     }
 
     private static func markdownLinkDisplayName(from source: String?) -> String? {
@@ -462,36 +445,6 @@ extension NativeEditorMarkdownParser {
         let sanitized = String(String.UnicodeScalarView(sanitizedScalars))
         let validStyles: Set<String> = ["default", "info", "note", "success", "warning", "danger"]
         return validStyles.contains(sanitized) ? sanitized : "info"
-    }
-
-    private static func summaryText(from line: String) -> String? {
-        guard
-            line.localizedCaseInsensitiveContains("<summary>"),
-            line.localizedCaseInsensitiveContains("</summary>")
-        else {
-            return nil
-        }
-
-        let lowercasedLine = line.lowercased()
-        guard
-            let startRange = lowercasedLine.range(of: "<summary>"),
-            let endRange = lowercasedLine.range(of: "</summary>")
-        else {
-            return nil
-        }
-
-        let contentStartOffset = lowercasedLine.distance(
-            from: lowercasedLine.startIndex,
-            to: startRange.upperBound
-        )
-        let contentEndOffset = lowercasedLine.distance(
-            from: lowercasedLine.startIndex,
-            to: endRange.lowerBound
-        )
-        let contentStart = line.index(line.startIndex, offsetBy: contentStartOffset)
-        let contentEnd = line.index(line.startIndex, offsetBy: contentEndOffset)
-        guard contentStart <= contentEnd else { return nil }
-        return unescapedHTMLText(String(line[contentStart..<contentEnd]))
     }
 
     private static func markdownLinkFileExtension(from source: String) -> String? {
@@ -541,12 +494,6 @@ extension NativeEditorMarkdownParser {
         text.replacing("&", with: "&amp;")
             .replacing("<", with: "&lt;")
             .replacing(">", with: "&gt;")
-    }
-
-    private static func unescapedHTMLText(_ text: String) -> String {
-        text.replacing("&lt;", with: "<")
-            .replacing("&gt;", with: ">")
-            .replacing("&amp;", with: "&")
     }
 
     private static var videoFileExtensions: Set<String> {

@@ -24,6 +24,10 @@ jobs:
   ios-ui-smoke:
     name: iOS UI smoke
     runs-on: macos-26
+    timeout-minutes: 40
+    env:
+      # Measuring launches is slow and has no baseline to fail against, so only the weekly run records them.
+      SKIPPED_TESTS: ${{ github.event_name != 'schedule' && '-skip-testing:docmostlyUITests/DocmostlyUITests/testLaunchPerformance' || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -45,11 +49,15 @@ jobs:
             -project docmostly.xcodeproj \
             -scheme docmostlyUITests \
             -destination '${{ steps.ios-simulator.outputs.destination }}' \
+            $SKIPPED_TESTS \
             CODE_SIGNING_ALLOWED=NO
 
   macos-ui-smoke:
     name: macOS UI smoke
     runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      SKIPPED_TESTS: ${{ github.event_name != 'schedule' && '-skip-testing:DocmostlyMacUITests/DocmostlyMacUITests/testLaunchPerformance' || '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -63,4 +71,5 @@ jobs:
             -project docmostly.xcodeproj \
             -scheme DocmostlyMacUITests \
             -destination 'platform=macOS' \
+            $SKIPPED_TESTS \
             CODE_SIGNING_ALLOWED=NO

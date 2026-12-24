@@ -41,6 +41,7 @@ struct FavoritesView: View {
             if viewModel.hasNextPage {
                 FavoritesPaginationView(
                     isLoading: viewModel.isLoadingNextPage,
+                    isListLoading: viewModel.isLoading,
                     errorMessage: viewModel.nextPageErrorMessage,
                     loadNextPage: loadNextPage
                 )
@@ -61,7 +62,7 @@ struct FavoritesView: View {
             }
         }
         .task(id: appState.favoriteRevision) {
-            await viewModel.load(appState: appState)
+            await viewModel.loadUnlessChangedHere(appState: appState)
         }
         .onChange(of: scenePhase) { _, newPhase in
             guard newPhase == .active else { return }
@@ -73,7 +74,6 @@ struct FavoritesView: View {
         .navigationDestination(for: DocmostFavorite.self) { favorite in
             FavoriteDestinationView(favorite: favorite)
         }
-        .pageOpenDestination()
     }
 
     private func retry() {

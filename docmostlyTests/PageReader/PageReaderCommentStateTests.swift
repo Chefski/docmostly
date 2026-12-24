@@ -1,5 +1,7 @@
 import Foundation
+import Observation
 import SwiftUI
+import Synchronization
 import Testing
 @testable import docmostly
 
@@ -143,10 +145,26 @@ struct PageReaderCommentStateTests {
         )
         let reply = try comment(id: "reply-1", text: "Thanks", resolvedAt: nil, parentCommentId: "parent-1")
 
-        viewModel.applyCreatedReply(reply, parentCommentID: "parent-1")
+        let postedBody = viewModel.replyDraft(for: "parent-1").body
+        viewModel.applyCreatedReply(reply, parentCommentID: "parent-1", postedBody: postedBody)
 
         #expect(viewModel.comments.map(\.id) == ["reply-1"])
         #expect(viewModel.replyDraftsByCommentID["parent-1"]?.isEmpty == true)
+    }
+
+    @Test func creatingADraftForOneThreadDoesNotInvalidateAnother() {
+        let viewModel = PageReaderViewModel()
+        let isInvalidated = ObservationFlag()
+
+        withObservationTracking {
+            _ = viewModel.replyDraft(for: "thread-1")
+        } onChange: {
+            isInvalidated.set()
+        }
+        let second = viewModel.replyDraft(for: "thread-2")
+
+        #expect(isInvalidated.isSet == false)
+        #expect(viewModel.replyDraft(for: "thread-2") === second)
     }
 
     @Test func replySubmissionDisallowsQueuedParentsRepliesAndDuplicatePosts() throws {
@@ -389,5 +407,17 @@ private final class CommentCreationRefreshCRDTDocumentEngine: NativeEditorCRDTDo
         document: NativeEditorDocument
     ) async throws -> NativeEditorCRDTSaveResult {
         NativeEditorCRDTSaveResult()
+    }
+}
+
+nonisolated private final class ObservationFlag: Sendable {
+    private let state = Mutex(false)
+
+    var isSet: Bool {
+        state.withLock { $0 }
+    }
+
+    func set() {
+        state.withLock { $0 = true }
     }
 }

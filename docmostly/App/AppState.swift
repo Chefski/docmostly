@@ -10,25 +10,52 @@ final class AppState {
     var serverURLString: String
     var currentUser: CurrentUserResponse?
     var spaces: [DocmostSpace] = []
-    var selectedSidebarDestination: SidebarDestination?
+    var selectedSidebarDestination: SidebarDestination? {
+        didSet {
+            if selectedSidebarDestination != nil {
+                isBrowsingSpaces = false
+            }
+        }
+    }
+    /// Whether the reader went back to the list of spaces, so that reloading the spaces does not open one again.
+    @ObservationIgnored var isBrowsingSpaces = false
     var selectedSpaceID: String?
-    var selectedPageID: String?
+    /// The page opened from a list. Opening another one leaves the subpages opened from it.
+    var selectedPageID: String? {
+        didSet {
+            if subpagePath.isEmpty == false {
+                subpagePath = []
+            }
+        }
+    }
+    /// Pages opened from links inside the selected page, in the order they were opened.
+    var subpagePath: [PageOpenTarget] = []
+    /// Whether going back has just closed a subpage, which must not close the page below it as well.
+    @ObservationIgnored var isClosingSubpage = false
     var selectedCommentID: String?
     var favoriteRevision = 0
     private(set) var pageDiscoveryRevision = 0
+    /// Changes on every page save, so lists sorted by edit time can catch up once editing pauses.
+    private(set) var pageEditRevision = 0
+    private(set) var pageChangeLog = PageChangeLog()
     var savedServerURLStrings: [String]
     var isOffline = false
     var statusMessage: String?
     /// Set when logout could not remove the persisted session; shown once on the login screen.
     var logoutErrorMessage: String?
     var pendingOfflineMutationCount = 0
+    /// Queued changes the server did not take. They stay until they are sent or the user discards them.
+    var unsentOfflineChanges: [UnsentOfflineChange] = []
 
     @ObservationIgnored let settingsStore: LocalSettingsStore
     @ObservationIgnored let authService: AuthService
     @ObservationIgnored let cookieJar: SessionCookieJar
+    @ObservationIgnored let httpLoader: any HTTPDataLoading
     @ObservationIgnored let crdtDocumentEngineFactory: (any NativeEditorCRDTDocumentEngineFactory)?
     @ObservationIgnored let offlineCRDTSynchronizer: any NativeEditorOfflineCRDTSynchronizing
     @ObservationIgnored var documentSessionRegistry: DocumentSessionRegistry?
+    @ObservationIgnored var documentStore: DocumentLocalPersistencePeer?
+    @ObservationIgnored let editorImageCache = NativeEditorImageCache()
     @ObservationIgnored var cacheRepository: CacheRepository?
     @ObservationIgnored var cacheReader: CacheReadRepository?
     @ObservationIgnored var cacheWriter: CacheWriteRepository?
@@ -36,11 +63,41 @@ final class AppState {
     @ObservationIgnored var offlineQueueRepository: OfflineMutationQueueRepository?
     @ObservationIgnored var cacheScope: CacheScope?
     @ObservationIgnored var apiClient: DocmostAPIClient?
+    /// Identifies the signed-in session. It changes on every sign-in, sign-out, and server change, so work that
+    /// started in an earlier session can tell that its result no longer belongs to the current account.
+    @ObservationIgnored private(set) var sessionGeneration = 0
     @ObservationIgnored var restoreTask: Task<Void, Never>?
+    @ObservationIgnored var sessionValidationTask: Task<Void, Never>?
+    /// Whether the server still has to say which account the restored cookies belong to. See `confirmIdentity`.
+    @ObservationIgnored var needsIdentityCheck = false
+    @ObservationIgnored var identityCheck: Task<Void, any Error>?
+    @ObservationIgnored var loginTask: Task<Void, any Error>?
+    @ObservationIgnored var credentialWork: Task<Void, Never>?
     @ObservationIgnored private var spacesLoadTask: Task<Bool, Never>?
     @ObservationIgnored private var pendingCacheWrites: [CacheWriteOperation] = []
+    @ObservationIgnored private var activeCacheWrites: [CacheWriteOperation] = []
     @ObservationIgnored private var cacheWriteTask: Task<Void, Never>?
     @ObservationIgnored var offlineReplayTask: Task<Void, Never>?
+    /// The pass that was scheduled last, even if it was cancelled since.
+    @ObservationIgnored var latestOfflineReplayTask: Task<Void, Never>?
+    /// Identifies the replay pass `offlineReplayTask` belongs to.
+    @ObservationIgnored var offlineReplayID: UUID?
+    /// When the next queued change is due, or nil when nothing is queued.
+    @ObservationIgnored var nextOfflineReplayAt: Date?
+    /// How often in a row the server could not be reached while sending queued changes.
+    @ObservationIgnored var offlineReplayFailureCount = 0
+    @ObservationIgnored var offlineReplayWakeUp: Task<Void, Never>?
+    @ObservationIgnored var offlineReplayWakeUpAt: Date?
+    /// Waits for the next replay. The system may combine it with other timers.
+    @ObservationIgnored var offlineReplaySleep: @Sendable (Duration) async throws -> Void = { duration in
+        try await Task.sleep(for: duration, tolerance: .seconds(10))
+    }
+    @ObservationIgnored var commentMarkCheckpoints: [DocumentStoreKey: CommentMarkCheckpoint] = [:]
+    /// Pages a new comment is being sent to, with the comments that wait for their turn.
+    @ObservationIgnored var commentTurns: [CachedPageKey: [CheckedContinuation<Void, Never>]] = [:]
+    /// Replies whose answer never arrived. Sending the same reply again first checks whether the server has it.
+    @ObservationIgnored var unconfirmedReplies: [CommentSignature: CommentDeliveryCheck] = [:]
+    @ObservationIgnored var cacheMaintenanceTask: Task<Void, Never>?
     @ObservationIgnored var pageCommentsByID: [String: [DocmostComment]] = [:]
     @ObservationIgnored var pageLabelsByID: [String: [DocmostLabel]] = [:]
     @ObservationIgnored var favoriteIDsByType: [FavoriteType: Set<String>] = [:]
@@ -51,6 +108,7 @@ final class AppState {
         settingsStore: LocalSettingsStore? = nil,
         authService: AuthService? = nil,
         cookieJar: SessionCookieJar = SessionCookieJar(),
+        httpLoader: any HTTPDataLoading = DocmostURLSessionFactory.makeAPIURLSession(),
         crdtDocumentEngineFactory: (any NativeEditorCRDTDocumentEngineFactory)? = nil,
         documentSessionRegistry: DocumentSessionRegistry? = nil,
         offlineCRDTSynchronizer: any NativeEditorOfflineCRDTSynchronizing = NativeEditorOfflineCRDTSynchronizer(),
@@ -58,6 +116,7 @@ final class AppState {
     ) {
         self.settingsStore = settingsStore ?? LocalSettingsStore()
         self.cookieJar = cookieJar
+        self.httpLoader = httpLoader
         self.authService = authService ?? AuthService(cookieJar: cookieJar)
         self.crdtDocumentEngineFactory = crdtDocumentEngineFactory
         self.documentSessionRegistry = documentSessionRegistry
@@ -89,11 +148,14 @@ final class AppState {
         if offlineQueueRepository == nil, let modelContainer {
             offlineQueueRepository = OfflineMutationQueueRepository(modelContainer: modelContainer)
         }
+        if documentStore == nil, let modelContainer {
+            documentStore = DocumentLocalPersistencePeer(modelContainer: modelContainer)
+        }
         if documentSessionRegistry == nil,
-           let modelContainer,
+           let documentStore,
            let crdtDocumentEngineFactory {
             documentSessionRegistry = DocumentSessionRegistry(
-                localPeer: DocumentLocalPersistencePeer(modelContainer: modelContainer),
+                localPeer: documentStore,
                 engineFactory: crdtDocumentEngineFactory
             )
         }
@@ -125,7 +187,17 @@ final class AppState {
         pageDiscoveryRevision &+= 1
     }
 
-    private func flushScheduledCacheWrites() async {
+    /// Tells the open page trees and page lists about a change this app made.
+    func recordPageChange(_ change: PageChange) {
+        pageChangeLog.record(change)
+        if case .saved = change {
+            pageEditRevision &+= 1
+        } else {
+            markPageDiscoveryChanged()
+        }
+    }
+
+    func flushScheduledCacheWrites() async {
         let operations = pendingCacheWrites
         pendingCacheWrites.removeAll(keepingCapacity: true)
         cacheWriteTask = nil
@@ -135,11 +207,23 @@ final class AppState {
             return
         }
 
+        activeCacheWrites = operations
+        defer { activeCacheWrites = [] }
         do {
             try await cacheWriter.perform(operations)
         } catch {
             statusMessage = error.localizedDescription
         }
+    }
+
+    /// The newest loaded or saved document for a page whose cache row has not been written yet.
+    private func documentAwaitingCacheWrite(pageId: String, scope: CacheScope) -> ProseMirrorDocument? {
+        for operation in (activeCacheWrites + pendingCacheWrites).reversed() {
+            if case .saveEditablePage(let page, scope: scope) = operation, page.id == pageId {
+                return page.content
+            }
+        }
+        return nil
     }
 
     private func flushScheduledCacheWritesOnMainActor(_ operations: [CacheWriteOperation]) {
@@ -154,70 +238,49 @@ final class AppState {
         }
     }
 
-    private func cancelScheduledCacheWrites() {
+    func cancelScheduledCacheWrites() {
         cacheWriteTask?.cancel()
         cacheWriteTask = nil
         pendingCacheWrites.removeAll(keepingCapacity: true)
     }
 
-    func validateAndSaveServerURL(_ value: String) async throws {
-        let url = try ServerURLValidator.normalizedURL(from: value)
-        let client = DocmostAPIClient(baseURL: url, cookieJar: cookieJar)
-        _ = try await client.send(.workspacePublic, as: PublicWorkspace.self)
-
-        serverURLString = url.absoluteString
-        settingsStore.saveServerURLString(serverURLString)
-        savedServerURLStrings = settingsStore.loadSavedServerURLStrings()
-        cancelScheduledCacheWrites()
-        cancelOfflineReplay()
-        documentSessionRegistry?.removeAll()
-        apiClient = client
-        currentUser = nil
-        cacheScope = nil
-        pendingOfflineMutationCount = 0
-        clearOfflineProjections()
-        phase = .unauthenticated
-        isOffline = false
-    }
-
-    func login(email: String, password: String) async throws {
-        guard let apiClient else {
-            throw ServerURLValidationError.empty
-        }
-
-        let response = try await authService.login(
-            credentials: AuthCredentials(email: email, password: password),
-            client: apiClient
-        )
-        settingsStore.saveSessionInvalidated(false)
-        currentUser = response
+    /// - Parameter needsIdentityCheck: Pass true for an account that was only read from this device.
+    func startSession(for user: CurrentUserResponse, needsIdentityCheck: Bool = false) {
+        sessionGeneration &+= 1
+        self.needsIdentityCheck = needsIdentityCheck
+        identityCheck = nil
+        editorImageCache.removeAll()
+        currentUser = user
         updateCacheScope()
-        phase = .authenticated
-        isOffline = false
-        await loadSpaces()
     }
 
-    func logout() async {
-        // Mark first so a failed Keychain clear can never be resurrected by the offline restore fallback.
-        settingsStore.saveSessionInvalidated(true)
-        do {
-            try await authService.logout(client: apiClient)
-            settingsStore.saveSessionInvalidated(false)
-        } catch {
-            logoutErrorMessage = "Signed out, but the saved session couldn't be removed. Sign in and log out again."
-        }
-        if let host = apiClient?.baseURL.host() ?? URL(string: serverURLString)?.host() {
-            await CookieBridge.removeWebKitCookies(forHost: host)
-        }
+    /// Forgets the signed-in account. This never suspends, so no other work can see a half-ended session.
+    /// Queued offline changes stay in the store for the account's next sign-in.
+    func endSession() {
+        sessionGeneration &+= 1
+        sessionValidationTask?.cancel()
+        sessionValidationTask = nil
+        identityCheck?.cancel()
+        identityCheck = nil
+        needsIdentityCheck = false
+        spacesLoadTask?.cancel()
+        spacesLoadTask = nil
         cancelScheduledCacheWrites()
+        cacheMaintenanceTask?.cancel()
+        cacheMaintenanceTask = nil
         cancelOfflineReplay()
+        unconfirmedReplies.removeAll()
+        commentMarkCheckpoints.removeAll()
         documentSessionRegistry?.removeAll()
+        editorImageCache.removeAll()
         currentUser = nil
         cacheScope = nil
-        pendingOfflineMutationCount = 0
+        resetOfflineQueueState()
         clearOfflineProjections()
+        pageChangeLog.removeAll()
         spaces = []
         resetNavigationSelection()
+        isOffline = false
         phase = .unauthenticated
     }
 
@@ -226,36 +289,43 @@ final class AppState {
             return await spacesLoadTask.value
         }
 
+        let generation = sessionGeneration
+        let sessionClient = sessionClient
         let task = Task { [weak self] in
             guard let self else { return false }
-            return await self.performLoadSpaces()
+            return await self.performLoadSpaces(using: sessionClient)
         }
         spacesLoadTask = task
         let loadedFromServer = await task.value
-        spacesLoadTask = nil
+        if generation == sessionGeneration {
+            spacesLoadTask = nil
+        }
         return loadedFromServer
     }
 
-    private func performLoadSpaces() async -> Bool {
+    private func performLoadSpaces(using apiClient: SessionAPIClient?) async -> Bool {
         guard let apiClient else {
             await loadCachedSpaces()
             return false
         }
 
         do {
-            let response: PaginatedResponse<DocmostSpace> = try await apiClient.send(.spaces())
-            spaces = response.items
+            let loadedSpaces: [DocmostSpace] = try await apiClient.sendAllPages { .spaces(cursor: $0) }
+            spaces = loadedSpaces
             selectDefaultSpaceIfNeeded()
             isOffline = false
             if let cacheScope {
-                scheduleCacheWrite(.saveSpaces(response.items, cacheScope))
+                scheduleCacheWrite(.saveSpaces(loadedSpaces, cacheScope))
             }
             await refreshOfflineMutationCount()
-            scheduleOfflineQueueReconciliation()
+            if apiClient.isCurrent {
+                scheduleOfflineQueueReconciliation()
+                startCacheMaintenance()
+            }
             return true
         } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
+            guard apiClient.isCurrent, Self.isCancellation(error) == false else { return false }
+            recordRequestFailure(error)
             guard canUseOfflineCache(after: error) else {
                 spaces = []
                 return false
@@ -266,60 +336,35 @@ final class AppState {
     }
 
     func loadSidebarPages(spaceId: String, pageId: String? = nil) async throws -> [DocmostPage] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await loadCachedSidebarPages(spaceId: spaceId, pageId: pageId)
         }
 
         do {
-            let response: PaginatedResponse<DocmostPage> = try await apiClient.send(
-                .sidebarPages(spaceId: pageId == nil ? spaceId : nil, pageId: pageId)
-            )
+            let pages: [DocmostPage] = try await apiClient.sendAllPages {
+                .sidebarPages(spaceId: pageId == nil ? spaceId : nil, pageId: pageId, cursor: $0)
+            }
             isOffline = false
             if let cacheScope {
                 scheduleCacheWrite(.savePageTree(
                     spaceId: spaceId,
                     parentPageId: pageId,
-                    pages: response.items,
+                    pages: pages,
                     scope: cacheScope
                 ))
             }
-            return response.items
+            return pages
         } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
-            guard canUseOfflineCache(after: error) else { throw error }
-            return try await loadCachedSidebarPages(spaceId: spaceId, pageId: pageId)
-        }
-    }
-
-    func loadPage(idOrSlugId: String) async throws -> PageLoadResult {
-        guard let apiClient else {
-            let cached = try await requireCachedPage(idOrSlugId: idOrSlugId)
-            return PageLoadResult(page: cached.page, html: cached.htmlContent, isFromCache: true)
-        }
-
-        do {
-            let page: DocmostPage = try await apiClient.send(.pageInfo(pageId: idOrSlugId, format: .html))
-            let html = page.content ?? ""
-            isOffline = false
-            if let cacheScope {
-                scheduleCacheWrite(.savePage(page, htmlContent: html, scope: cacheScope))
-            }
-            return PageLoadResult(page: page, html: html, isFromCache: false)
-        } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
-            guard canUseOfflineCache(after: error) else { throw error }
-            let cached = try await requireCachedPage(idOrSlugId: idOrSlugId)
-            if let cacheScope {
-                scheduleCacheWrite(.markOpened(idOrSlugId: idOrSlugId, scope: cacheScope))
-            }
-            return PageLoadResult(page: cached.page, html: cached.htmlContent, isFromCache: true)
+            try prepareCacheFallback(after: error)
+            let cachedPages = try await loadCachedSidebarPages(spaceId: spaceId, pageId: pageId)
+            // An empty cache can mean "never loaded", which must not look like a page without children.
+            guard cachedPages.isEmpty == false else { throw error }
+            return cachedPages
         }
     }
 
     func loadEditablePage(idOrSlugId: String) async throws -> DocmostEditablePage {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await requireCachedEditablePage(idOrSlugId: idOrSlugId)
         }
 
@@ -327,16 +372,16 @@ final class AppState {
             let remotePage: DocmostEditablePage = try await apiClient.send(
                 .pageInfo(pageId: idOrSlugId, format: .json)
             )
-            let page = try await overlayPendingPageUpdate(on: remotePage)
+            let page = await overlayPendingPageUpdate(on: remotePage)
+            guard apiClient.isCurrent else { throw CancellationError() }
             isOffline = false
             if let cacheScope {
                 scheduleCacheWrite(.saveEditablePage(page, scope: cacheScope))
+                scheduleCacheWrite(.markOpened(idOrSlugId: page.id, scope: cacheScope))
             }
             return page
         } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
-            guard canUseOfflineCache(after: error) else { throw error }
+            try prepareCacheFallback(after: error)
             return try await requireCachedEditablePage(idOrSlugId: idOrSlugId)
         }
     }
@@ -352,7 +397,7 @@ final class AppState {
             return []
         }
 
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await searchCachedPages(
                 query: query,
                 spaceId: spaceId,
@@ -373,9 +418,7 @@ final class AppState {
             isOffline = false
             return response.items
         } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
-            guard canUseOfflineCache(after: error) else { throw error }
+            try prepareCacheFallback(after: error)
             return try await searchCachedPages(
                 query: query,
                 spaceId: spaceId,
@@ -395,7 +438,7 @@ final class AppState {
             return DocmostMentionSuggestionResponse()
         }
 
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await cachedMentionSuggestions(query: query)
         }
 
@@ -410,19 +453,33 @@ final class AppState {
             isOffline = false
             return response
         } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
-            guard canUseOfflineCache(after: error) else { throw error }
+            try prepareCacheFallback(after: error)
             return try await cachedMentionSuggestions(query: query)
         }
     }
 
     func attachmentLinks(pageId: String) async -> [DocmostAttachmentLink] {
         guard let cacheScope else { return [] }
-        if let cacheReader {
-            return (try? await cacheReader.loadAttachmentLinks(pageId: pageId, scope: cacheScope)) ?? []
+        // The cache lags behind a page that was just opened or edited, so prefer the document it waits for.
+        let document = documentAwaitingCacheWrite(pageId: pageId, scope: cacheScope)
+        let cachedLinks: [DocmostAttachmentLink] = if let cacheReader {
+            (try? await cacheReader.loadAttachmentLinks(pageId: pageId, scope: cacheScope)) ?? []
+        } else {
+            (try? cacheRepository?.loadAttachmentLinks(pageId: pageId, scope: cacheScope)) ?? []
         }
-        return (try? cacheRepository?.loadAttachmentLinks(pageId: pageId, scope: cacheScope)) ?? []
+        guard let document else { return cachedLinks }
+
+        let cachedLinksByID = Dictionary(cachedLinks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return await Self.extractAttachmentLinks(from: document).map { link in
+            cachedLinksByID[link.id].map(link.fillingMissingDetails(from:)) ?? link
+        }
+    }
+
+    @concurrent
+    nonisolated private static func extractAttachmentLinks(
+        from document: ProseMirrorDocument
+    ) async -> [DocmostAttachmentLink] {
+        AttachmentExtractor.extractLinks(from: document)
     }
 
     func recentCachedPages(limit: Int = 20) async -> [DocmostPage] {
@@ -433,19 +490,10 @@ final class AppState {
         return (try? cacheRepository?.loadRecentPageValues(limit: limit, scope: cacheScope)) ?? []
     }
 
-    func clearCache() async {
-        cancelScheduledCacheWrites()
-        if let cacheWriter {
-            try? await cacheWriter.perform([.clearAll])
-        } else {
-            try? cacheRepository?.clearAll()
-        }
-        spaces = []
-        resetNavigationSelection()
-    }
-
     func activeSessionCookies(for url: URL) async -> [StoredHTTPCookie] {
-        await cookieJar.cookies(for: url)
+        // Live updates and images must not come from another account either.
+        guard (try? await confirmIdentity()) != nil else { return [] }
+        return await cookieJar.cookies(for: url)
     }
 
     func canUseOfflineCache(after error: Error) -> Bool {
@@ -460,16 +508,18 @@ final class AppState {
     }
 
     func loadCachedSpaces() async {
-        guard let cacheScope else { return }
+        guard let scope = cacheScope else { return }
 
         let cached: [DocmostSpace]?
         if let cacheReader {
-            cached = try? await cacheReader.loadSpaces(scope: cacheScope)
+            cached = try? await cacheReader.loadSpaces(scope: scope)
         } else {
-            cached = try? cacheRepository?.loadSpaces(scope: cacheScope)
+            cached = try? cacheRepository?.loadSpaces(scope: scope)
         }
 
-        guard let cached else { return }
+        guard scope == cacheScope, let cached else { return }
+        // An empty cache, such as one that was just cleared, does not replace spaces that are already shown.
+        guard cached.isEmpty == false || spaces.isEmpty else { return }
         spaces = cached
         selectDefaultSpaceIfNeeded()
     }
@@ -480,20 +530,6 @@ final class AppState {
             return try await cacheReader.loadPageTree(spaceId: spaceId, parentPageId: pageId, scope: scope)
         }
         return try cacheRepository?.loadPageTree(spaceId: spaceId, parentPageId: pageId, scope: scope) ?? []
-    }
-
-    private func requireCachedPage(idOrSlugId: String) async throws -> CachedPageSnapshot {
-        let scope = try requireCacheScope(message: "This page is not cached for offline reading.")
-        let cached: CachedPageSnapshot?
-        if let cacheReader {
-            cached = try await cacheReader.loadPageSnapshot(idOrSlugId: idOrSlugId, scope: scope)
-        } else {
-            cached = try cacheRepository?.loadPageSnapshot(idOrSlugId: idOrSlugId, scope: scope)
-        }
-        guard let cached else {
-            throw APIError.connectionFailed("This page is not cached for offline reading.")
-        }
-        return cached
     }
 
     private func requireCachedEditablePage(idOrSlugId: String) async throws -> DocmostEditablePage {
@@ -507,6 +543,7 @@ final class AppState {
         guard let cached else {
             throw APIError.connectionFailed("This page is not cached for offline native reading.")
         }
+        scheduleCacheWrite(.markOpened(idOrSlugId: cached.id, scope: scope))
         return cached
     }
 
@@ -544,6 +581,7 @@ final class AppState {
 
         cacheScope = CacheScope(serverBaseURL: apiClient.baseURL, userID: currentUser.user.id)
         Task { [weak self] in
+            await self?.finishDiscardingPageEdits()
             await self?.refreshOfflineMutationCount()
         }
     }

@@ -139,6 +139,7 @@ nonisolated extension NativeEditorDocument {
         let baseIndentLevel = baseBlock.indentLevel
         let baseKind = listKind(for: baseBlock.kind) ?? .bullet
         var itemNodes: [ProseMirrorNode] = []
+        var nestedLists: [ProseMirrorNode] = []
         var currentIndex = index
 
         while currentIndex < blocks.endIndex {
@@ -149,15 +150,18 @@ nonisolated extension NativeEditorDocument {
 
             if block.indentLevel > baseIndentLevel {
                 let nested = encodedList(from: blocks, startingAt: currentIndex)
-                append(nested.node, toLastItemIn: &itemNodes)
+                nestedLists.append(nested.node)
                 currentIndex = nested.endIndex
                 continue
             }
 
             guard currentKind == baseKind else { break }
+            setNestedLists(nestedLists, inLastItemOf: &itemNodes)
+            nestedLists = []
             itemNodes.append(listItemNode(for: block))
             currentIndex = blocks.index(after: currentIndex)
         }
+        setNestedLists(nestedLists, inLastItemOf: &itemNodes)
 
         let node = ProseMirrorNode(
             type: baseKind.nodeType,
@@ -165,18 +169,6 @@ nonisolated extension NativeEditorDocument {
             content: itemNodes
         )
         return (node, currentIndex)
-    }
-
-    private static func append(_ nestedList: ProseMirrorNode, toLastItemIn itemNodes: inout [ProseMirrorNode]) {
-        guard var lastItem = itemNodes.popLast() else { return }
-        var content = lastItem.content ?? []
-        if let nestedIndex = content.firstIndex(where: \.isListContainer) {
-            content[nestedIndex] = nestedList
-        } else {
-            content.append(nestedList)
-        }
-        lastItem.content = content
-        itemNodes.append(lastItem)
     }
 
     private static func listItemNode(for block: NativeEditorBlock) -> ProseMirrorNode {

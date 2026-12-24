@@ -11,12 +11,22 @@ final class SettingsManagementViewModel {
     var workspaceMembers: [DocmostUser] = []
     var workspaceInvitations: [DocmostWorkspaceInvitation] = []
     var groups: [DocmostGroup] = []
-    var isLoading = false
     var isSaving = false
     var errorMessage: String?
     var statusMessage: String?
 
+    /// The settings screens share this model, so one can still be loading when another starts.
+    private var activeLoadCount = 0
     private var currentUserRole: String?
+
+    var isLoading: Bool {
+        activeLoadCount > 0
+    }
+
+    /// Changes to a list wait for its load, which would otherwise replace them with older rows.
+    var isBusy: Bool {
+        isLoading || isSaving
+    }
 
     var canManageWorkspace: Bool {
         SpaceManagementAuthorization.canManageWorkspace(role: currentUserRole)
@@ -62,6 +72,7 @@ final class SettingsManagementViewModel {
     }
 
     func seed(from appState: AppState) {
+        clearMessages()
         guard let currentUser = appState.currentUser else { return }
         currentUserRole = currentUser.user.role
         accountDraft.reset(to: currentUser.user)
@@ -118,15 +129,24 @@ final class SettingsManagementViewModel {
         }
     }
 
-    func loadWorkspaceMembers(appState: AppState) async {
-        await load {
-            workspaceMembers = try await appState.loadWorkspaceMembers()
-        }
-    }
+    func loadMembersAndInvitations(appState: AppState) async {
+        activeLoadCount += 1
+        clearMessages()
+        defer { activeLoadCount -= 1 }
 
-    func loadWorkspaceInvitations(appState: AppState) async {
-        await load {
-            workspaceInvitations = try await appState.loadWorkspaceInvitations()
+        async let loadedMembers = LoadOutcome.capture { try await appState.loadWorkspaceMembers() }
+        async let loadedInvitations = LoadOutcome.capture { try await appState.loadWorkspaceInvitations() }
+
+        let members = await loadedMembers
+        if let value = members.value {
+            workspaceMembers = value
+        }
+        let invitations = await loadedInvitations
+        if let value = invitations.value {
+            workspaceInvitations = value
+        }
+        if let message = members.errorMessage ?? invitations.errorMessage {
+            errorMessage = message
         }
     }
 
@@ -142,7 +162,20 @@ final class SettingsManagementViewModel {
                 role: draft.role,
                 groupIds: draft.groupIds
             )
-            workspaceInvitations = try await appState.loadWorkspaceInvitations()
+        }
+    }
+
+    /// Shows an invitation that was just sent. Keeps the message that says it was sent.
+    func refreshInvitations(appState: AppState) async {
+        activeLoadCount += 1
+        defer { activeLoadCount -= 1 }
+
+        let invitations = await LoadOutcome.capture { try await appState.loadWorkspaceInvitations() }
+        if let value = invitations.value {
+            workspaceInvitations = value
+        }
+        if let message = invitations.errorMessage {
+            errorMessage = "The list could not be refreshed. \(message)"
         }
     }
 
@@ -163,21 +196,21 @@ final class SettingsManagementViewModel {
         guard role != member.role else { return }
         _ = await save(successMessage: "Member role updated.") {
             try await appState.changeWorkspaceMemberRole(userId: member.id, role: role)
-            workspaceMembers = try await appState.loadWorkspaceMembers()
+            updateWorkspaceMember(id: member.id) { $0.withRole(role) }
         }
     }
 
     func activateWorkspaceMember(_ member: DocmostUser, appState: AppState) async {
         _ = await save(successMessage: "Member activated.") {
             try await appState.activateWorkspaceMember(userId: member.id)
-            workspaceMembers = try await appState.loadWorkspaceMembers()
+            updateWorkspaceMember(id: member.id) { $0.withDeactivationDate(nil) }
         }
     }
 
     func deactivateWorkspaceMember(_ member: DocmostUser, appState: AppState) async {
         _ = await save(successMessage: "Member deactivated.") {
             try await appState.deactivateWorkspaceMember(userId: member.id)
-            workspaceMembers = try await appState.loadWorkspaceMembers()
+            updateWorkspaceMember(id: member.id) { $0.withDeactivationDate(.now) }
         }
     }
 
@@ -246,14 +279,20 @@ final class SettingsManagementViewModel {
         Set(DocmostWorkspaceFeature.allCases.filter(hasWorkspaceFeature))
     }
 
+    private func updateWorkspaceMember(id: String, _ change: (DocmostUser) -> DocmostUser) {
+        guard let index = workspaceMembers.firstIndex(where: { $0.id == id }) else { return }
+        workspaceMembers[index] = change(workspaceMembers[index])
+    }
+
     private func load(_ operation: () async throws -> Void) async {
-        isLoading = true
+        activeLoadCount += 1
         clearMessages()
-        defer { isLoading = false }
+        defer { activeLoadCount -= 1 }
 
         do {
             try await operation()
         } catch {
+            guard AppState.isCancellation(error) == false else { return }
             errorMessage = error.localizedDescription
         }
     }
@@ -268,6 +307,7 @@ final class SettingsManagementViewModel {
             statusMessage = successMessage
             return true
         } catch {
+            guard AppState.isCancellation(error) == false else { return false }
             errorMessage = error.localizedDescription
             return false
         }

@@ -69,4 +69,25 @@ struct NativeEditorMathMarkdownTests {
         })
         #expect(String(block.text[mathRun.range].characters) == "total")
     }
+
+    @Test func dollarSignDoesNotBreakTheEmphasisAroundIt() throws {
+        let block = try #require(NativeEditorMarkdownParser.blocks(from: "**Price: $5** or $x$").first)
+        let bold = try #require(block.text.runs.first)
+        let math = try #require(block.text.runs.compactMap { $0[NativeEditorMathInlineAttribute.self] }.first)
+
+        #expect(String(block.text.characters) == "Price: $5 or x")
+        #expect(String(block.text[bold.range].characters) == "Price: $5")
+        #expect(bold.inlinePresentationIntent == .stronglyEmphasized)
+        #expect(math.text == "x")
+    }
+
+    @Test(arguments: ["export $HOME:$PATH", "from $a to $b", "$$ and $$"])
+    func literalDollarSignsRoundTripAsText(_ source: String) throws {
+        let block = NativeEditorBlock(kind: .paragraph, text: AttributedString(source), alignment: .left)
+        let markdown = NativeEditorMarkdownParser.markdown(from: [block])
+        let imported = try #require(NativeEditorMarkdownParser.blocks(from: markdown).first)
+
+        #expect(String(imported.text.characters) == source)
+        #expect(imported.text.runs.allSatisfy { $0[NativeEditorMathInlineAttribute.self] == nil })
+    }
 }

@@ -12,10 +12,15 @@ final class NativeRichEditorViewModel {
     var icon: String?
     var document = NativeEditorDocument() {
         didSet {
-            rebuildResolvedRemoteCursorIndex()
-            refreshSearchMatches()
+            refreshDerivedDocumentState()
         }
     }
+    /// Changes whenever the view model puts text into a block that a focused text view could mistake for a late echo
+    /// of its own typing: undo, redo, and a block shortcut removing its prefix.
+    ///
+    /// A text view that sees a new value must reload its text and selection from the bound block, even if the text
+    /// matches something typed a moment ago. The value itself has no meaning, and ordinary typing never changes it.
+    var textRestorationToken: UInt = 0
     var isLoading = false
     var isSaving = false
     var isResolvingConflict = false
@@ -29,6 +34,7 @@ final class NativeRichEditorViewModel {
         didSet {
             if activeBlockID != oldValue {
                 inlineTypingContext = nil
+                endTypingRun()
                 if pendingTextInputFocusHandoffBlockID != activeBlockID {
                     pendingTextInputFocusHandoffBlockID = nil
                 }
@@ -52,15 +58,15 @@ final class NativeRichEditorViewModel {
     var currentSearchMatchIndex = 0
     var searchMatches: [NativeEditorSearchMatch] = []
     var realtimeStatus: NativeEditorRealtimeStatus = .disconnected
+    var unsupportedContent: NativeEditorUnsupportedContent?
     var pendingRemoteUpdate: NativeEditorRemoteUpdate?
     var activeCollaborators: [NativeEditorCollaborator] = []
     var remoteCursors: [NativeEditorRemoteCursor] = []
     var resolvedRemoteCursors: [NativeEditorResolvedRemoteCursor] = [] {
         didSet {
-            rebuildResolvedRemoteCursorIndex()
+            rebuildRemotePresenceProjection()
         }
     }
-    var resolvedRemoteCursorsByBlockID: [UUID: [NativeEditorResolvedRemoteCursor]] = [:]
     var remotePresenceProjection = NativeEditorRemotePresenceProjection(
         document: NativeEditorDocument(),
         cursors: []
@@ -91,12 +97,19 @@ final class NativeRichEditorViewModel {
     @ObservationIgnored var retainedReadOnlyDraftSnapshot: NativeEditorHistorySnapshot?
     @ObservationIgnored var isCRDTEngineReadyForLocalChanges = false
     @ObservationIgnored var crdtOperationGeneration: UInt = 0
+    /// The newest `localEditRevision` whose content has reached the shared document.
+    @ObservationIgnored var integratedLocalEditRevision: UInt = 0
     @ObservationIgnored private var pageAllowsEditing = true
     @ObservationIgnored private var collaborationAllowsEditing = true
     @ObservationIgnored var undoStack: [NativeEditorHistorySnapshot] = []
     @ObservationIgnored var redoStack: [NativeEditorHistorySnapshot] = []
     @ObservationIgnored var lastKnownSnapshot: NativeEditorHistorySnapshot?
     @ObservationIgnored var isApplyingHistory = false
+    @ObservationIgnored var typingUndoGroup: NativeEditorTypingUndoGroup?
+    @ObservationIgnored var consumedShortcutPrefix: NativeEditorConsumedShortcutPrefix?
+    @ObservationIgnored var documentBatchDepth = 0
+    @ObservationIgnored var hasStaleDerivedDocumentState = false
+    @ObservationIgnored let now: () -> ContinuousClock.Instant
     @ObservationIgnored var crdtDocumentEngine: (any NativeEditorCRDTDocumentEngine)?
     @ObservationIgnored var documentSession: DocumentSession?
     @ObservationIgnored var crdtSyncCoordinator: NativeEditorCRDTSyncCoordinator?
@@ -104,23 +117,21 @@ final class NativeRichEditorViewModel {
     @ObservationIgnored var crdtLocalChangeTask: Task<Void, any Error>?
     @ObservationIgnored var activeSaveTask: Task<Bool, Never>?
     @ObservationIgnored let autosaveCoordinator = NativeEditorAutosaveCoordinator()
-    @ObservationIgnored let localAwarenessUpdateStream: AsyncStream<Void>
-    @ObservationIgnored let localAwarenessUpdateContinuation: AsyncStream<Void>.Continuation
+    @ObservationIgnored var localAwarenessUpdateContinuation: AsyncStream<Void>.Continuation?
 
     init(
         pageID: String,
         initialTitle: String = "",
-        crdtDocumentEngine: (any NativeEditorCRDTDocumentEngine)? = nil
+        crdtDocumentEngine: (any NativeEditorCRDTDocumentEngine)? = nil,
+        now: @escaping () -> ContinuousClock.Instant = { .now }
     ) {
         self.pageID = pageID
+        self.now = now
         title = initialTitle
         icon = nil
         editablePageID = pageID
         editablePageSlugID = pageID
         lastSavedTitle = initialTitle
-        let awarenessUpdates = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
-        localAwarenessUpdateStream = awarenessUpdates.stream
-        localAwarenessUpdateContinuation = awarenessUpdates.continuation
         lastKnownSnapshot = makeHistorySnapshot()
         self.crdtDocumentEngine = crdtDocumentEngine
         isCRDTEngineReadyForLocalChanges = crdtDocumentEngine?
@@ -130,7 +141,7 @@ final class NativeRichEditorViewModel {
 
     deinit {
         crdtLocalChangeTask?.cancel()
-        localAwarenessUpdateContinuation.finish()
+        localAwarenessUpdateContinuation?.finish()
     }
 
     var isEditing: Bool {
@@ -287,12 +298,6 @@ final class NativeRichEditorViewModel {
         }
     }
 
-    func retryLoad(appState: AppState) {
-        Task {
-            await load(appState: appState)
-        }
-    }
-
     static func isCancelledLoadError(_ error: any Error) -> Bool {
         if error is CancellationError {
             return true
@@ -355,10 +360,6 @@ final class NativeRichEditorViewModel {
         notifyLocalAwarenessChanged()
     }
 
-    func clearBlockSelection() {
-        selectedBlockID = nil
-    }
-
     func showBlockControls(for blockID: UUID) {
         guard canEdit else { return }
         guard document.blocks.contains(where: { $0.id == blockID }) else { return }
@@ -367,11 +368,6 @@ final class NativeRichEditorViewModel {
         focusedTextInputBlockID = nil
         visibleBlockControlsID = blockID
         notifyLocalAwarenessChanged()
-    }
-
-    func hideBlockControls() {
-        visibleBlockControlsID = nil
-        selectedBlockID = nil
     }
 
     func recalculateDirty() {
@@ -434,7 +430,8 @@ final class NativeRichEditorViewModel {
 
     func updateEditAccess() {
         let crdtAllowsEditing = crdtDocumentEngine == nil || isCRDTEngineReadyForLocalChanges
-        let nextCanEdit = pageAllowsEditing && collaborationAllowsEditing && crdtAllowsEditing
+        let nextCanEdit = pageAllowsEditing && collaborationAllowsEditing && crdtAllowsEditing &&
+            unsupportedContent == nil
         guard canEdit != nextCanEdit else { return }
 
         canEdit = nextCanEdit

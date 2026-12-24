@@ -14,6 +14,15 @@ final class QueuedOfflineMutation {
     var replayOrder: Int = 0
     var attemptCount: Int = 0
     var lastErrorMessage: String?
+    /// When a change that failed by itself is tried again. Nil while it has not failed since it was queued.
+    var nextAttemptAt: Date?
+    /// An encoded `CommentDeliveryCheck`. Nil while the change cannot have reached the server.
+    var deliveryCheckData: Data?
+    /// Set when the user discarded a page edit whose document could not be removed yet.
+    var discardedAt: Date?
+    /// The server's ID of an inline comment that was sent. The row then only remembers which ID replaces the local one
+    /// that the editor marked the page with.
+    var settledCommentID: String?
 
     init(
         id: String = UUID().uuidString,

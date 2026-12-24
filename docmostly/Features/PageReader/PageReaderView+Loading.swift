@@ -1,10 +1,9 @@
 import SwiftUI
 
 extension PageReaderView {
+    /// Loads the page again in the view's own load task, so switching pages also cancels a retry.
     func retry() {
-        Task {
-            await loadNativePage()
-        }
+        loadAttempt += 1
     }
 
     func loadNativePage() async {
@@ -29,7 +28,7 @@ extension PageReaderView {
                 }
 
                 if didRequestOutgoingPersistence == false {
-                    autosaveInlineEdits(reloadCompanions: false)
+                    autosaveInlineEdits()
                     didRequestOutgoingPersistence = true
                 }
                 let didFinishPersistence = await outgoingEditorViewModel.autosaveCoordinator
@@ -55,6 +54,9 @@ extension PageReaderView {
                 editorFocusedField = nil
                 realtimePageID = nil
                 editorViewModel = nil
+                if outgoingEditorViewModel?.isPage(requestedPageID) != true {
+                    viewModel.showCompanions(of: requestedPageID)
+                }
                 return true
             },
             loadIncoming: {
@@ -76,39 +78,21 @@ extension PageReaderView {
     }
 
     private func loadNativePage(requestedPageID: String, initialTitle: String?) async {
-        for attempt in 0..<2 {
-            let editorViewModel = NativeRichEditorViewModel(
-                pageID: requestedPageID,
-                initialTitle: initialTitle ?? ""
-            )
-            let didLoadPage = await editorViewModel.load(appState: appState)
-            guard Task.isCancelled == false else { return }
+        guard let editorViewModel = await PageReaderPageLoad.editor(
+            pageID: requestedPageID,
+            initialTitle: initialTitle,
+            appState: appState
+        ) else { return }
 
-            if didLoadPage {
-                await finishNativePageLoad(editorViewModel)
-                return
-            }
-
-            if editorViewModel.errorMessage != nil {
-                self.editorViewModel = editorViewModel
-                return
-            }
-
-            guard attempt == 0 else {
-                editorViewModel.errorMessage = "Page loading was interrupted."
-                self.editorViewModel = editorViewModel
-                return
-            }
-
-            do {
-                try await Task.sleep(for: .milliseconds(250))
-            } catch {
-                return
-            }
+        if editorViewModel.errorMessage == nil {
+            await finishNativePageLoad(editorViewModel)
+        } else {
+            self.editorViewModel = editorViewModel
         }
     }
 
     private func finishNativePageLoad(_ editorViewModel: NativeRichEditorViewModel) async {
+        viewModel.showCompanions(of: editorViewModel.currentPageID)
         async let loadCompanions: Void = viewModel.loadCompanions(
             pageID: editorViewModel.currentPageID,
             appState: appState

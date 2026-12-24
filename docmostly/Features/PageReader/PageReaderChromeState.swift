@@ -14,6 +14,20 @@ nonisolated enum PageReaderMode: String, CaseIterable, Identifiable, Sendable {
             "Read"
         }
     }
+
+    var systemImage: String {
+        switch self {
+        case .edit:
+            "pencil"
+        case .read:
+            "book"
+        }
+    }
+
+    /// The mode a single button switches to.
+    var other: Self {
+        self == .edit ? .read : .edit
+    }
 }
 
 nonisolated struct PageReaderCollaborationPresenceTaskKey: Equatable, Sendable {

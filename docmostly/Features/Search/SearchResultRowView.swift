@@ -24,6 +24,7 @@ struct SearchResultRowView: View {
                         .lineLimit(2)
                 }
             }
+            .pageOpenIndicator()
         }
     }
 }

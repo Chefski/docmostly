@@ -1,6 +1,7 @@
 import Foundation
 
 actor NativeEditorCollaborationSyncDriver {
+    private let connectionID = UUID()
     private let documentName: String
     private let coordinator: NativeEditorCRDTSyncCoordinator
     private var initialPendingUpdates: [Data] = []
@@ -15,6 +16,7 @@ actor NativeEditorCollaborationSyncDriver {
     func outboundFramesAfterAuthentication(includePendingLocalUpdates: Bool = true) async throws -> [Data] {
         initialUpdatesAwaitingAcknowledgement = []
         initialLiveUpdateSuppressionCounts = [:]
+        await coordinator.beginRemoteSyncSession()
         let initialMessage = try await coordinator.makeInitialSyncMessage()
         let initial = frame(for: initialMessage)
         guard includePendingLocalUpdates else {
@@ -63,10 +65,23 @@ actor NativeEditorCollaborationSyncDriver {
     }
 
     func didReceiveSyncAcknowledgement() async throws {
-        while let update = initialUpdatesAwaitingAcknowledgement.first {
-            try await coordinator.recordLocalUpdateAcknowledged(update)
-            initialUpdatesAwaitingAcknowledgement.removeFirst()
+        let updates = initialUpdatesAwaitingAcknowledgement
+        guard updates.isEmpty == false else { return }
+        initialUpdatesAwaitingAcknowledgement = []
+        do {
+            try await coordinator.recordLocalUpdatesAcknowledged(updates)
+        } catch {
+            initialUpdatesAwaitingAcknowledgement = updates + initialUpdatesAwaitingAcknowledgement
+            throw error
         }
+    }
+
+    func connectionDidStartSendingLocalUpdates() async {
+        await coordinator.connectionDidOpen(connectionID)
+    }
+
+    func connectionDidClose() async {
+        await coordinator.connectionDidClose(connectionID)
     }
 
     func localUpdateSubscription() async -> (

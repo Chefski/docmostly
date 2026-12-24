@@ -14,6 +14,7 @@ struct CommentComposerFormattingButtons: View {
             .foregroundStyle(draft.isActive(format) ? DocmostlyTheme.primary : .secondary)
             .disabled(draft.hasSelection == false || isEnabled == false)
             .help(format.title)
+            .accessibilityAddTraits(draft.isActive(format) ? .isSelected : [])
         }
     }
 }

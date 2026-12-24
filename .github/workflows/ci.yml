@@ -16,6 +16,7 @@ jobs:
   swiftlint:
     name: SwiftLint
     runs-on: macos-26
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -32,6 +33,7 @@ jobs:
   crdt-runtime:
     name: CRDT runtime drift
     runs-on: macos-26
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: Tools/CRDTRuntime
@@ -49,6 +51,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Test runtime
+        run: npm test
+
       - name: Build runtime
         run: npm run build
 
@@ -62,6 +67,7 @@ jobs:
   ios-unit-tests:
     name: iOS unit tests
     runs-on: macos-26
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -99,9 +105,13 @@ jobs:
 
           exit "$test_status"
 
+  # The other jobs use Xcode 26, which leaves out the code for iPhone Duo.
   ipad-build:
     name: iPad build
-    runs-on: macos-26
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -120,6 +130,7 @@ jobs:
   macos-unit-tests:
     name: macOS unit tests
     runs-on: macos-26
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -137,13 +148,17 @@ jobs:
 
   hygiene:
     name: Git hygiene
-    runs-on: macos-26
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
       - name: Check whitespace
-        run: git diff --check
+        # Compares with an empty tree, because a clean checkout has no changes to check.
+        run: |
+          empty_tree="$(git hash-object -t tree /dev/null)"
+          git diff --check "$empty_tree" HEAD -- . ':!.agents' ':!docmostly/DocmostlyCRDTRuntime.js'
 
       - name: Ensure vendored node_modules are not tracked
         run: |

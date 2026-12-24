@@ -13,6 +13,15 @@ nonisolated extension NativeEditorDocument {
         return [unsupportedBlock(from: node)]
     }
 
+    /// How many blocks `blocks(from:)` returns for a node, without building them.
+    static func blockCount(from node: ProseMirrorNode) -> Int {
+        guard node.isListContainer else { return 1 }
+        return (node.content ?? []).reduce(0) { count, item in
+            let nestedLists = (item.content ?? []).lazy.filter(\.isListContainer)
+            return count + 1 + nestedLists.reduce(0) { $0 + blockCount(from: $1) }
+        }
+    }
+
     static func textBlock(kind: NativeEditorBlockKind, node: ProseMirrorNode) -> NativeEditorBlock {
         let inlineContent = inlineContent(from: node.content ?? [])
         let needsRawPreservation = inlineContent.contains(where: \.requiresRawPreservation)
@@ -224,7 +233,11 @@ nonisolated extension NativeEditorDocument {
     }
 
     private static func blockquoteBlock(from node: ProseMirrorNode) -> NativeEditorBlock {
-        var block = textBlock(kind: .blockquote, node: firstTextContainer(in: node) ?? node)
+        guard let textContainer = firstTextContainer(in: node) else {
+            return NativeEditorBlock(kind: .blockquote, text: textInside(node), alignment: .left, rawNode: node)
+        }
+
+        var block = textBlock(kind: .blockquote, node: textContainer)
         if blockquoteNeedsRawPreservation(node) {
             block.rawNode = node
         }
@@ -236,7 +249,7 @@ nonisolated extension NativeEditorDocument {
             return true
         }
 
-        return (node.content ?? []).count != 1
+        return node.content?.map(\.type) != ["paragraph"]
     }
 
     private static func codeBlockAttrsNeedRawPreservation(_ node: ProseMirrorNode) -> Bool {

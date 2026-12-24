@@ -45,10 +45,6 @@ extension PageReaderView {
         }
     }
 
-    func uploadImportedAttachment(fileURL: URL, importKind: NativeEditorAttachmentImportKind) {
-        uploadImportedAttachments(fileURLs: [fileURL], importKind: importKind)
-    }
-
     func uploadImportedAttachments(fileURLs: [URL], importKind: NativeEditorAttachmentImportKind) {
         guard fileURLs.isEmpty == false else { return }
 
@@ -223,11 +219,6 @@ extension PageReaderView {
         scrollPosition.scrollTo(id: item.id, anchor: .top)
     }
 
-    var tableOfContentsItems: [PageReaderTableOfContentsItem] {
-        guard let editorViewModel else { return [] }
-        return PageReaderTableOfContentsItem.items(in: editorViewModel.document)
-    }
-
     var activePanelIsPresented: Binding<Bool> {
         Binding {
             activePanel != nil
@@ -393,7 +384,9 @@ extension PageReaderView {
         do {
             try await appState.movePageToSpace(pageId: editorViewModel.currentPageID, spaceId: targetSpaceID)
             appState.selectSpace(id: targetSpaceID)
+            #if os(macOS)
             dismiss()
+            #endif
             return nil
         } catch {
             return error.localizedDescription
@@ -406,8 +399,10 @@ extension PageReaderView {
         Task {
             do {
                 try await appState.deletePage(pageId: editorViewModel.currentPageID)
-                appState.clearSelectedPage()
+                appState.closePage(pageID)
+                #if os(macOS)
                 dismiss()
+                #endif
             } catch {
                 pageActionErrorMessage = error.localizedDescription
             }
@@ -446,7 +441,9 @@ extension PageReaderView {
                 selectedText: inlineCommentContext.selectedText,
                 yjsSelection: yjsSelection
             )
-            viewModel.applyCreatedComment(comment)
+            if viewModel.isShowing(comment.pageId) {
+                viewModel.applyCreatedComment(comment)
+            }
             commentID = comment.id
             pendingInlineCommentID = comment.id
             pendingInlineCommentDraft = body

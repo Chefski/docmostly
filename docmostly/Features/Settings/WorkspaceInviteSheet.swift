@@ -77,6 +77,7 @@ struct WorkspaceInviteSheet: View {
             isSending = false
             if sent {
                 dismiss()
+                await viewModel.refreshInvitations(appState: appState)
             } else {
                 hasEdited = true
             }

@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppState.self) private var appState
     @State private var viewModel = SettingsManagementViewModel()
+    @State private var cacheMessage: (text: String, isError: Bool)?
 
     var body: some View {
         List {
@@ -57,7 +58,13 @@ struct SettingsView: View {
             }
 
             Section("Offline") {
+                UnsentChangesSettingsRow()
+
                 Button("Clear Offline Cache", systemImage: "trash", role: .destructive, action: clearCache)
+
+                if let cacheMessage {
+                    SettingsStatusMessageView(message: cacheMessage.text, isError: cacheMessage.isError)
+                }
             }
 
             Section("App") {
@@ -105,7 +112,12 @@ struct SettingsView: View {
 
     private func clearCache() {
         Task {
-            await appState.clearCache()
+            do {
+                try await appState.clearCache()
+                cacheMessage = ("Offline cache cleared.", isError: false)
+            } catch {
+                cacheMessage = ("Could not clear the offline cache: \(error.localizedDescription)", isError: true)
+            }
         }
     }
 

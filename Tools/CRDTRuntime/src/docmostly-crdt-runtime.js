@@ -1,216 +1,15 @@
 import * as Y from "yjs";
 import {
   absolutePositionToRelativePosition,
-  initProseMirrorDoc,
   relativePositionToAbsolutePosition,
-  updateYFragment,
   yDocToProsemirrorJSON
 } from "y-prosemirror";
-import { Schema } from "@tiptap/pm/model";
+import { base64FromBytes, bytesFromBase64 } from "./base64.js";
+import { preserveContent } from "./content-preservation.js";
+import { updateFragment } from "./fragment-update.js";
+import { ElementMappings, nodeFromNativeJSON, unsupportedContent } from "./strict-mapping.js";
 
 const fragmentName = "default";
-
-const schema = new Schema({
-  nodes: {
-    doc: { content: "block+" },
-    text: { group: "inline" },
-    paragraph: textBlockAttrs(),
-    heading: textBlockAttrs({ level: { default: 1 } }),
-    blockquote: { group: "block", content: "block+" },
-    codeBlock: {
-      group: "block",
-      content: "text*",
-      marks: "",
-      attrs: { language: { default: null } }
-    },
-    hardBreak: { inline: true, group: "inline", selectable: false },
-    bulletList: { group: "block", content: "listItem+" },
-    orderedList: {
-      group: "block",
-      content: "listItem+",
-      attrs: { start: { default: 1 } }
-    },
-    listItem: { content: "paragraph block*" },
-    taskList: { group: "block", content: "taskItem+" },
-    taskItem: {
-      content: "paragraph block*",
-      attrs: { checked: { default: false } }
-    },
-    horizontalRule: { group: "block" },
-    table: { group: "block", content: "tableRow+" },
-    tableRow: { content: "(tableCell | tableHeader)+" },
-    tableCell: {
-      content: "block+",
-      attrs: cellAttrs()
-    },
-    tableHeader: {
-      content: "block+",
-      attrs: cellAttrs()
-    },
-    callout: {
-      group: "block",
-      content: "block*",
-      attrs: {
-        type: { default: "info" },
-        icon: { default: null }
-      }
-    },
-    details: {
-      group: "block",
-      content: "detailsSummary detailsContent",
-      attrs: { open: { default: false } }
-    },
-    detailsSummary: { content: "inline*" },
-    detailsContent: { content: "block*" },
-    columns: {
-      group: "block",
-      content: "column+",
-      attrs: {
-        layout: { default: "two_equal" },
-        widthMode: { default: "normal" }
-      }
-    },
-    column: { content: "block+" },
-    image: mediaNodeAttrs(),
-    video: mediaNodeAttrs(),
-    audio: mediaNodeAttrs(),
-    pdf: leafBlockAttrs({
-      src: { default: null },
-      name: { default: null },
-      attachmentId: { default: null },
-      size: { default: null },
-      width: { default: null },
-      height: { default: null }
-    }),
-    attachment: leafBlockAttrs({
-      url: { default: null },
-      name: { default: null },
-      mime: { default: null },
-      size: { default: null },
-      attachmentId: { default: null }
-    }),
-    pageBreak: leafBlockAttrs(),
-    subpages: leafBlockAttrs(),
-    embed: embedAttrs(),
-    youtube: embedAttrs(),
-    drawio: diagramAttrs(),
-    excalidraw: diagramAttrs(),
-    mathBlock: leafBlockAttrs({ text: { default: null } }),
-    transclusionSource: {
-      group: "block",
-      content: "block*",
-      attrs: { id: { default: null } }
-    },
-    transclusionReference: leafBlockAttrs({
-      sourcePageId: { default: null },
-      transclusionId: { default: null }
-    }),
-    mention: inlineAtomAttrs({
-      id: { default: null },
-      label: { default: null },
-      entityType: { default: null },
-      entityId: { default: null },
-      slugId: { default: null },
-      creatorId: { default: null },
-      anchorId: { default: null }
-    }),
-    status: inlineAtomAttrs({
-      text: { default: "" },
-      color: { default: "gray" }
-    }),
-    mathInline: inlineAtomAttrs({ text: { default: "" } })
-  },
-  marks: {
-    bold: {},
-    italic: {},
-    underline: {},
-    strike: {},
-    code: {},
-    subscript: {},
-    superscript: {},
-    link: { attrs: { href: { default: null }, target: { default: null } } },
-    highlight: {
-      attrs: {
-        color: { default: null },
-        colorName: { default: null }
-      }
-    },
-    textStyle: { attrs: { color: { default: null } } },
-    comment: {
-      attrs: {
-        commentId: { default: null },
-        resolved: { default: false }
-      }
-    }
-  }
-});
-
-function leafBlockAttrs(attrs = {}) {
-  return { group: "block", atom: true, attrs };
-}
-
-function textBlockAttrs(attrs = {}) {
-  return {
-    group: "block",
-    content: "inline*",
-    attrs: {
-      id: { default: null },
-      indent: { default: 0 },
-      textAlign: { default: null },
-      ...attrs
-    }
-  };
-}
-
-function inlineAtomAttrs(attrs = {}) {
-  return { inline: true, group: "inline", atom: true, attrs };
-}
-
-function cellAttrs() {
-  return {
-    colspan: { default: 1 },
-    rowspan: { default: 1 },
-    colwidth: { default: null },
-    backgroundColorName: { default: null }
-  };
-}
-
-function mediaNodeAttrs() {
-  return leafBlockAttrs({
-    src: { default: null },
-    alt: { default: null },
-    attachmentId: { default: null },
-    size: { default: null },
-    width: { default: null },
-    height: { default: null },
-    aspectRatio: { default: null },
-    align: { default: null }
-  });
-}
-
-function embedAttrs() {
-  return leafBlockAttrs({
-    src: { default: null },
-    provider: { default: null },
-    align: { default: null },
-    width: { default: null },
-    height: { default: null }
-  });
-}
-
-function diagramAttrs() {
-  return leafBlockAttrs({
-    src: { default: null },
-    title: { default: null },
-    alt: { default: null },
-    attachmentId: { default: null },
-    size: { default: null },
-    width: { default: null },
-    height: { default: null },
-    aspectRatio: { default: null },
-    align: { default: null }
-  });
-}
 
 globalThis.docmostlyCRDT = {
   createDocument(seed) {
@@ -227,7 +26,12 @@ class DocmostlyCRDTDocument {
     this.snapshots = [];
     this.ydoc = new Y.Doc();
     this.fragment = this.ydoc.getXmlFragment(fragmentName);
+    this.elementMappings = new ElementMappings(this.ydoc);
+    this.selectionMapping = null;
+    this.didChange = false;
     this.ydoc.on("update", (update, origin) => {
+      this.selectionMapping = null;
+      this.didChange = true;
       if (origin === this.localOrigin) {
         this.localUpdates.push(base64FromBytes(update));
       }
@@ -253,20 +57,27 @@ class DocmostlyCRDTDocument {
   }
 
   applyRemoteUpdate(update) {
+    this.didChange = false;
     Y.applyUpdate(this.ydoc, bytesFromBase64(update), this.remoteOrigin);
-    this.enqueueSnapshot();
+    this.snapshots.push({
+      ...this.currentSnapshot(),
+      ...(!this.didChange && { changesDocument: false })
+    });
   }
 
   currentSnapshot() {
+    const document = yDocToProsemirrorJSON(this.ydoc, fragmentName);
+    const unsupported = unsupportedContent(document);
     return {
       title: null,
-      document: yDocToProsemirrorJSON(this.ydoc, fragmentName),
-      updatedAt: null
+      document,
+      updatedAt: null,
+      ...(unsupported.length > 0 && { unsupportedContent: unsupported })
     };
   }
 
   integrateLocalChange(change) {
-    this.applyDocument(change.after.title, change.after.document, this.localOrigin);
+    this.applyDocument(change.after.title, change.after.document, this.localOrigin, change.edit);
   }
 
   flushPendingLocalChanges(title, document) {
@@ -336,35 +147,23 @@ class DocmostlyCRDTDocument {
     return snapshots;
   }
 
-  applyDocument(title, document, origin) {
+  applyDocument(title, document, origin, edit) {
     this.title = title;
-    const nextDoc = schema.nodeFromJSON(normalizedDocument(document));
-    const transactionTarget = {
-      transact: (operation) => this.ydoc.transact(operation, origin)
-    };
-    updateYFragment(transactionTarget, this.fragment, nextDoc, this.mappingState());
+    // updateYFragment changes the mapping it is given, so this one is never shared.
+    const mappingState = this.elementMappings.mappingFor(this.fragment);
+    const nextDoc = nodeFromNativeJSON(normalizedDocument(document));
+    preserveContent(mappingState.doc, nextDoc, edit);
+    updateFragment(this.ydoc, this.fragment, nextDoc, mappingState, { origin, caret: edit?.caret });
   }
 
-  enqueueSnapshot() {
-    this.snapshots.push({
-      title: null,
-      document: yDocToProsemirrorJSON(this.ydoc, fragmentName),
-      updatedAt: null
-    });
-  }
-
+  /** Read-only mapping for encoding and resolving selections, reused until the document changes. */
   mappingState() {
-    return mappingStateFor(this.fragment);
+    if (!this.selectionMapping) {
+      const mappingState = this.elementMappings.mappingFor(this.fragment);
+      this.selectionMapping = { ...mappingState, textBlocks: textBlocks(mappingState.doc) };
+    }
+    return this.selectionMapping;
   }
-}
-
-function mappingStateFor(fragment) {
-  const state = initProseMirrorDoc(fragment, schema);
-  return {
-    mapping: state.mapping,
-    isOMark: state.meta.isOMark,
-    textBlocks: textBlocks(state.doc)
-  };
 }
 
 function normalizedDocument(document) {
@@ -452,45 +251,4 @@ function optionalYID(value) {
     client: value.client,
     clock: value.clock
   };
-}
-
-function bytesFromBase64(base64) {
-  if (!base64) return new Uint8Array();
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  const cleaned = String(base64).replace(/=+$/, "");
-  const bytes = [];
-  let buffer = 0;
-  let bits = 0;
-
-  for (const char of cleaned) {
-    const value = chars.indexOf(char);
-    if (value < 0) continue;
-    buffer = (buffer << 6) | value;
-    bits += 6;
-    if (bits >= 8) {
-      bits -= 8;
-      bytes.push((buffer >> bits) & 0xff);
-    }
-  }
-
-  return new Uint8Array(bytes);
-}
-
-function base64FromBytes(bytes) {
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let output = "";
-
-  for (let index = 0; index < bytes.length; index += 3) {
-    const first = bytes[index];
-    const second = index + 1 < bytes.length ? bytes[index + 1] : 0;
-    const third = index + 2 < bytes.length ? bytes[index + 2] : 0;
-    const combined = (first << 16) | (second << 8) | third;
-
-    output += chars[(combined >> 18) & 63];
-    output += chars[(combined >> 12) & 63];
-    output += index + 1 < bytes.length ? chars[(combined >> 6) & 63] : "=";
-    output += index + 2 < bytes.length ? chars[combined & 63] : "=";
-  }
-
-  return output;
 }

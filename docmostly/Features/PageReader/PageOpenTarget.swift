@@ -83,77 +83,65 @@ nonisolated struct PageOpenTarget: Identifiable, Hashable, Sendable {
     }
 }
 
+/// Opens a page in the detail column, which covers the list when there is only room for one column.
 struct PageOpenLink<Label: View>: View {
     @Environment(AppState.self) private var appState
-    @Environment(\.pageOpenPresentation) private var pageOpenPresentation
 
     let target: PageOpenTarget
+    let isSubpage: Bool
     let label: () -> Label
 
-    init(target: PageOpenTarget, @ViewBuilder label: @escaping () -> Label) {
+    /// - Parameter isSubpage: Whether the link is inside the page being read, so that going back returns to it.
+    init(target: PageOpenTarget, isSubpage: Bool = false, @ViewBuilder label: @escaping () -> Label) {
         self.target = target
+        self.isSubpage = isSubpage
         self.label = label
     }
 
     var body: some View {
-        #if os(macOS)
-        Button {
-            appState.openPage(target)
-        } label: {
-            label()
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityIdentifier)
-        #else
-        if pageOpenPresentation == .stack {
-            NavigationLink(value: target) {
-                label()
-            }
-            .accessibilityIdentifier(accessibilityIdentifier)
-        } else {
-            Button {
-                appState.openPage(target)
-            } label: {
-                label()
-            }
+        Button(action: open, label: label)
             .buttonStyle(.plain)
-            .accessibilityIdentifier(accessibilityIdentifier)
+            .accessibilityIdentifier("PageOpenLink.\(target.slugId)")
+    }
+
+    private func open() {
+        if isSubpage {
+            appState.openSubpage(target)
+        } else {
+            appState.openPage(target)
         }
-        #endif
-    }
-
-    private var accessibilityIdentifier: String {
-        "PageOpenLink.\(target.slugId)"
-    }
-}
-
-struct PageOpenDestinationView: View {
-    @Environment(AppState.self) private var appState
-    @Environment(\.pageOpenPresentation) private var pageOpenPresentation
-
-    let target: PageOpenTarget
-
-    var body: some View {
-        PageReaderView(pageID: target.slugId, initialCommentID: target.commentId)
-            .task(id: target.id) {
-                appState.openPage(target)
-            }
-            .onDisappear {
-                guard pageOpenPresentation.shouldClearSelectedPageOnReaderDisappear else { return }
-                appState.clearSelectedPage(ifMatching: target.slugId)
-            }
     }
 }
 
 extension View {
+    /// Adds the chevron that a list row has when what it opens covers the list.
     @ViewBuilder
-    func pageOpenDestination() -> some View {
+    func pageOpenIndicator() -> some View {
         #if os(iOS)
-        navigationDestination(for: PageOpenTarget.self) { target in
-            PageOpenDestinationView(target: target)
-        }
+        modifier(PageOpenIndicator())
         #else
         self
         #endif
     }
 }
+
+#if os(iOS)
+private struct PageOpenIndicator: ViewModifier {
+    @Environment(\.showsSingleColumn) private var showsSingleColumn
+
+    func body(content: Content) -> some View {
+        HStack {
+            content
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if showsSingleColumn {
+                Image(systemName: "chevron.forward")
+                    .imageScale(.small)
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .contentShape(.rect)
+    }
+}
+#endif

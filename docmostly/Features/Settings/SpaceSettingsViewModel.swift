@@ -21,31 +21,48 @@ final class SpaceSettingsViewModel {
         draft = SpaceSettingsDraft(space: space)
     }
 
+    /// Changes to the member list wait for its load, which would otherwise replace them with older rows.
+    var isBusy: Bool {
+        isLoading || isSaving
+    }
+
     var canSave: Bool {
         draft.validationMessage == nil && draft.hasChanges(comparedTo: space)
     }
 
-    func loadMembers(appState: AppState) async {
-        isLoading = true
+    func load(appState: AppState) async {
         clearMessages()
-        defer { isLoading = false }
+        async let membersError = loadMembers(appState: appState)
+        async let watchStatusError = loadWatchStatus(appState: appState)
 
-        do {
-            members = try await appState.loadSpaceMembers(spaceId: space.id)
-        } catch {
-            errorMessage = error.localizedDescription
+        let errors = await (members: membersError, watchStatus: watchStatusError)
+        if let message = errors.members ?? errors.watchStatus {
+            errorMessage = message
         }
     }
 
-    func loadWatchStatus(appState: AppState) async {
+    /// Returns the message to show when the load failed.
+    private func loadMembers(appState: AppState) async -> String? {
+        isLoading = true
+        defer { isLoading = false }
+
+        let outcome = await LoadOutcome.capture { try await appState.loadSpaceMembers(spaceId: space.id) }
+        if let value = outcome.value {
+            members = value
+        }
+        return outcome.errorMessage
+    }
+
+    /// Returns the message to show when the load failed.
+    private func loadWatchStatus(appState: AppState) async -> String? {
         isLoadingWatchStatus = true
         defer { isLoadingWatchStatus = false }
 
-        do {
-            isWatchingSpace = try await appState.loadSpaceWatchStatus(spaceId: space.id).watching
-        } catch {
-            errorMessage = error.localizedDescription
+        let outcome = await LoadOutcome.capture { try await appState.loadSpaceWatchStatus(spaceId: space.id) }
+        if let value = outcome.value {
+            isWatchingSpace = value.watching
         }
+        return outcome.errorMessage
     }
 
     func save(appState: AppState) async -> Bool {
@@ -93,23 +110,27 @@ final class SpaceSettingsViewModel {
     func changeMemberRole(_ member: DocmostSpaceMember, role: String, appState: AppState) async {
         guard role != member.role else { return }
 
-        await saveMemberChange(appState: appState, successMessage: "Member role updated.") {
+        await saveMemberChange(successMessage: "Member role updated.") {
             try await appState.changeSpaceMemberRole(
                 spaceId: space.id,
                 role: role,
                 userId: member.type == "user" ? member.id : nil,
                 groupId: member.type == "group" ? member.id : nil
             )
+            if let index = members.firstIndex(where: { $0.id == member.id && $0.type == member.type }) {
+                members[index] = members[index].withRole(role)
+            }
         }
     }
 
     func removeMember(_ member: DocmostSpaceMember, appState: AppState) async {
-        await saveMemberChange(appState: appState, successMessage: "Member removed.") {
+        await saveMemberChange(successMessage: "Member removed.") {
             try await appState.removeSpaceMember(
                 spaceId: space.id,
                 userId: member.type == "user" ? member.id : nil,
                 groupId: member.type == "group" ? member.id : nil
             )
+            members.removeAll { $0.id == member.id && $0.type == member.type }
         }
     }
 
@@ -125,12 +146,19 @@ final class SpaceSettingsViewModel {
 
         do {
             try await appState.addSpaceMembers(spaceId: space.id, role: role, userIds: userIds, groupIds: groupIds)
-            members = try await appState.loadSpaceMembers(spaceId: space.id)
             statusMessage = "Members added."
             return true
         } catch {
+            guard AppState.isCancellation(error) == false else { return false }
             errorMessage = error.localizedDescription
             return false
+        }
+    }
+
+    /// Shows members that were just added. Keeps the message that says they were added.
+    func refreshMembers(appState: AppState) async {
+        if let message = await loadMembers(appState: appState) {
+            errorMessage = "The list could not be refreshed. \(message)"
         }
     }
 
@@ -165,7 +193,6 @@ final class SpaceSettingsViewModel {
     }
 
     private func saveMemberChange(
-        appState: AppState,
         successMessage: String,
         operation: () async throws -> Void
     ) async {
@@ -175,9 +202,9 @@ final class SpaceSettingsViewModel {
 
         do {
             try await operation()
-            members = try await appState.loadSpaceMembers(spaceId: space.id)
             statusMessage = successMessage
         } catch {
+            guard AppState.isCancellation(error) == false else { return }
             errorMessage = error.localizedDescription
         }
     }

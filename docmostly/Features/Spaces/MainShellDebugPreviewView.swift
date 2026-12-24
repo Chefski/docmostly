@@ -45,6 +45,12 @@ struct MainShellDebugPreviewView: View {
             scope: scope
         )
         try? cache.savePageTree(
+            spaceId: MainShellDebugPreviewFixtures.productSpaceID,
+            parentPageId: MainShellDebugPreviewFixtures.roadmapPageID,
+            pages: MainShellDebugPreviewFixtures.roadmapSubpages,
+            scope: scope
+        )
+        try? cache.savePageTree(
             spaceId: MainShellDebugPreviewFixtures.engineeringSpaceID,
             parentPageId: nil,
             pages: MainShellDebugPreviewFixtures.engineeringPages,
@@ -69,6 +75,7 @@ struct MainShellDebugPreviewView: View {
 private enum MainShellDebugPreviewFixtures {
     static let productSpaceID = "space-product"
     static let engineeringSpaceID = "space-engineering"
+    static let roadmapPageID = "page-roadmap"
 
     static let currentUser = CurrentUserResponse(
         user: DocmostUser(
@@ -126,7 +133,7 @@ private enum MainShellDebugPreviewFixtures {
 
     static let productPages = [
         page(
-            id: "page-roadmap",
+            id: roadmapPageID,
             slugId: "roadmap",
             title: "Roadmap",
             spaceId: productSpaceID,
@@ -149,6 +156,17 @@ private enum MainShellDebugPreviewFixtures {
         )
     ]
 
+    static let roadmapSubpages = [
+        page(
+            id: "page-milestones",
+            slugId: "milestones",
+            title: "Milestones",
+            spaceId: productSpaceID,
+            position: "a0",
+            parentPageId: roadmapPageID
+        )
+    ]
+
     static let engineeringPages = [
         page(
             id: "page-architecture",
@@ -167,7 +185,7 @@ private enum MainShellDebugPreviewFixtures {
     ]
 
     static var cachedPages: [DocmostPage] {
-        productPages + engineeringPages
+        productPages + roadmapSubpages + engineeringPages
     }
 
     private static func space(id: String, name: String, slug: String) -> DocmostSpace {
@@ -193,6 +211,7 @@ private enum MainShellDebugPreviewFixtures {
         title: String,
         spaceId: String,
         position: String,
+        parentPageId: String? = nil,
         hasChildren: Bool = false
     ) -> DocmostPage {
         DocmostPage(
@@ -202,7 +221,7 @@ private enum MainShellDebugPreviewFixtures {
             content: nil,
             icon: nil,
             coverPhoto: nil,
-            parentPageId: nil,
+            parentPageId: parentPageId,
             creatorId: "user-1",
             spaceId: spaceId,
             workspaceId: "workspace-1",
@@ -226,7 +245,7 @@ private enum MainShellDebugPreviewFixtures {
             id: page.id,
             slugId: page.slugId,
             title: page.title,
-            content: document(title: page.title),
+            content: document(title: page.title, listsSubpages: page.hasChildren == true),
             icon: page.icon,
             spaceId: page.spaceId,
             updatedAt: page.updatedAt,
@@ -235,15 +254,12 @@ private enum MainShellDebugPreviewFixtures {
         )
     }
 
-    private static func document(title: String) -> ProseMirrorDocument {
-        ProseMirrorDocument(content: [
-            ProseMirrorNode(
-                type: "paragraph",
-                content: [
-                    ProseMirrorNode(type: "text", text: "\(title) native preview content")
-                ]
-            )
-        ])
+    private static func document(title: String, listsSubpages: Bool) -> ProseMirrorDocument {
+        let text = ProseMirrorNode(
+            type: "paragraph",
+            content: [ProseMirrorNode(type: "text", text: "\(title) native preview content")]
+        )
+        return ProseMirrorDocument(content: listsSubpages ? [text, ProseMirrorNode(type: "subpages")] : [text])
     }
 }
 #endif

@@ -1,12 +1,13 @@
 import SwiftUI
 
 struct NativeEditorBlockPrefix: View {
-    @Binding var block: NativeEditorBlock
-    var allowsTaskToggle = true
+    let kind: NativeEditorBlockKind
+    /// Nil when the task cannot be changed.
+    var setTaskChecked: ((Bool) -> Void)?
 
     var body: some View {
         Group {
-            switch block.kind {
+            switch kind {
             case .bulletListItem:
                 Text("•")
             case .orderedListItem(let ordinal):
@@ -31,9 +32,9 @@ struct NativeEditorBlockPrefix: View {
         let title = isChecked ? "Mark Incomplete" : "Mark Complete"
         let systemImage = isChecked ? "checkmark.circle.fill" : "circle"
 
-        if allowsTaskToggle {
+        if let setTaskChecked {
             Button(title, systemImage: systemImage) {
-                block.kind = .taskListItem(isChecked: isChecked == false)
+                setTaskChecked(isChecked == false)
             }
             .labelStyle(.iconOnly)
             .foregroundStyle(isChecked ? DocmostlyTheme.primary : .secondary)

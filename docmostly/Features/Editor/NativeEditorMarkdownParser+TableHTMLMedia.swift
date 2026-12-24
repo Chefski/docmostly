@@ -6,13 +6,9 @@ extension NativeEditorMarkdownParser {
         from html: String,
         excluding excludedRanges: [NSRange]
     ) -> [HTMLTableContentMatch] {
-        let typedDivMatches = htmlTableTypedMediaDivContentMatches(from: html, excluding: excludedRanges)
-        let typedDivRanges = excludedRanges + typedDivMatches.map(\.range)
-
-        return htmlTableImageContentMatches(from: html, excluding: typedDivRanges) +
-            htmlTableMediaElementContentMatches(from: html, excluding: typedDivRanges, type: "video") +
-            htmlTableMediaElementContentMatches(from: html, excluding: typedDivRanges, type: "audio") +
-            typedDivMatches
+        htmlTableImageContentMatches(from: html, excluding: excludedRanges) +
+            htmlTableMediaElementContentMatches(from: html, excluding: excludedRanges, type: "video") +
+            htmlTableMediaElementContentMatches(from: html, excluding: excludedRanges, type: "audio")
     }
 
     private static func htmlTableImageContentMatches(
@@ -55,26 +51,14 @@ extension NativeEditorMarkdownParser {
             }
     }
 
-    private static func htmlTableTypedMediaDivContentMatches(
-        from html: String,
-        excluding excludedRanges: [NSRange]
-    ) -> [HTMLTableContentMatch] {
-        htmlRegexMatches(pattern: #"<div\b([^>]*)>(.*?)</div>"#, in: html)
-            .compactMap { match -> HTMLTableContentMatch? in
-                guard htmlTableRange(match.range, isNestedIn: excludedRanges) == false,
-                      let attributeText = htmlRegexString(match: match, captureIndex: 1, in: html),
-                      let body = htmlRegexString(match: match, captureIndex: 2, in: html) else {
-                    return nil
-                }
-
-                let attrs = docmostInlineHTMLAttributes(from: "<div\(attributeText)>")
-                guard let type = htmlTableTypedMediaDivType(from: attrs["data-type"]) else { return nil }
-
-                return HTMLTableContentMatch(
-                    range: match.range,
-                    node: htmlTableTypedMediaDivNode(type: type, attrs: attrs, body: body)
-                )
-            }
+    static func htmlTableMediaDivNode(
+        dataType: String,
+        attrs: [String: String],
+        body: String
+    ) -> ProseMirrorNode? {
+        htmlTableTypedMediaDivType(from: dataType).map { type in
+            htmlTableTypedMediaDivNode(type: type, attrs: attrs, body: body)
+        }
     }
 
     private static func htmlTableImageNode(attrs: [String: String]) -> ProseMirrorNode {

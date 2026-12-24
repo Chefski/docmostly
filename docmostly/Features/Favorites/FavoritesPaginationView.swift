@@ -2,6 +2,7 @@ import SwiftUI
 
 struct FavoritesPaginationView: View {
     let isLoading: Bool
+    let isListLoading: Bool
     let errorMessage: String?
     let loadNextPage: () -> Void
 
@@ -17,7 +18,8 @@ struct FavoritesPaginationView: View {
             } else {
                 ProgressView()
                     .accessibilityLabel("Loading more favorites")
-                    .task {
+                    .task(id: isListLoading) {
+                        guard isListLoading == false else { return }
                         loadNextPage()
                     }
             }

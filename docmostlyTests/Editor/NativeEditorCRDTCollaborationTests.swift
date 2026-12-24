@@ -330,9 +330,10 @@ struct NativeEditorCRDTCollaborationTests {
             resolvedCursor(id: "user-4", blockIndex: 4)
         ]
 
-        #expect(viewModel.resolvedCursorsForBlock(id: secondBlockID).map(\.id) == ["user-2", "user-3"])
-        #expect(viewModel.resolvedCursorsForBlock(id: thirdBlockID).map(\.id) == ["user-3"])
-        #expect(viewModel.resolvedCursorsForBlock(id: UUID()) == [])
+        let projection = viewModel.remotePresenceProjection
+        #expect(projection.segments(scope: [], blockIndex: 1).map(\.cursorID) == ["user-2", "user-3"])
+        #expect(projection.segments(scope: [], blockIndex: 2).map(\.cursorID) == ["user-3"])
+        #expect(projection.segments(scope: [], blockIndex: 3) == [])
     }
 
     private func remoteCursor(id: String, name: String) -> NativeEditorRemoteCursor {

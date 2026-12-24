@@ -2,7 +2,7 @@ import Foundation
 
 extension AppState {
     func loadPageBreadcrumbs(pageId: String) async throws -> [DocmostPage] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Breadcrumbs require a network connection.")
         }
 
@@ -16,18 +16,9 @@ extension AppState {
         cursor: String? = nil,
         limit: Int = 20
     ) async throws -> PaginatedResponse<DocmostPage> {
-        guard let apiClient else {
-            let pages = await recentCachedPages(limit: limit)
-            return PaginatedResponse(
-                items: pages,
-                meta: PaginationMeta(
-                    limit: limit,
-                    hasNextPage: false,
-                    hasPrevPage: false,
-                    nextCursor: nil,
-                    prevCursor: nil
-                )
-            )
+        guard let apiClient = sessionClient else {
+            let pages = await recentCachedPages(spaceId: spaceId, limit: limit)
+            return cachedPageResponse(pages, limit: limit)
         }
 
         do {
@@ -39,20 +30,9 @@ extension AppState {
             isOffline = false
             return response
         } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
-            guard canUseOfflineCache(after: error) else { throw error }
-            let pages = await recentCachedPages(limit: limit)
-            return PaginatedResponse(
-                items: pages,
-                meta: PaginationMeta(
-                    limit: limit,
-                    hasNextPage: false,
-                    hasPrevPage: false,
-                    nextCursor: nil,
-                    prevCursor: nil
-                )
-            )
+            try prepareCacheFallback(after: error)
+            let pages = await recentCachedPages(spaceId: spaceId, limit: limit)
+            return cachedPageResponse(pages, limit: limit)
         }
     }
 
@@ -64,18 +44,9 @@ extension AppState {
     ) async throws -> PaginatedResponse<DocmostPage> {
         let resolvedUserID = userId ?? currentUser?.user.id
 
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             let pages = await createdCachedPages(userId: resolvedUserID, spaceId: spaceId, limit: limit)
-            return PaginatedResponse(
-                items: pages,
-                meta: PaginationMeta(
-                    limit: limit,
-                    hasNextPage: false,
-                    hasPrevPage: false,
-                    nextCursor: nil,
-                    prevCursor: nil
-                )
-            )
+            return cachedPageResponse(pages, limit: limit)
         }
 
         do {
@@ -88,20 +59,9 @@ extension AppState {
             isOffline = false
             return response
         } catch {
-            isOffline = true
-            statusMessage = error.localizedDescription
-            guard canUseOfflineCache(after: error) else { throw error }
+            try prepareCacheFallback(after: error)
             let pages = await createdCachedPages(userId: resolvedUserID, spaceId: spaceId, limit: limit)
-            return PaginatedResponse(
-                items: pages,
-                meta: PaginationMeta(
-                    limit: limit,
-                    hasNextPage: false,
-                    hasPrevPage: false,
-                    nextCursor: nil,
-                    prevCursor: nil
-                )
-            )
+            return cachedPageResponse(pages, limit: limit)
         }
     }
 
@@ -111,7 +71,7 @@ extension AppState {
         cursor: String? = nil,
         limit: Int = 20
     ) async throws -> PaginatedResponse<DocmostFavorite> {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Favorites require a network connection.")
         }
 
@@ -126,7 +86,7 @@ extension AppState {
     }
 
     func loadFavoriteIds(type: FavoriteType, spaceId: String? = nil) async throws -> [String] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return Array(favoriteIDsByType[type] ?? [])
         }
 
@@ -142,8 +102,7 @@ extension AppState {
             return favoriteIds
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return Array(favoriteIDsByType[type] ?? [])
         }
     }
@@ -154,7 +113,7 @@ extension AppState {
         spaceId: String? = nil,
         templateId: String? = nil
     ) async throws {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             try await queueFavorite(
                 isFavorite: true,
                 type: type,
@@ -167,19 +126,26 @@ extension AppState {
         }
 
         do {
-            try await apiClient.sendVoid(.addFavorite(
+            let payload = OfflineMutationPayload.addFavorite(
                 type: type,
                 pageId: pageId,
                 spaceId: spaceId,
                 templateId: templateId
-            ))
+            )
+            try await apiClient.sendChange(queuedAs: payload) {
+                try await $0.sendVoid(.addFavorite(
+                    type: type,
+                    pageId: pageId,
+                    spaceId: spaceId,
+                    templateId: templateId
+                ))
+            }
             setProjectedFavorite(type: type, pageId: pageId, spaceId: spaceId, templateId: templateId, isFavorite: true)
             isOffline = false
             scheduleOfflineQueueReconciliation()
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             try await queueFavorite(
                 isFavorite: true,
                 type: type,
@@ -196,7 +162,7 @@ extension AppState {
         spaceId: String? = nil,
         templateId: String? = nil
     ) async throws {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             try await queueFavorite(
                 isFavorite: false,
                 type: type,
@@ -209,12 +175,20 @@ extension AppState {
         }
 
         do {
-            try await apiClient.sendVoid(.removeFavorite(
+            let payload = OfflineMutationPayload.removeFavorite(
                 type: type,
                 pageId: pageId,
                 spaceId: spaceId,
                 templateId: templateId
-            ))
+            )
+            try await apiClient.sendChange(queuedAs: payload) {
+                try await $0.sendVoid(.removeFavorite(
+                    type: type,
+                    pageId: pageId,
+                    spaceId: spaceId,
+                    templateId: templateId
+                ))
+            }
             setProjectedFavorite(
                 type: type,
                 pageId: pageId,
@@ -226,8 +200,7 @@ extension AppState {
             scheduleOfflineQueueReconciliation()
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             try await queueFavorite(
                 isFavorite: false,
                 type: type,
@@ -244,7 +217,7 @@ extension AppState {
         cursor: String? = nil,
         limit: Int = 20
     ) async throws -> PaginatedResponse<DocmostNotification> {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Notifications require a network connection.")
         }
 
@@ -258,7 +231,7 @@ extension AppState {
     }
 
     func loadUnreadNotificationCount() async throws -> Int {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Notifications require a network connection.")
         }
 
@@ -268,18 +241,27 @@ extension AppState {
     }
 
     private func createdCachedPages(userId: String?, spaceId: String?, limit: Int) async -> [DocmostPage] {
-        guard let userId else { return [] }
-        let candidateLimit = limit * 3
-        return await recentCachedPages(limit: candidateLimit)
-            .filter { page in
-                page.creatorId == userId && (spaceId == nil || page.spaceId == spaceId)
-            }
-            .prefix(limit)
-            .map { $0 }
+        guard let userId, let cacheScope else { return [] }
+        if let cacheReader {
+            let pages = try? await cacheReader.loadPages(
+                createdBy: userId,
+                spaceId: spaceId,
+                limit: limit,
+                scope: cacheScope
+            )
+            return pages ?? []
+        }
+        let pages = try? cacheRepository?.loadPages(
+            createdBy: userId,
+            spaceId: spaceId,
+            limit: limit,
+            scope: cacheScope
+        )
+        return pages ?? []
     }
 
     func markNotificationsRead(notificationIds: [String]) async throws {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Notifications require a network connection.")
         }
 
@@ -288,7 +270,7 @@ extension AppState {
     }
 
     func markAllNotificationsRead() async throws {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Notifications require a network connection.")
         }
 
@@ -297,7 +279,7 @@ extension AppState {
     }
 
     func loadPageLabels(pageId: String) async throws -> [DocmostLabel] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return pageLabelsByID[pageId] ?? []
         }
 
@@ -309,8 +291,7 @@ extension AppState {
             return labels
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return pageLabelsByID[pageId] ?? []
         }
     }
@@ -321,7 +302,7 @@ extension AppState {
         cursor: String? = nil,
         limit: Int = 50
     ) async throws -> PaginatedResponse<DocmostLabel> {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Labels require a network connection.")
         }
 
@@ -336,39 +317,45 @@ extension AppState {
     }
 
     func addPageLabels(pageId: String, names: [String]) async throws -> [DocmostLabel] {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await queuePageLabels(pageId: pageId, names: names)
         }
 
         do {
-            let labels: [DocmostLabel] = try await apiClient.send(.addPageLabels(pageId: pageId, names: names))
+            let payload = OfflineMutationPayload.addPageLabels(
+                pageId: pageId,
+                labels: names.map { OfflinePageLabel(pageId: pageId, name: $0) }
+            )
+            let labels: [DocmostLabel] = try await apiClient.sendChange(queuedAs: payload) {
+                try await $0.send(.addPageLabels(pageId: pageId, names: names))
+            }
             pageLabelsByID[pageId] = labels
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return labels
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return try await queuePageLabels(pageId: pageId, names: names)
         }
     }
 
     func removePageLabel(pageId: String, labelId: String) async throws {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             try await queueRemovePageLabel(pageId: pageId, labelId: labelId)
             return
         }
 
         do {
-            try await apiClient.sendVoid(.removePageLabel(pageId: pageId, labelId: labelId))
+            try await apiClient.sendChange(queuedAs: .removePageLabel(pageId: pageId, labelId: labelId)) {
+                try await $0.sendVoid(.removePageLabel(pageId: pageId, labelId: labelId))
+            }
             pageLabelsByID[pageId]?.removeAll { $0.id == labelId }
             isOffline = false
             scheduleOfflineQueueReconciliation()
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             try await queueRemovePageLabel(pageId: pageId, labelId: labelId)
         }
     }
@@ -381,7 +368,7 @@ extension AppState {
         cursor: String? = nil,
         limit: Int = 20
     ) async throws -> PaginatedResponse<DocmostLabeledPage> {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             throw APIError.connectionFailed("Labels require a network connection.")
         }
 
@@ -398,45 +385,47 @@ extension AppState {
     }
 
     func watchPage(pageId: String) async throws -> WatchStatusResponse {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await queuePageWatch(pageId: pageId, watching: true)
         }
 
         do {
-            let response: WatchStatusResponse = try await apiClient.send(.watchPage(pageId: pageId))
+            let response: WatchStatusResponse = try await apiClient.sendChange(queuedAs: .watchPage(pageId: pageId)) {
+                try await $0.send(.watchPage(pageId: pageId))
+            }
             pageWatchStatusByID[pageId] = response.watching
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return response
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return try await queuePageWatch(pageId: pageId, watching: true)
         }
     }
 
     func unwatchPage(pageId: String) async throws -> WatchStatusResponse {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await queuePageWatch(pageId: pageId, watching: false)
         }
 
         do {
-            let response: WatchStatusResponse = try await apiClient.send(.unwatchPage(pageId: pageId))
+            let response: WatchStatusResponse = try await apiClient.sendChange(queuedAs: .unwatchPage(pageId: pageId)) {
+                try await $0.send(.unwatchPage(pageId: pageId))
+            }
             pageWatchStatusByID[pageId] = response.watching
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return response
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return try await queuePageWatch(pageId: pageId, watching: false)
         }
     }
 
     func loadPageWatchStatus(pageId: String) async throws -> WatchStatusResponse {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return WatchStatusResponse(watching: pageWatchStatusByID[pageId] ?? false)
         }
 
@@ -448,62 +437,57 @@ extension AppState {
             return response
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return WatchStatusResponse(watching: pageWatchStatusByID[pageId] ?? false)
         }
     }
 
-    func loadWatchedSpaceIds() async throws -> PaginatedResponse<String> {
-        guard let apiClient else {
-            throw APIError.connectionFailed("Space watch status requires a network connection.")
-        }
-
-        let response: PaginatedResponse<String> = try await apiClient.send(.watchedSpaceIds)
-        isOffline = false
-        return response
-    }
-
     func watchSpace(spaceId: String) async throws -> WatchStatusResponse {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await queueSpaceWatch(spaceId: spaceId, watching: true)
         }
 
         do {
-            let response: WatchStatusResponse = try await apiClient.send(.watchSpace(spaceId: spaceId))
+            let response: WatchStatusResponse = try await apiClient.sendChange(
+                queuedAs: .watchSpace(spaceId: spaceId)
+            ) {
+                try await $0.send(.watchSpace(spaceId: spaceId))
+            }
             spaceWatchStatusByID[spaceId] = response.watching
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return response
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return try await queueSpaceWatch(spaceId: spaceId, watching: true)
         }
     }
 
     func unwatchSpace(spaceId: String) async throws -> WatchStatusResponse {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return try await queueSpaceWatch(spaceId: spaceId, watching: false)
         }
 
         do {
-            let response: WatchStatusResponse = try await apiClient.send(.unwatchSpace(spaceId: spaceId))
+            let response: WatchStatusResponse = try await apiClient.sendChange(
+                queuedAs: .unwatchSpace(spaceId: spaceId)
+            ) {
+                try await $0.send(.unwatchSpace(spaceId: spaceId))
+            }
             spaceWatchStatusByID[spaceId] = response.watching
             isOffline = false
             scheduleOfflineQueueReconciliation()
             return response
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return try await queueSpaceWatch(spaceId: spaceId, watching: false)
         }
     }
 
     func loadSpaceWatchStatus(spaceId: String) async throws -> WatchStatusResponse {
-        guard let apiClient else {
+        guard let apiClient = sessionClient else {
             return WatchStatusResponse(watching: spaceWatchStatusByID[spaceId] ?? false)
         }
 
@@ -515,8 +499,7 @@ extension AppState {
             return response
         } catch {
             guard canQueueOfflineMutation(after: error) else { throw error }
-            isOffline = true
-            statusMessage = error.localizedDescription
+            recordRequestFailure(error)
             return WatchStatusResponse(watching: spaceWatchStatusByID[spaceId] ?? false)
         }
     }

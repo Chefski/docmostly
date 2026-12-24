@@ -39,6 +39,12 @@ extension NativeEditorMarkdownParser {
         return docmostInlineHTMLAttributes(from: String(trimmedLine[range]))
     }
 
+    /// What follows the opening tag at the start of a line.
+    static func textAfterOpeningHTMLTag(in line: String, tagName: String) -> String {
+        guard let range = openingHTMLTagRange(in: line, tagName: tagName) else { return "" }
+        return String(line[line.index(after: range.upperBound)...])
+    }
+
     static func firstHTMLTagAttributes(in line: String, tagName: String) -> [String: String]? {
         let trimmedLine = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let range = openingHTMLTagRange(in: trimmedLine, tagName: tagName) else {
@@ -124,13 +130,18 @@ extension NativeEditorMarkdownParser {
         in markdown: Substring,
         bodyStart: String.Index
     ) -> Range<String.Index>? {
-        let codeSpanRanges = markdownCodeSpanRanges(in: markdown, bodyStart: bodyStart)
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: bodyStart)
         var depth = 1
         var searchStart = bodyStart
+        var nextCloseRange: Range<String.Index>?
 
-        while searchStart < markdown.endIndex,
-              let closeRange = markdown[searchStart...].range(of: "</span>", options: .caseInsensitive) {
-            if isInsideMarkdownCodeSpan(closeRange.lowerBound, ranges: codeSpanRanges) {
+        while searchStart < markdown.endIndex {
+            if nextCloseRange.map({ $0.lowerBound < searchStart }) ?? true {
+                nextCloseRange = markdown[searchStart...].range(of: "</span>", options: .caseInsensitive)
+            }
+            guard let closeRange = nextCloseRange else { return nil }
+
+            if codeSpans.isLiteral(at: closeRange.lowerBound) {
                 searchStart = closeRange.upperBound
                 continue
             }
@@ -139,7 +150,7 @@ extension NativeEditorMarkdownParser {
                 in: markdown,
                 startingAt: searchStart,
                 before: closeRange.lowerBound,
-                codeSpanRanges: codeSpanRanges
+                codeSpans: &codeSpans
             ) {
                 depth += 1
                 searchStart = nestedOpenRange.upperBound
@@ -160,13 +171,13 @@ extension NativeEditorMarkdownParser {
         in markdown: Substring,
         startingAt searchStart: String.Index,
         before upperBound: String.Index,
-        codeSpanRanges: [Range<String.Index>]
+        codeSpans: inout MarkdownCodeSpans
     ) -> Range<String.Index>? {
         var currentSearchStart = searchStart
 
         while currentSearchStart < upperBound,
               let openRange = markdown[currentSearchStart..<upperBound].range(of: "<span", options: .caseInsensitive) {
-            if isInsideMarkdownCodeSpan(openRange.lowerBound, ranges: codeSpanRanges) {
+            if codeSpans.isLiteral(at: openRange.lowerBound) {
                 currentSearchStart = openRange.upperBound
                 continue
             }
@@ -185,72 +196,6 @@ extension NativeEditorMarkdownParser {
         }
 
         return nil
-    }
-
-    static func markdownCodeSpanRanges(
-        in markdown: Substring,
-        bodyStart: String.Index
-    ) -> [Range<String.Index>] {
-        var ranges = [Range<String.Index>]()
-        var activeBacktickRunStart: String.Index?
-        var activeBacktickRunLength: Int?
-        var currentIndex = bodyStart
-
-        while currentIndex < markdown.endIndex {
-            guard markdown[currentIndex] == "`" else {
-                currentIndex = markdown.index(after: currentIndex)
-                continue
-            }
-
-            let runStart = currentIndex
-            var runLength = 0
-            while currentIndex < markdown.endIndex, markdown[currentIndex] == "`" {
-                runLength += 1
-                currentIndex = markdown.index(after: currentIndex)
-            }
-
-            if let activeLength = activeBacktickRunLength {
-                if activeLength == runLength {
-                    if let activeBacktickRunStart {
-                        ranges.append(activeBacktickRunStart..<currentIndex)
-                    }
-                    activeBacktickRunStart = nil
-                    activeBacktickRunLength = nil
-                }
-            } else {
-                activeBacktickRunStart = runStart
-                activeBacktickRunLength = runLength
-            }
-        }
-
-        if let activeBacktickRunStart {
-            ranges.append(activeBacktickRunStart..<markdown.endIndex)
-        }
-
-        return ranges
-    }
-
-    static func isInsideMarkdownCodeSpan(
-        _ index: String.Index,
-        ranges: [Range<String.Index>]
-    ) -> Bool {
-        var low = ranges.startIndex
-        var high = ranges.endIndex
-
-        while low < high {
-            let mid = low + (high - low) / 2
-            let range = ranges[mid]
-
-            if index < range.lowerBound {
-                high = mid
-            } else if index >= range.upperBound {
-                low = mid + 1
-            } else {
-                return true
-            }
-        }
-
-        return false
     }
 
     private static func openingHTMLTagRange(in text: String, tagName: String) -> Range<String.Index>? {

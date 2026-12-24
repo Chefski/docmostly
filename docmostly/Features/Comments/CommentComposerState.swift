@@ -21,7 +21,7 @@ final class CommentComposerState {
     }
 
     var isEmpty: Bool {
-        body.isEmpty
+        plainText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var hasSelection: Bool {
@@ -31,6 +31,12 @@ final class CommentComposerState {
     func reset(body: CommentBody? = nil) {
         text = body?.attributedText ?? AttributedString("")
         selection = AttributedTextSelection()
+    }
+
+    /// Clears the composer after `body` was posted, unless something else was written in the meantime.
+    func reset(ifStill body: CommentBody) {
+        guard self.body == body else { return }
+        reset()
     }
 
     func toggle(_ format: CommentComposerFormat) {

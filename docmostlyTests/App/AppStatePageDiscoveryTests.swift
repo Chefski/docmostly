@@ -17,36 +17,15 @@ struct AppStatePageDiscoveryTests {
             spaceID: "space-1",
             scope: .recentlyUpdated,
             pageDiscoveryRevision: 0,
-            favoriteRevision: 0,
-            initializedSpaceID: nil
+            favoriteRevision: 0
         )
         let refreshedKey = PageBrowserTaskKey(
             spaceID: "space-1",
             scope: .recentlyUpdated,
             pageDiscoveryRevision: 1,
-            favoriteRevision: 0,
-            initializedSpaceID: nil
+            favoriteRevision: 0
         )
 
         #expect(initialKey != refreshedKey)
-    }
-
-    @Test func initializationChangesTheBrowserTaskIdentity() {
-        let loadingKey = PageBrowserTaskKey(
-            spaceID: "space-1",
-            scope: .recentlyUpdated,
-            pageDiscoveryRevision: 0,
-            favoriteRevision: 0,
-            initializedSpaceID: nil
-        )
-        let initializedKey = PageBrowserTaskKey(
-            spaceID: "space-1",
-            scope: .recentlyUpdated,
-            pageDiscoveryRevision: 0,
-            favoriteRevision: 0,
-            initializedSpaceID: "space-1"
-        )
-
-        #expect(loadingKey != initializedKey)
     }
 }

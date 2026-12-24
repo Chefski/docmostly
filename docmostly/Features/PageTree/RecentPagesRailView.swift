@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct RecentPagesRailView: View {
+    @Environment(\.placesToolbarOnSide) private var placesToolbarOnSide
+    @Environment(\.showsSingleColumn) private var showsSingleColumn
+
     let items: [PageBrowserItem]
     let isLoading: Bool
     let errorMessage: String?
@@ -36,6 +39,7 @@ struct RecentPagesRailView: View {
                     .padding(.vertical, PageBrowserMetrics.railCardVerticalOverflowPadding)
                     .scrollTargetLayout()
                 }
+                .mask(edgeFade)
                 .padding(.vertical, -PageBrowserMetrics.railCardVerticalOverflowPadding)
                 .scrollIndicators(.hidden)
                 .scrollTargetBehavior(.viewAligned)
@@ -49,6 +53,20 @@ struct RecentPagesRailView: View {
             }
         }
         .accessibilityElement(children: .contain)
+    }
+
+    /// Fades the cards and their shadows at the sides, unless the rail reaches both edges of the screen.
+    private var edgeFade: some View {
+        let reachesScreenEdges = showsSingleColumn && placesToolbarOnSide == false
+        let width = reachesScreenEdges ? 0 : PageBrowserMetrics.railHorizontalPadding
+
+        return HStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                .frame(width: width)
+            Rectangle()
+            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: width)
+        }
     }
 }
 

@@ -124,12 +124,7 @@ extension NativeEditorMarkdownParser {
     }
 
     private static func rawTransclusionSourceNeedsStructuredMarkdown(_ node: ProseMirrorNode) -> Bool {
-        let content = node.content ?? []
-        guard content.count == 1, content.first?.type == "paragraph" else {
-            return content.isEmpty == false
-        }
-
-        return false
+        needsStructuredMarkdown(node.content)
     }
 
     private static func transclusionSourceHTMLNode(
@@ -195,12 +190,6 @@ extension NativeEditorMarkdownParser {
         }
 
         return attributes
-    }
-
-    private static func structuralHTMLText(from lines: [String]) -> String {
-        lines.map(unescapedInlineHTMLText)
-            .joined(separator: "\n")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private static func structuralContentHTMLMarkdown(from node: ProseMirrorNode) -> String {

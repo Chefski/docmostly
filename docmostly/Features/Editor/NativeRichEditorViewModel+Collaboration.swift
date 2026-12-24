@@ -206,7 +206,7 @@ extension NativeRichEditorViewModel {
 
     func crdtDocumentSnapshots() async -> AsyncStream<NativeEditorCRDTDocumentSnapshot> {
         if let documentSession {
-            return documentSession.snapshots()
+            return documentSession.snapshots(for: crdtSessionAttachmentID)
         }
         guard let crdtDocumentEngine else {
             let (stream, continuation) = AsyncStream.makeStream(of: NativeEditorCRDTDocumentSnapshot.self)
@@ -218,6 +218,7 @@ extension NativeRichEditorViewModel {
     }
 
     func applyCRDTDocumentSnapshot(_ snapshot: NativeEditorCRDTDocumentSnapshot) {
+        updateUnsupportedContent(from: snapshot)
         guard isCRDTEngineReadyForLocalChanges else {
             applyInitialCRDTDocumentSnapshot(snapshot)
             return
@@ -328,21 +329,30 @@ extension NativeRichEditorViewModel {
         documentSession = session
         session.attachEditor(
             sourceID: crdtSessionAttachmentID,
-            localChangeBarrier: { [weak self] in
-                guard let self else { return false }
-                try await self.waitForStableCRDTLocalChangeBarrier()
-                return true
-            },
-            remoteProjectionHandler: { [weak self] snapshot in
-                guard let self else { return false }
-                self.applyCRDTDocumentSnapshot(snapshot)
-                return true
-            }
+            editor: DocumentSession.AttachedEditor(
+                integrateLocalEdits: { [weak self] in
+                    guard let self else { return false }
+                    try await self.integrateLocalEditsBeforeRemoteUpdate()
+                    return true
+                },
+                hasUnintegratedLocalEdits: { [weak self] in
+                    self?.isHoldingBackRemoteUpdates ?? false
+                },
+                project: { [weak self] snapshot in
+                    guard let self else { return false }
+                    self.projectCRDTDocumentSnapshot(snapshot)
+                    return true
+                },
+                refuseEditing: { [weak self] names in
+                    self?.stopEditingUnsupportedContent(names)
+                }
+            )
         )
         crdtDocumentEngine = session.documentEngine
         crdtSyncCoordinator = session.syncCoordinator
         isCRDTEngineReadyForLocalChanges = restoredLocalState ||
             session.documentEngine.requiresInitialRemoteSnapshot == false
+        updateUnsupportedContent(from: session.initialSnapshot)
         updateEditAccess()
         if let initialSnapshot = session.initialSnapshot {
             if isCRDTEngineReadyForLocalChanges {
@@ -386,12 +396,17 @@ extension NativeRichEditorViewModel {
         crdtDocumentEngine != nil
     }
 
+    /// A stream for one connection. Ending the task that reads an `AsyncStream` ends the stream, so
+    /// the next connection needs its own.
     func localAwarenessUpdates() -> AsyncStream<Void> {
-        localAwarenessUpdateStream
+        let updates = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        localAwarenessUpdateContinuation?.finish()
+        localAwarenessUpdateContinuation = updates.continuation
+        return updates.stream
     }
 
     func notifyLocalAwarenessChanged() {
-        localAwarenessUpdateContinuation.yield(())
+        localAwarenessUpdateContinuation?.yield(())
     }
 
     func handleLocalSelectionChanged() {
@@ -435,6 +450,9 @@ extension NativeRichEditorViewModel {
     }
 
     func retainCurrentDocumentDraft(title: String, document: ProseMirrorDocument) async throws {
+        // A draft replaces the page when it is merged back. One that holds nothing new would only
+        // undo what other people changed in the meantime.
+        guard hasUnintegratedLocalEdits else { return }
         try await documentSession?.retainDraft(title: title, document: document)
     }
 
@@ -465,10 +483,18 @@ extension NativeRichEditorViewModel {
     }
 
     func currentLocalTextSelection() -> NativeEditorLocalTextSelection? {
-        guard let index = activeBlockIndex else { return nil }
+        guard
+            let index = activeBlockIndex,
+            let textBlockIndex = NativeEditorRemotePresenceProjection.textBlockIndex(
+                forRootBlockAt: index,
+                in: document
+            )
+        else {
+            return nil
+        }
         let block = document.blocks[index]
         return NativeEditorLocalTextSelection(
-            blockIndex: index,
+            blockIndex: textBlockIndex,
             selection: block.selection,
             text: block.text
         )
@@ -482,52 +508,38 @@ extension NativeRichEditorViewModel {
 
     func inlineCommentYjsSelection(for context: NativeEditorInlineCommentContext) async -> NativeEditorYjsSelection? {
         guard let crdtDocumentEngine else { return nil }
-        guard let blockIndex = document.blocks.firstIndex(where: { $0.id == context.blockID }) else { return nil }
-        guard let selection = NativeEditorLocalTextSelection(
-            blockIndex: blockIndex,
-            selection: context.selection,
-            text: document.blocks[blockIndex].text
-        ) else { return nil }
+        guard let selectedBlock = document.blocks.first(where: { $0.id == context.blockID }) else { return nil }
+
+        // The engine can only place the selection in text it has already integrated.
+        do {
+            try await waitForStableCRDTLocalChangeBarrier()
+        } catch {
+            return nil
+        }
+
+        guard
+            let blockIndex = document.blocks.firstIndex(where: { $0.id == context.blockID }),
+            document.blocks[blockIndex].text == selectedBlock.text,
+            let textBlockIndex = NativeEditorRemotePresenceProjection.textBlockIndex(
+                forRootBlockAt: blockIndex,
+                in: document
+            ),
+            let selection = NativeEditorLocalTextSelection(
+                blockIndex: textBlockIndex,
+                selection: context.selection,
+                text: selectedBlock.text
+            )
+        else {
+            return nil
+        }
         guard selection.isCollapsed == false else { return nil }
         return try? await crdtDocumentEngine.encodeInlineCommentSelection(for: selection)
     }
 
-    func resolvedCursorsForBlock(id blockID: UUID) -> [NativeEditorResolvedRemoteCursor] {
-        resolvedRemoteCursorsByBlockID[blockID] ?? []
-    }
-
-    func rebuildResolvedRemoteCursorIndex() {
-        remotePresenceProjection = NativeEditorRemotePresenceProjection(
-            document: document,
-            cursors: resolvedRemoteCursors
-        )
-
-        guard resolvedRemoteCursors.isEmpty == false, document.blocks.isEmpty == false else {
-            resolvedRemoteCursorsByBlockID = [:]
-            return
-        }
-
-        var blockIDsByIndex: [Int: UUID] = [:]
-        blockIDsByIndex.reserveCapacity(document.blocks.count)
-        for (index, block) in document.blocks.enumerated() {
-            blockIDsByIndex[index] = block.id
-        }
-
-        var cursorsByBlockID: [UUID: [NativeEditorResolvedRemoteCursor]] = [:]
-        for cursor in resolvedRemoteCursors {
-            let lowerBound = min(cursor.anchor.blockIndex, cursor.head.blockIndex)
-            let upperBound = max(cursor.anchor.blockIndex, cursor.head.blockIndex)
-            let clampedLowerBound = max(lowerBound, document.blocks.startIndex)
-            let clampedUpperBound = min(upperBound, document.blocks.index(before: document.blocks.endIndex))
-            guard clampedLowerBound <= clampedUpperBound else { continue }
-
-            for blockIndex in clampedLowerBound...clampedUpperBound {
-                guard let blockID = blockIDsByIndex[blockIndex] else { continue }
-                cursorsByBlockID[blockID, default: []].append(cursor)
-            }
-        }
-
-        resolvedRemoteCursorsByBlockID = cursorsByBlockID
+    func rebuildRemotePresenceProjection() {
+        let projection = NativeEditorRemotePresenceProjection(document: document, cursors: resolvedRemoteCursors)
+        guard projection != remotePresenceProjection else { return }
+        remotePresenceProjection = projection
     }
 
     func rootBlockID(forCollaboratorID collaboratorID: String) -> UUID? {
@@ -615,6 +627,7 @@ extension NativeRichEditorViewModel {
             title = snapshotTitle
         }
         document = snapshot.document
+        integratedLocalEditRevision = localEditRevision
         lastSavedTitle = title
         lastSavedDocument = document
         pendingRemotePage = nil
@@ -649,6 +662,7 @@ extension NativeRichEditorViewModel {
         ) == false
 
         isApplyingHistory = true
+        integratedLocalEditRevision = localEditRevision
         if documentChanged {
             document = reconciledDocument
             retainValidAuthoringState()
@@ -734,6 +748,7 @@ extension NativeRichEditorViewModel {
         isApplyingHistory = true
         title = pendingUpdate?.title ?? snapshot.title ?? title
         document = snapshot.document
+        integratedLocalEditRevision = localEditRevision
         clearAuthoringState()
         isApplyingHistory = false
 

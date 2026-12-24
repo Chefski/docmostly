@@ -85,7 +85,7 @@ extension NativeEditorJSCRDTEngineTests {
           },
           integrateLocalChange(change) {
             if (
-              change.before.document.content[0].content[0].text === "Seed" &&
+              change.before === undefined &&
               change.after.document.content[0].content[0].text === "Edited"
             ) {
               this.localUpdates.push("BAUG");

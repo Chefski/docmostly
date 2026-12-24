@@ -5,32 +5,53 @@ extension NativeEditorMarkdownParser {
     struct DocmostScriptUnderlineHTML {
         var range: Range<String.Index>
         var mark: NativeEditorTextMark
-        var bodyMarkdown: String
+        var bodyRange: Range<String.Index>
     }
 
-    static func nextDocmostScriptUnderlineHTML(in markdown: Substring) -> DocmostScriptUnderlineHTML? {
-        ["u", "sup", "sub"]
-            .compactMap { nextDocmostScriptUnderlineHTML(in: markdown, tagName: $0) }
-            .min { lhs, rhs in lhs.range.lowerBound < rhs.range.lowerBound }
+    /// Finds the formatting tags from left to right, keeping the ones that are still ahead.
+    struct DocmostScriptUnderlineScanner {
+        private static let tagNames = ["u", "sup", "sub", "strong", "b", "em", "i", "s", "strike", "del"]
+        private var results = [ScriptUnderlineSearchResult?](repeating: nil, count: tagNames.count)
+
+        mutating func nextMatch(in remaining: Substring) -> DocmostScriptUnderlineHTML? {
+            for (index, tagName) in Self.tagNames.enumerated() {
+                if let result = results[index], result.openingStart >= remaining.startIndex { continue }
+                results[index] = scriptUnderlineSearch(in: remaining, tagName: tagName)
+            }
+
+            return results
+                .compactMap { $0?.match }
+                .min { lhs, rhs in lhs.range.lowerBound < rhs.range.lowerBound }
+        }
     }
 
-    static func appendScriptUnderline(_ htmlMark: DocmostScriptUnderlineHTML, to result: inout AttributedString) {
+    private struct ScriptUnderlineSearchResult {
+        /// Where the tag that decided the result starts, or the end of the text when there is none left.
+        var openingStart: String.Index
+        var match: DocmostScriptUnderlineHTML?
+    }
+
+    static func appendScriptUnderline(
+        _ htmlMark: DocmostScriptUnderlineHTML,
+        in markdown: Substring,
+        to result: inout AttributedString
+    ) {
         var body = AttributedString("")
         appendMarkdownText(
-            htmlMark.bodyMarkdown,
+            String(markdown[htmlMark.bodyRange]),
             to: &body,
             usesFoundationMarkdownParser: false
         )
-        NativeEditorDocument.apply([htmlMark.mark], to: &body)
+        applyInlineMark(htmlMark.mark, to: &body)
         result += body
     }
 
-    private static func nextDocmostScriptUnderlineHTML(
+    private static func scriptUnderlineSearch(
         in markdown: Substring,
         tagName: String
-    ) -> DocmostScriptUnderlineHTML? {
+    ) -> ScriptUnderlineSearchResult {
         var searchStart = markdown.startIndex
-        let codeSpanRanges = markdownCodeSpanRanges(in: markdown, bodyStart: markdown.startIndex)
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openingRange = nextOpeningScriptUnderlineTag(
@@ -38,28 +59,28 @@ extension NativeEditorMarkdownParser {
                 tagName: tagName,
                 startingAt: searchStart
               ) {
-            guard isInsideMarkdownCodeSpan(openingRange.lowerBound, ranges: codeSpanRanges) == false else {
+            guard codeSpans.isLiteral(at: openingRange.lowerBound) == false else {
                 searchStart = openingRange.upperBound
                 continue
             }
 
-            guard let closeRange = matchingClosingScriptUnderlineTag(
+            var result = ScriptUnderlineSearchResult(openingStart: openingRange.lowerBound)
+            if let closeRange = matchingClosingScriptUnderlineTag(
                 in: markdown,
                 tagName: tagName,
                 startingAt: openingRange.upperBound,
-                codeSpanRanges: codeSpanRanges
-            ) else {
-                return nil
+                codeSpans: &codeSpans
+            ) {
+                result.match = DocmostScriptUnderlineHTML(
+                    range: openingRange.lowerBound..<closeRange.upperBound,
+                    mark: scriptUnderlineMark(for: tagName),
+                    bodyRange: openingRange.upperBound..<closeRange.lowerBound
+                )
             }
-
-            return DocmostScriptUnderlineHTML(
-                range: openingRange.lowerBound..<closeRange.upperBound,
-                mark: scriptUnderlineMark(for: tagName),
-                bodyMarkdown: String(markdown[openingRange.upperBound..<closeRange.lowerBound])
-            )
+            return result
         }
 
-        return nil
+        return ScriptUnderlineSearchResult(openingStart: markdown.endIndex)
     }
 
     private static func nextOpeningScriptUnderlineTag(
@@ -96,14 +117,14 @@ extension NativeEditorMarkdownParser {
         in markdown: Substring,
         tagName: String,
         startingAt bodyStart: String.Index,
-        codeSpanRanges: [Range<String.Index>]
+        codeSpans: inout MarkdownCodeSpans
     ) -> Range<String.Index>? {
         let closingTag = "</\(tagName)>"
         var searchStart = bodyStart
 
         while searchStart < markdown.endIndex,
               let closeRange = markdown[searchStart...].range(of: closingTag, options: .caseInsensitive) {
-            guard isInsideMarkdownCodeSpan(closeRange.lowerBound, ranges: codeSpanRanges) == false else {
+            guard codeSpans.isLiteral(at: closeRange.lowerBound) == false else {
                 searchStart = closeRange.upperBound
                 continue
             }
@@ -120,6 +141,12 @@ extension NativeEditorMarkdownParser {
             .superscript
         case "sub":
             .subscript
+        case "strong", "b":
+            .bold
+        case "em", "i":
+            .italic
+        case "s", "strike", "del":
+            .strikethrough
         default:
             .underline
         }

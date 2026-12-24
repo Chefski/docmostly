@@ -9,6 +9,9 @@ final class FavoritesViewModel {
     private var pages = CursorPageAccumulator<DocmostFavorite>()
     @ObservationIgnored private var loadRequestID: UUID?
     @ObservationIgnored private var paginationGeneration: UInt = 0
+    /// The value of `AppState.favoriteRevision` that the list matches.
+    @ObservationIgnored private var shownRevision: Int?
+    @ObservationIgnored private var revisionOfOwnRemoval: Int?
     var isLoading = false
     var isLoadingNextPage = false
     var mutatingFavoriteIDs: Set<String> = []
@@ -36,15 +39,30 @@ final class FavoritesViewModel {
         }
     }
 
+    /// Loads the list when it appears or when favorites change. The list already shows its own removals, and loading
+    /// again would drop every page after the first.
+    func loadUnlessChangedHere(appState: AppState) async {
+        let isOwnRemoval = revisionOfOwnRemoval == appState.favoriteRevision
+        revisionOfOwnRemoval = nil
+        guard isOwnRemoval == false else { return }
+        await load(appState: appState)
+    }
+
     func load(appState: AppState) async {
-        await load {
+        let revision = appState.favoriteRevision
+        let didLoad = await load {
             try await appState.loadFavorites(limit: Self.pageSize)
+        }
+        if didLoad {
+            shownRevision = revision
         }
     }
 
+    /// Returns whether the list now shows the loaded page.
+    @discardableResult
     func load(
         operation: () async throws -> PaginatedResponse<DocmostFavorite>
-    ) async {
+    ) async -> Bool {
         let requestID = UUID()
         paginationGeneration &+= 1
         isLoadingNextPage = false
@@ -60,12 +78,14 @@ final class FavoritesViewModel {
 
         do {
             let response = try await operation()
-            guard loadRequestID == requestID, Task.isCancelled == false else { return }
+            guard loadRequestID == requestID, Task.isCancelled == false else { return false }
             applyInitialPage(response)
+            return true
         } catch {
-            guard loadRequestID == requestID, Task.isCancelled == false else { return }
-            guard Self.isCancelledLoadError(error) == false else { return }
+            guard loadRequestID == requestID, Task.isCancelled == false else { return false }
+            guard Self.isCancelledLoadError(error) == false else { return false }
             errorMessage = error.localizedDescription
+            return false
         }
     }
 
@@ -100,6 +120,8 @@ final class FavoritesViewModel {
     }
 
     func remove(_ favorite: DocmostFavorite, appState: AppState) async {
+        let wasLoading = isLoading
+        let generation = paginationGeneration
         await remove(favorite) {
             try await appState.removeFavorite(
                 type: favorite.type,
@@ -107,6 +129,13 @@ final class FavoritesViewModel {
                 spaceId: favorite.spaceId,
                 templateId: favorite.templateId
             )
+            // A load that overlapped the removal may have brought the favorite back, and another change to the
+            // favorites is not shown yet. Both still need the reload.
+            guard wasLoading == false,
+                  paginationGeneration == generation,
+                  shownRevision == appState.favoriteRevision - 1 else { return }
+            shownRevision = appState.favoriteRevision
+            revisionOfOwnRemoval = appState.favoriteRevision
         }
     }
 

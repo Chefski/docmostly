@@ -22,13 +22,15 @@ actor DocmostAPIClient {
         self.cookieJar = cookieJar
     }
 
+    /// A client for the same server that sends only `cookies` and leaves the shared cookie jar alone.
+    nonisolated func using(cookies: [StoredHTTPCookie]) -> DocmostAPIClient {
+        DocmostAPIClient(baseURL: baseURL, loader: loader, cookieJar: SessionCookieJar(cookies: cookies))
+    }
+
     func send<T: Decodable & Sendable>(_ endpoint: Endpoint, as type: T.Type = T.self) async throws -> T {
-        let endpointRequest = try endpoint.urlRequest(baseURL: baseURL)
-        let request = await authenticatedRequest(endpointRequest)
-        let (data, response) = try await loader.data(for: request)
-        await ingestCookies(from: response, requestURL: request.url)
-        try validateResponseSize(data)
-        try validate(response: response, data: data)
+        let (data, _) = try await response(to: endpoint.urlRequest(baseURL: baseURL)) { [loader] in
+            try await loader.data(for: $0)
+        }
 
         do {
             let envelope = try DocmostJSONDecoder.decode(APIEnvelope<T>.self, from: data, using: decoder)
@@ -39,25 +41,19 @@ actor DocmostAPIClient {
     }
 
     func sendVoid(_ endpoint: Endpoint) async throws {
-        let endpointRequest = try endpoint.urlRequest(baseURL: baseURL)
-        let request = await authenticatedRequest(endpointRequest)
-        let (data, response) = try await loader.data(for: request)
-        await ingestCookies(from: response, requestURL: request.url)
-        try validateResponseSize(data)
-        try validate(response: response, data: data)
+        _ = try await response(to: endpoint.urlRequest(baseURL: baseURL)) { [loader] in
+            try await loader.data(for: $0)
+        }
     }
 
     func loadImageData(from url: URL) async throws -> Data {
         var request = URLRequest(url: url)
-        request.httpShouldHandleCookies = false
+        request.timeoutInterval = DocmostRequestTimeout.standard
         request.setValue("image/*", forHTTPHeaderField: "Accept")
-        request = await authenticatedRequest(request)
 
-        let (data, response) = try await loader.data(for: request)
-        await ingestCookies(from: response, requestURL: request.url)
-        try validateResponseSize(data)
-        try validate(response: response, data: data)
-        return data
+        return try await response(to: request) { [loader] in
+            try await loader.data(for: $0)
+        }.data
     }
 
     func uploadFile(fileURL: URL, pageId: String, attachmentId: String? = nil) async throws -> DocmostAttachment {
@@ -83,7 +79,7 @@ actor DocmostAPIClient {
 
         var request = URLRequest(url: uploadFileURL)
         request.httpMethod = "POST"
-        request.httpShouldHandleCookies = false
+        request.timeoutInterval = DocmostRequestTimeout.transfer
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(
             "multipart/form-data; boundary=\(multipartBody.boundary)",
@@ -91,11 +87,9 @@ actor DocmostAPIClient {
         )
         request.setValue(multipartBody.contentLength.description, forHTTPHeaderField: "Content-Length")
 
-        request = await authenticatedRequest(request)
-        let (data, response) = try await loader.upload(for: request, fromFile: multipartBody.fileURL)
-        await ingestCookies(from: response, requestURL: request.url)
-        try validateResponseSize(data)
-        try validate(response: response, data: data)
+        let (data, _) = try await response(to: request) { [loader] in
+            try await loader.upload(for: $0, fromFile: multipartBody.fileURL)
+        }
         return try decodeUploadResponse(from: data)
     }
 
@@ -105,26 +99,23 @@ actor DocmostAPIClient {
         includeChildren: Bool = false,
         includeAttachments: Bool = false
     ) async throws -> DocmostPageExportFile {
-        let endpointRequest = try Endpoint.exportPage(
+        let request = try Endpoint.exportPage(
             pageId: pageId,
             format: format,
             includeChildren: includeChildren,
             includeAttachments: includeAttachments
         ).urlRequest(baseURL: baseURL)
-        let request = await authenticatedRequest(endpointRequest)
-        let (data, response) = try await loader.data(for: request, maximumBytes: Self.maximumExportResponseBytes)
-        await ingestCookies(from: response, requestURL: request.url)
-        try validateResponseSize(data, maximumBytes: Self.maximumExportResponseBytes)
-        try validate(response: response, data: data)
-
-        let httpResponse = response as? HTTPURLResponse
+        let maximumBytes = Self.maximumExportResponseBytes
+        let (data, httpResponse) = try await response(to: request, maximumBytes: maximumBytes) { [loader] in
+            try await loader.data(for: $0, maximumBytes: maximumBytes)
+        }
         return DocmostPageExportFile(
             data: data,
             fileName: Self.exportFileName(
-                from: httpResponse?.value(forHTTPHeaderField: "Content-Disposition"),
+                from: httpResponse.value(forHTTPHeaderField: "Content-Disposition"),
                 fallbackExtension: format.defaultFilenameExtension
             ),
-            mimeType: httpResponse?.value(forHTTPHeaderField: "Content-Type")
+            mimeType: httpResponse.value(forHTTPHeaderField: "Content-Type")
         )
     }
 
@@ -146,7 +137,7 @@ actor DocmostAPIClient {
 
         var request = URLRequest(url: importPageURL)
         request.httpMethod = "POST"
-        request.httpShouldHandleCookies = false
+        request.timeoutInterval = DocmostRequestTimeout.transfer
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(
             "multipart/form-data; boundary=\(multipartBody.boundary)",
@@ -154,58 +145,39 @@ actor DocmostAPIClient {
         )
         request.setValue(multipartBody.contentLength.description, forHTTPHeaderField: "Content-Length")
 
-        request = await authenticatedRequest(request)
-        let (data, response) = try await loader.upload(for: request, fromFile: multipartBody.fileURL)
-        await ingestCookies(from: response, requestURL: request.url)
-        try validateResponseSize(data)
-        try validate(response: response, data: data)
+        let (data, _) = try await response(to: request) { [loader] in
+            try await loader.upload(for: $0, fromFile: multipartBody.fileURL)
+        }
         return try decodeImportResponse(from: data)
     }
 
-    private func authenticatedRequest(_ request: URLRequest) async -> URLRequest {
+    /// Runs `load` with the session's cookies attached and returns its response if the server accepted it.
+    private func response(
+        to request: URLRequest,
+        maximumBytes: Int = DocmostAPIClient.maximumResponseBytes,
+        load: @Sendable (URLRequest) async throws -> (Data, URLResponse)
+    ) async throws -> (data: Data, response: HTTPURLResponse) {
         var request = request
         request.httpShouldHandleCookies = false
-        guard
-            let cookieJar,
-            let url = request.url,
-            let cookieHeader = await cookieJar.cookieHeader(for: url)
-        else {
-            return request
+        let cookieGeneration = await cookieJar?.generation
+        if let url = request.url, let cookieHeader = await cookieJar?.cookieHeader(for: url) {
+            request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
         }
-        request.setValue(cookieHeader, forHTTPHeaderField: "Cookie")
-        return request
-    }
 
-    private func ingestCookies(from response: URLResponse, requestURL: URL?) async {
-        guard
-            let cookieJar,
-            let requestURL,
-            let httpResponse = response as? HTTPURLResponse
-        else {
-            return
-        }
-        await cookieJar.ingestCookies(from: httpResponse, requestURL: requestURL)
-    }
-
-    private func validate(response: URLResponse, data: Data) throws {
+        let (data, response) = try await load(request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw APIError.invalidResponse
         }
-
-        guard 200..<300 ~= httpResponse.statusCode else {
-            let message = decodeErrorMessage(from: data)
-            throw APIError.httpStatus(httpResponse.statusCode, message)
+        if let url = request.url {
+            await cookieJar?.ingestCookies(from: httpResponse, requestURL: url, generation: cookieGeneration)
         }
-    }
-
-    private func validateResponseSize(_ data: Data) throws {
-        try validateResponseSize(data, maximumBytes: Self.maximumResponseBytes)
-    }
-
-    private func validateResponseSize(_ data: Data, maximumBytes: Int) throws {
         guard data.count <= maximumBytes else {
             throw APIError.responseTooLarge
         }
+        guard 200..<300 ~= httpResponse.statusCode else {
+            throw APIError.httpStatus(httpResponse.statusCode, decodeErrorMessage(from: data))
+        }
+        return (data, httpResponse)
     }
 
     private func decodeErrorMessage(from data: Data) -> String? {

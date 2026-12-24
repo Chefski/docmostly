@@ -9,6 +9,8 @@ struct PageHistoryListView: View {
         List(selection: selectedVersionBinding) {
             if viewModel.versions.isEmpty && viewModel.isLoadingList {
                 ProgressView("Loading versions")
+            } else if viewModel.versions.isEmpty, let errorMessage = viewModel.listErrorMessage {
+                ErrorStateView(title: "History unavailable", message: errorMessage, retry: loadNextPage)
             } else if viewModel.versions.isEmpty {
                 ContentUnavailableView(
                     "No page history saved yet",
@@ -27,8 +29,20 @@ struct PageHistoryListView: View {
 
                 if viewModel.isLoadingList {
                     ProgressView()
+                } else if let errorMessage = viewModel.listErrorMessage {
+                    ErrorStateView(
+                        title: "Older versions unavailable",
+                        message: errorMessage,
+                        retry: loadNextPage
+                    )
                 }
             }
+        }
+    }
+
+    private func loadNextPage() {
+        Task {
+            await viewModel.loadNextPage(pageID: pageID, appState: appState)
         }
     }
 

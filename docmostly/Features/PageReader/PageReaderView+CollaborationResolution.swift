@@ -38,7 +38,7 @@ extension PageReaderView {
             appState.scheduleOfflineQueueReconciliation()
         }
 
-        autosaveInlineEdits(reloadCompanions: false)
+        autosaveInlineEdits()
         let didFinishPersistence = await editorViewModel.autosaveCoordinator
             .waitForCurrentPersistence(timeout: .seconds(15))
         guard didFinishPersistence, editorViewModel.hasDurablyPersistedLocalCRDTDraft else {

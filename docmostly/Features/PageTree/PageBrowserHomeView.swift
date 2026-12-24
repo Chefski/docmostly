@@ -48,10 +48,14 @@ struct PageBrowserHomeView: View {
         .task(id: pageBrowserTaskKey) {
             await viewModel.load(space: space, provider: appState)
         }
+        .task(id: appState.pageEditRevision) {
+            await viewModel.reloadAfterEdits(provider: appState) {
+                await viewModel.load(space: space, provider: appState)
+            }
+        }
         .refreshable {
             await viewModel.load(space: space, provider: appState)
         }
-        .pageOpenDestination()
     }
 
     private var pageBrowserTaskKey: PageBrowserTaskKey {
@@ -59,8 +63,7 @@ struct PageBrowserHomeView: View {
             spaceID: space.id,
             scope: viewModel.selectedScope,
             pageDiscoveryRevision: appState.pageDiscoveryRevision,
-            favoriteRevision: appState.favoriteRevision,
-            initializedSpaceID: nil
+            favoriteRevision: appState.favoriteRevision
         )
     }
 }

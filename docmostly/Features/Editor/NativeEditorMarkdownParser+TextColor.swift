@@ -19,11 +19,11 @@ extension NativeEditorMarkdownParser {
 
     static func nextDocmostTextColorHTML(in markdown: Substring) -> DocmostTextColorHTML? {
         var searchStart = markdown.startIndex
-        let codeSpanRanges = markdownCodeSpanRanges(in: markdown, bodyStart: markdown.startIndex)
+        var codeSpans = MarkdownCodeSpans(in: markdown, startingAt: markdown.startIndex)
 
         while searchStart < markdown.endIndex,
               let openRange = markdown[searchStart...].range(of: "<span", options: .caseInsensitive) {
-            guard isInsideMarkdownCodeSpan(openRange.lowerBound, ranges: codeSpanRanges) == false else {
+            guard codeSpans.isLiteral(at: openRange.lowerBound) == false else {
                 searchStart = openRange.upperBound
                 continue
             }
@@ -70,7 +70,7 @@ extension NativeEditorMarkdownParser {
         result += coloredBody
     }
 
-    private static func applyTextColor(_ color: String, to text: inout AttributedString) {
+    static func applyTextColor(_ color: String, to text: inout AttributedString) {
         let ranges = text.runs.map(\.range)
         for range in ranges {
             guard text[range][NativeEditorTextColorAttribute.self] == nil else { continue }
@@ -82,7 +82,7 @@ extension NativeEditorMarkdownParser {
         }
     }
 
-    private static func textColor(from attrs: [String: String]) -> String? {
+    static func textColor(from attrs: [String: String]) -> String? {
         guard let style = attrs["style"] else { return nil }
 
         return style

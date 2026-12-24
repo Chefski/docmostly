@@ -3,6 +3,7 @@ import Testing
 @testable import docmostly
 
 @MainActor
+@Suite(.timeLimit(.minutes(5)))
 struct FavoritesViewModelTests {
     @Test func urlSessionCancellationDoesNotBecomeLoadError() async {
         let viewModel = FavoritesViewModel()
@@ -27,13 +28,11 @@ struct FavoritesViewModelTests {
         let firstLoad = Task {
             await viewModel.load(operation: loader.load)
         }
-        while loader.requestCount == 0 {
-            await Task.yield()
-        }
+        await loader.requests.wait()
 
         await viewModel.load(operation: loader.load)
         loader.finishFirstLoad()
-        await firstLoad.value
+        _ = await firstLoad.value
 
         #expect(viewModel.favorites.map(\.id) == [replacement.id])
         #expect(viewModel.errorMessage == nil)
@@ -62,9 +61,7 @@ struct FavoritesViewModelTests {
         let nextPageTask = Task {
             await viewModel.loadNextPage(operation: nextPageLoader.load)
         }
-        while nextPageLoader.hasStarted == false {
-            await Task.yield()
-        }
+        await nextPageLoader.requests.wait()
 
         await viewModel.load {
             response(items: [replacement])
@@ -91,6 +88,48 @@ struct FavoritesViewModelTests {
         #expect(viewModel.errorMessage != nil)
     }
 
+    @Test func removingAFavoriteKeepsTheLoadedPages() async throws {
+        let harness = try await favoritesHarness()
+        let viewModel = try await twoLoadedPages(harness: harness)
+
+        await viewModel.remove(viewModel.favorites[0], appState: harness.appState)
+        await viewModel.loadUnlessChangedHere(appState: harness.appState)
+        #expect(viewModel.favorites.map(\.id) == ["b", "c"])
+
+        // Only that one load is skipped.
+        await viewModel.loadUnlessChangedHere(appState: harness.appState)
+        #expect(viewModel.favorites.map(\.id) == ["a", "b"])
+    }
+
+    @Test func changeFromAnotherScreenStillReloadsAfterARemoval() async throws {
+        let harness = try await favoritesHarness()
+        let viewModel = try await twoLoadedPages(harness: harness)
+
+        try await harness.appState.addFavorite(type: .page, pageId: "page-9")
+        await viewModel.remove(viewModel.favorites[0], appState: harness.appState)
+        await viewModel.loadUnlessChangedHere(appState: harness.appState)
+
+        #expect(viewModel.favorites.map(\.id) == ["a", "b"])
+    }
+
+    @Test func loadThatOverlapsARemovalIsRepeated() async throws {
+        let gate = RequestGate()
+        let harness = try await favoritesHarness(holdingRemovalsAt: gate)
+        let viewModel = try await twoLoadedPages(harness: harness)
+
+        let removal = Task {
+            await viewModel.remove(viewModel.favorites[0], appState: harness.appState)
+        }
+        await gate.waitForArrivals()
+        await viewModel.load(appState: harness.appState)
+        await gate.open()
+        await removal.value
+        let previousRequestCount = await harness.loader.requests.count
+        await viewModel.loadUnlessChangedHere(appState: harness.appState)
+
+        #expect(await harness.loader.requests.count == previousRequestCount + 1)
+    }
+
     @Test func sectionsRepresentSpacesPagesAndTemplatesWithoutDroppingTypes() {
         let zulu = spaceFavorite(id: "favorite-zulu", name: "Zulu")
         let alpha = spaceFavorite(id: "favorite-alpha", name: "Alpha")
@@ -104,6 +143,32 @@ struct FavoritesViewModelTests {
         #expect(PageOpenTarget(favorite: page)?.slugId == "roadmap")
         #expect(zulu.targetID == "space-1")
         #expect(template.title == "Planning Template")
+    }
+
+    /// Serves favorites a and b on the first page and c on the second, whatever has been removed.
+    private func favoritesHarness(holdingRemovalsAt gate: RequestGate? = nil) async throws -> SessionTestHarness {
+        let harness = SessionTestHarness { request in
+            if request.path.hasSuffix("favorites/remove") {
+                await gate?.pass()
+            }
+            guard request.path.hasSuffix("/favorites") else { return .empty }
+            let favorite = { (id: String) in
+                #"{"id":"\#(id)","userId":"user-1","pageId":"page-\#(id)","type":"page","workspaceId":"workspace-1"}"#
+            }
+            return request.parameters["cursor"] == nil
+                ? .list([favorite("a"), favorite("b")], nextCursor: "2")
+                : .list([favorite("c")])
+        }
+        try await harness.signIn()
+        return harness
+    }
+
+    private func twoLoadedPages(harness: SessionTestHarness) async throws -> FavoritesViewModel {
+        let viewModel = FavoritesViewModel()
+        await viewModel.loadUnlessChangedHere(appState: harness.appState)
+        await viewModel.loadNextPage(appState: harness.appState)
+        try #require(viewModel.favorites.map(\.id) == ["a", "b", "c"])
+        return viewModel
     }
 
     private func response(
@@ -187,7 +252,7 @@ struct FavoritesViewModelTests {
 private final class FavoritesNextPageLoadStub {
     private let response: PaginatedResponse<DocmostFavorite>
     private var continuation: CheckedContinuation<PaginatedResponse<DocmostFavorite>, Never>?
-    private(set) var hasStarted = false
+    let requests = EventCounter()
 
     init(response: PaginatedResponse<DocmostFavorite>) {
         self.response = response
@@ -195,7 +260,7 @@ private final class FavoritesNextPageLoadStub {
 
     func load(cursor: String) async -> PaginatedResponse<DocmostFavorite> {
         _ = cursor
-        hasStarted = true
+        requests.increment()
         return await withCheckedContinuation { continuation in
             self.continuation = continuation
         }
@@ -212,7 +277,7 @@ private final class FavoritesLoadStub {
     private let firstResponse: PaginatedResponse<DocmostFavorite>
     private let replacementResponse: PaginatedResponse<DocmostFavorite>
     private var firstContinuation: CheckedContinuation<PaginatedResponse<DocmostFavorite>, Never>?
-    private(set) var requestCount = 0
+    let requests = EventCounter()
 
     init(
         firstResponse: PaginatedResponse<DocmostFavorite>,
@@ -223,8 +288,8 @@ private final class FavoritesLoadStub {
     }
 
     func load() async -> PaginatedResponse<DocmostFavorite> {
-        requestCount += 1
-        guard requestCount == 1 else { return replacementResponse }
+        requests.increment()
+        guard requests.count == 1 else { return replacementResponse }
 
         return await withCheckedContinuation { continuation in
             firstContinuation = continuation

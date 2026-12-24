@@ -4,9 +4,13 @@ import UniformTypeIdentifiers
 struct PageReaderView: View {
     #if os(macOS)
     @Environment(\.openWindow) var openWindow
-    #endif
-    @Environment(AppState.self) var appState
     @Environment(\.dismiss) var dismiss
+    #endif
+    #if os(iOS)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
+    @Environment(\.placesToolbarOnSide) var placesToolbarOnSide
+    @Environment(AppState.self) var appState
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.accessibilityReduceMotion) var accessibilityReduceMotion
     @State var viewModel = PageReaderViewModel()
@@ -44,6 +48,7 @@ struct PageReaderView: View {
     @State var usesFullWidth = false
     @State var showsEditorToolbar = true
     @State var realtimePageID: String?
+    @State var loadAttempt = 0
     @FocusState var editorFocusedField: NativeEditorFocus?
 
     let pageID: String
@@ -116,7 +121,8 @@ struct PageReaderView: View {
         }
         .scrollPosition($scrollPosition)
         #if os(iOS)
-        .safeAreaPadding(.bottom, 72)
+        // In landscape the keyboard and toolbar leave too little height to give any away.
+        .safeAreaPadding(.bottom, verticalSizeClass == .compact ? 0 : 72)
         #endif
         .navigationTitle(navigationChromeTitle)
         #if os(iOS)
@@ -151,7 +157,7 @@ struct PageReaderView: View {
                     ) {
                         editorFocusedField = nil
                         editorViewModel.clearFocus()
-                        autosaveInlineEdits()
+                        autosaveInlineEdits(reloadsCompanions: true)
                     }
                 }
             }
@@ -269,7 +275,6 @@ struct PageReaderView: View {
                     spaceSharingDisabled: spaceSharingDisabled,
                     publicShareURL: publicShareURL,
                     serverURLString: appState.serverURLString,
-                    tableOfContentsItems: tableOfContentsItems,
                     selectHeading: selectHeading,
                     focusedCommentID: focusedCommentID,
                     focusInlineComment: focusInlineComment,
@@ -302,7 +307,6 @@ struct PageReaderView: View {
                         spaceSharingDisabled: spaceSharingDisabled,
                         publicShareURL: publicShareURL,
                         serverURLString: appState.serverURLString,
-                        tableOfContentsItems: tableOfContentsItems,
                         selectHeading: selectHeading,
                         focusedCommentID: focusedCommentID,
                         focusInlineComment: focusInlineComment,
@@ -327,10 +331,11 @@ struct PageReaderView: View {
                     }
                 }
                 .presentationDetents(panel == .details ? [.large] : [.medium, .large])
+                .presentedBesidePage()
             }
         }
         #endif
-        .task(id: pageID) {
+        .task(id: PageReaderPageLoad.TaskKey(pageID: pageID, attempt: loadAttempt)) {
             applyPagePreferences()
             await loadNativePage()
             focusRequestedCommentIfAvailable()
@@ -362,9 +367,11 @@ struct PageReaderView: View {
         .onChange(of: appState.currentUser?.user.settings?.preferences) { _, preferences in
             applyLayoutPreferences(preferences)
         }
-        .onChange(of: editorViewModel?.localEditRevision) { oldRevision, newRevision in
-            guard let oldRevision, let newRevision, oldRevision != newRevision else { return }
-            scheduleInlineAutosave()
+        .background {
+            if let editorViewModel {
+                PageReaderAutosaveTrigger(editorViewModel: editorViewModel, schedule: scheduleInlineAutosave)
+                    .id(ObjectIdentifier(editorViewModel))
+            }
         }
         .onChange(of: isShowingInlineCommentComposer) { _, isShowing in
             if isShowing == false {
@@ -377,17 +384,17 @@ struct PageReaderView: View {
             if mode == .read {
                 editorFocusedField = nil
                 editorViewModel?.clearFocus()
-                autosaveInlineEdits()
+                autosaveInlineEdits(reloadsCompanions: true)
             }
         }
         .onChange(of: scenePhase) { oldPhase, newPhase in
             if oldPhase == .active, newPhase != .active {
-                autosaveInlineEdits(reloadCompanions: false)
+                autosaveInlineEdits()
             }
         }
         .onChange(of: editorViewModel?.canEdit) { _, canEdit in
             if canEdit == false {
-                autosaveInlineEdits(reloadCompanions: false)
+                autosaveInlineEdits()
                 readerMode = .read
             }
         }

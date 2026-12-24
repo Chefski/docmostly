@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WorkspaceMembersSettingsView: View {
     @Environment(AppState.self) private var appState
+    @Environment(\.placesToolbarOnSide) private var placesToolbarOnSide
     @Bindable var viewModel: SettingsManagementViewModel
     @State private var searchText = ""
     @State private var memberToRemove: DocmostUser?
@@ -12,6 +13,8 @@ struct WorkspaceMembersSettingsView: View {
 
     var body: some View {
         List {
+            SettingsMessagesView(errorMessage: viewModel.errorMessage, statusMessage: viewModel.statusMessage)
+
             if viewModel.isLoading {
                 ProgressView("Loading members")
             }
@@ -21,6 +24,7 @@ struct WorkspaceMembersSettingsView: View {
                     WorkspaceMemberRowView(
                         member: member,
                         canManage: viewModel.canManageWorkspace,
+                        isBusy: viewModel.isBusy,
                         roles: SettingsRoleOption.assignableWorkspaceRoles(isOwner: viewModel.currentUserIsOwner),
                         changeRole: changeRole,
                         activate: activate,
@@ -29,7 +33,7 @@ struct WorkspaceMembersSettingsView: View {
                     )
                 }
 
-                if viewModel.workspaceMembers.isEmpty, viewModel.isLoading == false {
+                if viewModel.workspaceMembers.isEmpty, viewModel.isLoading == false, viewModel.errorMessage == nil {
                     ContentUnavailableView("No Members", systemImage: "person.2")
                 }
             }
@@ -39,39 +43,32 @@ struct WorkspaceMembersSettingsView: View {
                     WorkspaceInvitationRowView(
                         invitation: invitation,
                         canManage: viewModel.canManageWorkspace,
+                        isBusy: viewModel.isBusy,
                         resend: resendInvitation,
                         revoke: confirmRevoke
                     )
                 }
 
-                if viewModel.workspaceInvitations.isEmpty, viewModel.isLoading == false {
+                if viewModel.workspaceInvitations.isEmpty, viewModel.isLoading == false, viewModel.errorMessage == nil {
                     ContentUnavailableView("No Pending Invitations", systemImage: "envelope")
                 }
-            }
-
-            if let message = viewModel.errorMessage {
-                SettingsStatusMessageView(message: message, isError: true)
-            } else if let message = viewModel.statusMessage {
-                SettingsStatusMessageView(message: message, isError: false)
             }
         }
         .navigationTitle("Members")
         .searchable(text: $searchText, prompt: "Search members")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu("Member Actions", systemImage: "ellipsis.circle") {
-                    Button("Invite People", systemImage: "envelope.badge") {
-                        showInviteSheet()
-                    }
-                    .disabled(viewModel.canManageWorkspace == false)
-
-                    Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
-                        .disabled(viewModel.isLoading)
+            ScreenActionsToolbarContent("Member Actions", isOnSide: placesToolbarOnSide) {
+                Button("Invite People", systemImage: "envelope.badge") {
+                    showInviteSheet()
                 }
+                .disabled(viewModel.canManageWorkspace == false)
+
+                Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+                    .disabled(viewModel.isBusy)
             }
         }
         .task {
-            await loadMembersAndInvitations()
+            await viewModel.loadMembersAndInvitations(appState: appState)
         }
         .sheet(isPresented: $isShowingInviteSheet) {
             WorkspaceInviteSheet(viewModel: viewModel)
@@ -88,13 +85,8 @@ struct WorkspaceMembersSettingsView: View {
 
     private func refresh() {
         Task {
-            await loadMembersAndInvitations()
+            await viewModel.loadMembersAndInvitations(appState: appState)
         }
-    }
-
-    private func loadMembersAndInvitations() async {
-        await viewModel.loadWorkspaceMembers(appState: appState)
-        await viewModel.loadWorkspaceInvitations(appState: appState)
     }
 
     private func showInviteSheet() {

@@ -115,7 +115,7 @@ struct NativeEditorCalloutBlockView: View {
                 .stroke(presentation.tint.opacity(0.28), lineWidth: 1)
         }
         .glassEffect(.regular.tint(presentation.tint.opacity(0.16)), in: .rect(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(presentation.title) callout")
     }
 }
@@ -226,6 +226,7 @@ struct NativeEditorColumnsBlockView: View {
     var presenceProjection: NativeEditorRemotePresenceProjection?
     var parentPresenceScope: [NativeEditorRemotePresenceScope] = []
     var presenceBlockIndex: Int?
+    @State private var widthEdit = NativeEditorColumnWidthEdit()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -247,8 +248,13 @@ struct NativeEditorColumnsBlockView: View {
             }
 
             if let actions {
-                NativeEditorColumnsEditor(blockID: blockID, columns: columns, actions: actions)
-                    .padding(.top, 2)
+                NativeEditorColumnsEditor(
+                    blockID: blockID,
+                    columns: columns,
+                    widthEdit: $widthEdit,
+                    actions: actions
+                )
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -262,7 +268,7 @@ private extension NativeEditorColumnsBlockView {
     var columnWeights: [Double] {
         NativeEditorColumnsLayoutPolicy.weights(
             layout: columns.layout,
-            explicitWidths: columns.normalizedColumnWidths,
+            explicitWidths: widthEdit.applied(to: columns.normalizedColumnWidths),
             count: columnNodes.count
         )
     }
@@ -386,6 +392,8 @@ struct NativeEditorMathBlockView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 4)
             .frame(maxWidth: .infinity)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Math equation \(math.text)")
 
             if let actions {
                 NativeEditorMathBlockEditor(blockID: blockID, math: math, actions: actions)
@@ -393,8 +401,7 @@ struct NativeEditorMathBlockView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Math equation \(math.text)")
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -403,7 +410,7 @@ private struct NativeEditorEquationText: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 1) {
-            ForEach(NativeEditorEquationPiece.pieces(from: expression)) { piece in
+            ForEach(NativeEditorEquationPiece.pieces(from: expression).enumerated(), id: \.offset) { _, piece in
                 Text(piece.text)
                     .font(piece.kind == .main ? .title3 : .caption)
                     .fontDesign(.serif)
@@ -414,7 +421,7 @@ private struct NativeEditorEquationText: View {
     }
 }
 
-private struct NativeEditorEquationPiece: Identifiable {
+private struct NativeEditorEquationPiece {
     enum Kind {
         case main
         case superscript
@@ -432,7 +439,6 @@ private struct NativeEditorEquationPiece: Identifiable {
         }
     }
 
-    let id = UUID()
     let text: String
     let kind: Kind
 

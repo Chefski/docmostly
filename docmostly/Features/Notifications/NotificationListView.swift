@@ -4,8 +4,8 @@ struct NotificationListView: View {
     @Environment(AppState.self) private var appState
     @Environment(NotificationStore.self) private var notificationStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.placesToolbarOnSide) private var placesToolbarOnSide
     @State private var viewModel = NotificationListViewModel()
-    @State private var selectedPageTarget: PageOpenTarget?
 
     var body: some View {
         List {
@@ -35,8 +35,7 @@ struct NotificationListView: View {
                             NotificationListRow(
                                 notification: notification,
                                 isUnread: viewModel.isUnread(notification),
-                                markRead: { markRead(notification) },
-                                openPage: { selectedPageTarget = $0 }
+                                markRead: { markRead(notification) }
                             )
                         }
                     }
@@ -46,8 +45,13 @@ struct NotificationListView: View {
             if viewModel.hasNextPage {
                 NotificationPaginationView(
                     isLoading: viewModel.isLoadingNextPage,
+                    isListLoading: viewModel.isLoading,
+                    loadsAutomatically: viewModel.loadsNextPageAutomatically(
+                        unreadCount: notificationStore.unreadCount
+                    ),
                     errorMessage: viewModel.nextPageErrorMessage,
-                    loadNextPage: loadNextPage
+                    loadNextPage: loadNextPage,
+                    loadOlder: loadOlder
                 )
             }
 
@@ -59,43 +63,45 @@ struct NotificationListView: View {
         }
         .navigationTitle("Notifications")
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Menu("Notification Actions", systemImage: "ellipsis.circle") {
-                    Button("Mark All as Read", systemImage: "checkmark.circle") {
-                        Task {
-                            await viewModel.markAllRead(appState: appState, store: notificationStore)
-                        }
+            ScreenActionsToolbarContent("Notification Actions", isOnSide: placesToolbarOnSide) {
+                Button("Mark All as Read", systemImage: "checkmark.circle") {
+                    Task {
+                        await viewModel.markAllRead(appState: appState, store: notificationStore)
                     }
-                    .disabled(notificationStore.unreadCount == 0 || viewModel.isMarkingAllRead)
-
-                    Button("Refresh", systemImage: "arrow.clockwise", action: retry)
                 }
+                .disabled(notificationStore.unreadCount == 0 || viewModel.isMarkingAllRead)
+
+                Button("Refresh", systemImage: "arrow.clockwise", action: retry)
             }
         }
-        .task(id: viewModel.selectedType) {
-            await viewModel.load(appState: appState, store: notificationStore)
+        .task {
+            await notificationStore.refreshUnreadCount(appState: appState)
         }
-        .task(id: notificationStore.contentRevision) {
-            guard notificationStore.contentRevision > 0 else { return }
-            await viewModel.load(appState: appState, store: notificationStore)
+        .task(id: loadKey) {
+            await viewModel.load(appState: appState)
         }
         .onChange(of: scenePhase) { _, newPhase in
+            // MainShellView refreshes the unread count.
             guard newPhase == .active else { return }
-            retry()
+            Task {
+                await viewModel.load(appState: appState)
+            }
         }
         .refreshable {
-            await viewModel.load(appState: appState, store: notificationStore)
+            await viewModel.refresh(appState: appState, store: notificationStore)
         }
-        #if os(iOS)
-        .navigationDestination(item: $selectedPageTarget) { target in
-            PageOpenDestinationView(target: target)
-        }
-        #endif
+    }
+
+    private var loadKey: NotificationListLoadKey {
+        NotificationListLoadKey(
+            type: viewModel.selectedType,
+            contentRevision: notificationStore.contentRevision
+        )
     }
 
     private var emptyDescription: String {
         if viewModel.selectedFilter == .unread {
-            return viewModel.hasNextPage
+            return viewModel.hasNextPage && notificationStore.unreadCount > 0
                 ? "Load more to continue checking older notifications."
                 : "You’re all caught up."
         }
@@ -104,13 +110,19 @@ struct NotificationListView: View {
 
     private func retry() {
         Task {
-            await viewModel.load(appState: appState, store: notificationStore)
+            await viewModel.refresh(appState: appState, store: notificationStore)
         }
     }
 
     private func loadNextPage() {
         Task {
             await viewModel.loadNextPage(appState: appState)
+        }
+    }
+
+    private func loadOlder() {
+        Task {
+            await viewModel.loadOlder(appState: appState)
         }
     }
 

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PageTreeView: View {
     @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
+    @Environment(\.placesToolbarOnSide) private var placesToolbarOnSide
     @Environment(AppState.self) private var appState
     @State private var viewModel = PageTreeViewModel()
     @State private var browserViewModel = PageBrowserViewModel()
@@ -11,7 +12,6 @@ struct PageTreeView: View {
     @State private var moveRequest: PageTreeNode?
     @State private var copyRequest: PageTreeNode?
     @State private var isShowingTrash = false
-    @State private var initializedBrowserSpaceID: String?
     @State private var navigationState = PageTreeNavigationState()
 
     let space: DocmostSpace
@@ -30,7 +30,7 @@ struct PageTreeView: View {
             } else {
                 RecentPagesRailView(
                     items: browserViewModel.items,
-                    isLoading: browserViewModel.isLoading || initializedBrowserSpaceID != space.id,
+                    isLoading: browserViewModel.isLoading || browserViewModel.hasStartedLoading == false,
                     errorMessage: browserViewModel.errorMessage,
                     isOffline: appState.isOffline
                 )
@@ -54,7 +54,7 @@ struct PageTreeView: View {
                             node: visibleNode.node,
                             depth: visibleNode.depth,
                             isExpanded: visibleNode.isExpanded,
-                            isSelected: appState.selectedPageID == visibleNode.node.slugId,
+                            isSelected: appState.visiblePageID == visibleNode.node.slugId,
                             toggle: toggleNode,
                             openInDetailColumn: openInDetailColumn,
                             openInNewWindow: nil,
@@ -82,26 +82,32 @@ struct PageTreeView: View {
         }
         .environment(\.defaultMinListRowHeight, PageTreeSidebarMetrics.rowHeight)
         .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                if viewModel.isPerformingAction || viewModel.isPerformingSpaceAction {
+            if viewModel.isPerformingAction || viewModel.isPerformingSpaceAction {
+                ToolbarItem(placement: .primaryAction) {
                     ProgressView()
                 }
+                .movesToSide()
+            }
 
-                PageTreeSpaceActionsMenu(
+            ScreenActionsToolbarContent("Space Actions", systemImage: "ellipsis", isOnSide: placesToolbarOnSide) {
+                PageTreeSpaceActions(
                     space: space,
                     viewModel: viewModel,
                     showTrash: showTrash,
                     showSpaceSettings: showSpaceSettings
                 )
-                #if !os(iOS)
-                Button("New Page", systemImage: "plus", action: beginCreateRoot)
-                #endif
             }
+
             #if os(iOS)
             DefaultToolbarItem(kind: .search, placement: .bottomBar)
             ToolbarSpacer(.fixed, placement: .bottomBar)
             ToolbarItem(placement: .bottomBar) {
                 Button("New Page", systemImage: "square.and.pencil", action: beginCreateRoot)
+            }
+            .staysVisibleLongest()
+            #else
+            ToolbarItem(placement: .primaryAction) {
+                Button("New Page", systemImage: "plus", action: beginCreateRoot)
             }
             #endif
         }
@@ -117,18 +123,19 @@ struct PageTreeView: View {
             await refreshPages()
         }
         .task(id: space.id) {
-            await loadInitialSpaceState()
+            await refreshTreeState()
         }
         .task(id: pageBrowserTaskKey) {
-            guard initializedBrowserSpaceID == space.id else { return }
             await refreshBrowser()
+        }
+        .task(id: appState.pageEditRevision) {
+            await browserViewModel.reloadAfterEdits(provider: appState, reload: refreshBrowser)
+        }
+        .onChange(of: appState.pageChangeLog.revision) {
+            viewModel.applyPageChanges(from: appState)
         }
         .task(id: searchTaskKey) {
             await searchViewModel.search(provider: searchProvider, debounce: .milliseconds(300))
-        }
-        .pageOpenDestination()
-        .navigationDestination(for: PageTreeNode.self) { node in
-            PageReaderDestinationView(pageID: node.slugId)
         }
         .navigationDestination(item: $navigationState.spaceSettingsSpaceID) { spaceID in
             SpaceSettingsDestinationView(spaceID: spaceID)
@@ -145,9 +152,6 @@ struct PageTreeView: View {
                 spaces: appState.spaces
             ) { targetSpaceId in
                 let success = await viewModel.movePageToSpace(node, targetSpaceId: targetSpaceId, appState: appState)
-                if success {
-                    await browserViewModel.load(space: space, provider: appState)
-                }
                 return success ? nil : viewModel.errorMessage ?? "Could not move this page."
             }
         }
@@ -158,9 +162,6 @@ struct PageTreeView: View {
                 spaces: appState.spaces
             ) { targetSpaceId in
                 let success = await viewModel.duplicatePage(node, targetSpaceId: targetSpaceId, appState: appState)
-                if success {
-                    await browserViewModel.load(space: space, provider: appState)
-                }
                 return success ? nil : viewModel.errorMessage ?? "Could not duplicate this page."
             }
         }
@@ -174,8 +175,7 @@ struct PageTreeView: View {
             spaceID: space.id,
             scope: browserViewModel.selectedScope,
             pageDiscoveryRevision: appState.pageDiscoveryRevision,
-            favoriteRevision: appState.favoriteRevision,
-            initializedSpaceID: initializedBrowserSpaceID
+            favoriteRevision: appState.favoriteRevision
         )
     }
 
@@ -210,7 +210,6 @@ struct PageTreeView: View {
     private func deletePage(_ node: PageTreeNode) {
         Task {
             await viewModel.deletePage(node, appState: appState)
-            await browserViewModel.load(space: space, provider: appState)
         }
     }
 
@@ -230,7 +229,6 @@ struct PageTreeView: View {
     private func movePage(sourceID: String, operation: PageTreeDropOperation) {
         Task {
             await viewModel.movePage(sourceID: sourceID, operation: operation, appState: appState)
-            await browserViewModel.load(space: space, provider: appState)
         }
     }
 
@@ -241,9 +239,6 @@ struct PageTreeView: View {
             spaceId: space.id,
             appState: appState
         )
-        if page != nil {
-            await browserViewModel.load(space: space, provider: appState)
-        }
         return page == nil ? viewModel.errorMessage ?? "Could not create this page." : nil
     }
 
@@ -260,16 +255,6 @@ struct PageTreeView: View {
         async let loadTreeState: Void = refreshTreeState()
         await loadBrowser
         await loadTreeState
-    }
-
-    private func loadInitialSpaceState() async {
-        initializedBrowserSpaceID = nil
-        await viewModel.loadRoot(spaceId: space.id, appState: appState)
-        guard Task.isCancelled == false else { return }
-
-        initializedBrowserSpaceID = space.id
-
-        await viewModel.loadSpaceActionState(spaceId: space.id, appState: appState)
     }
 
     private func refreshBrowser() async {

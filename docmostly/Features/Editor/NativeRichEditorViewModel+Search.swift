@@ -3,7 +3,10 @@ import SwiftUI
 
 extension NativeRichEditorViewModel {
     func refreshSearchMatches() {
-        searchMatches = NativeEditorSearch.findMatches(in: document.blocks, query: searchQuery)
+        let matches = NativeEditorSearch.findMatches(in: document.blocks, query: searchQuery)
+        if searchMatches != matches {
+            searchMatches = matches
+        }
 
         guard currentSearchMatchIndex >= searchMatches.count else { return }
         currentSearchMatchIndex = searchMatches.isEmpty ? 0 : searchMatches.count - 1
@@ -29,18 +32,16 @@ extension NativeRichEditorViewModel {
         let match = matches[min(currentSearchMatchIndex, matches.count - 1)]
 
         performUndoableEdit {
-            replace(match: match, with: replacementText)
+            replace([match], with: replacementText)
         }
     }
 
     func replaceAllSearchMatches() {
-        let matches = searchMatches.reversed()
+        let matches = searchMatches
         guard matches.isEmpty == false else { return }
 
         performUndoableEdit {
-            for match in matches {
-                replace(match: match, with: replacementText)
-            }
+            replace(matches, with: replacementText)
             currentSearchMatchIndex = 0
         }
     }
@@ -59,33 +60,56 @@ extension NativeRichEditorViewModel {
         notifyLocalAwarenessChanged()
     }
 
-    private func replace(match: NativeEditorSearchMatch, with replacement: String) {
-        guard document.blocks.indices.contains(match.blockIndex) else { return }
+    /// Replaces matches in place, keeping the formatting around and at the start of each one.
+    ///
+    /// Skips matches in blocks whose text is only a preview of other content, and matches that touch a mention,
+    /// status, or formula. Saving ignores the visible text of all of those, so a replacement there would be lost.
+    private func replace(_ matches: [NativeEditorSearchMatch], with replacement: String) {
+        var blocks = document.blocks
+        for (blockIndex, blockMatches) in Dictionary(grouping: matches, by: \.blockIndex) {
+            guard blocks.indices.contains(blockIndex) else { continue }
 
-        let text = String(document.blocks[match.blockIndex].text.characters)
-        let start = text.index(text.startIndex, offsetBy: match.lowerBound)
-        let end = text.index(text.startIndex, offsetBy: match.upperBound)
-        let updatedText = text.replacingCharacters(in: start..<end, with: replacement)
-        document.blocks[match.blockIndex].text = AttributedString(updatedText)
+            let block = blocks[blockIndex]
+            guard block.isEditable else { continue }
+
+            let replacements = blockMatches
+                .filter { $0.blockID == block.id }
+                .map(\.characterRange)
+                .filter { NativeEditorAtomicTextRange.overlapsAtom($0, in: block.text) == false }
+                .sorted { $0.lowerBound < $1.lowerBound }
+                .map { NativeEditorTextReplacement(range: $0, text: replacement) }
+            blocks[blockIndex].replaceText(replacements)
+        }
+        document.blocks = blocks
     }
 
     private func selectText(for match: NativeEditorSearchMatch) {
-        for index in document.blocks.indices where index != match.blockIndex {
-            document.blocks[index].selection = AttributedTextSelection()
+        var blocks = document.blocks
+        for index in blocks.indices {
+            blocks[index].selection = AttributedTextSelection()
         }
 
-        guard document.blocks.indices.contains(match.blockIndex) else { return }
-
-        let text = document.blocks[match.blockIndex].text
-        guard
-            let start = text.characters.index(text.startIndex, offsetBy: match.lowerBound, limitedBy: text.endIndex),
-            let end = text.characters.index(text.startIndex, offsetBy: match.upperBound, limitedBy: text.endIndex)
-        else {
-            document.blocks[match.blockIndex].selection = AttributedTextSelection()
-            return
+        if blocks.indices.contains(match.blockIndex) {
+            blocks[match.blockIndex].selection = NativeEditorCharacterRange.attributedSelection(
+                for: match.characterRange,
+                in: blocks[match.blockIndex].text
+            )
         }
+        // Assigning an equal `document` would not notify the text views, and equality ignores selections.
+        document.blocks = blocks
+    }
+}
 
-        document.blocks[match.blockIndex].selection = AttributedTextSelection(range: start..<end)
+private extension NativeEditorSearchMatch {
+    var characterRange: Range<Int> {
+        lowerBound..<upperBound
+    }
+}
+
+private extension NativeEditorAtomicTextRange {
+    static func overlapsAtom(_ range: Range<Int>, in text: AttributedString) -> Bool {
+        let attributedRange = NativeEditorCharacterRange.attributedRange(for: range, in: text)
+        return text[attributedRange].runs.contains { $0.attributes.hasNativeEditorAtomicInlineAttribute }
     }
 }
 
@@ -132,8 +156,7 @@ enum NativeEditorSearch {
             blockID: block.id,
             blockIndex: blockIndex,
             lowerBound: text.distance(from: text.startIndex, to: range.lowerBound),
-            upperBound: text.distance(from: text.startIndex, to: range.upperBound),
-            preview: text
+            upperBound: text.distance(from: text.startIndex, to: range.upperBound)
         )
     }
 }

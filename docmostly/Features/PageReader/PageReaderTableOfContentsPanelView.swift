@@ -1,10 +1,12 @@
 import SwiftUI
 
 struct PageReaderTableOfContentsPanelView: View {
-    let items: [PageReaderTableOfContentsItem]
+    let editorViewModel: NativeRichEditorViewModel
     let select: (PageReaderTableOfContentsItem) -> Void
 
     var body: some View {
+        let items = PageReaderTableOfContentsItem.items(in: editorViewModel.document)
+
         if items.isEmpty {
             ContentUnavailableView(
                 "No table of contents",

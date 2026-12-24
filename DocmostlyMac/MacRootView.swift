@@ -8,6 +8,7 @@ struct MacRootView: View {
     @Environment(MacDesktopCommandController.self) private var commandController
     @State private var isCommandPalettePresented = false
     @State private var isPageCreationPresented = false
+    @State private var windowID = UUID()
 
     let modelContainer: ModelContainer?
 
@@ -58,6 +59,12 @@ struct MacRootView: View {
                 )
             }
             .focusedValue(\.macDesktopCommandActions, focusedCommandActions)
+            .environment(\.macMainWindowID, windowID)
+            .background {
+                MacWindowReader { window in
+                    commandController.mainWindows.register(window, id: windowID)
+                }
+            }
         }
 
     private var commandPaletteItems: [MacCommandPaletteItem] {
@@ -177,7 +184,7 @@ struct MacRootView: View {
     }
 
     private func presentSpaceSettings() {
-        commandController.requestSpaceSettingsPresentation()
+        commandController.requestSpaceSettingsPresentation(in: windowID)
     }
 
     private func createRootPage(title: String) async -> String? {
