@@ -10,17 +10,20 @@ extension AppState {
     /// The change is made on a copy, like one from another participant, and stored as an unsent edit. Merging it can
     /// therefore not undo what the user or anybody else writes meanwhile. The two IDs stay stored, so a mark that is
     /// added later, or a correction that fails, is dealt with the next time the page is sent.
-    func correctCommentMarks(onPage key: DocumentStoreKey, scope: CacheScope) async throws {
-        guard let documentStore, let crdtDocumentEngineFactory else { return }
+    ///
+    /// Returns whether there is a correction to send.
+    @discardableResult
+    func correctCommentMarks(onPage key: DocumentStoreKey, scope: CacheScope) async throws -> Bool {
+        guard let documentStore, let crdtDocumentEngineFactory else { return false }
         let comments = try await offlineQueueContents(scope: scope).settledComments
             .filter { $0.pageID == key.pageID }
-        guard comments.isEmpty == false else { return }
+        guard comments.isEmpty == false else { return false }
 
         try await documentStore.replaceCommentIDsInDraft(of: key, comments: comments)
         let state = try await documentStore.storedState(key)
         // Replaced IDs stay in the history. Only what was added since the last check can hold one that still shows.
         let checkpoint = commentMarkCheckpoints[key]
-        guard state.mentions(anyOf: comments.map(\.localID), after: checkpoint) else { return }
+        guard state.mentions(anyOf: comments.map(\.localID), after: checkpoint) else { return false }
         let generation = sessionGeneration
 
         let engine = try await crdtDocumentEngineFactory.makeDocumentEngine(
@@ -31,7 +34,7 @@ extension AppState {
         for update in state.payloads {
             try await engine.applyRemoteUpdate(update)
         }
-        guard let snapshot = try await engine.currentDocumentSnapshot() else { return }
+        guard let snapshot = try await engine.currentDocumentSnapshot() else { return false }
         guard let document = snapshot.document.proseMirrorDocument.replacingCommentIDs(of: comments) else {
             if generation == sessionGeneration {
                 commentMarkCheckpoints[key] = CommentMarkCheckpoint(
@@ -39,7 +42,7 @@ extension AppState {
                     commentIDs: Set(comments.map(\.localID))
                 )
             }
-            return
+            return false
         }
         let committed = try await engine.flushPendingLocalChangesForCommit(
             title: snapshot.title ?? "",
@@ -49,10 +52,11 @@ extension AppState {
         for update in committed.updates {
             _ = try await documentStore.append(update, origin: .local, key: key)
         }
-        guard let coordinator = documentSessionRegistry?.existingSession(for: key)?.syncCoordinator else { return }
+        guard let coordinator = documentSessionRegistry?.existingSession(for: key)?.syncCoordinator else { return true }
         for update in committed.updates {
             _ = try await coordinator.receive(.update(update))
         }
+        return true
     }
 
     /// Corrects a page and queues it. A failure costs nothing the user wrote: the text and the comment both exist,

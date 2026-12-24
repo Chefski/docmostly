@@ -88,22 +88,33 @@ extension AppState {
             document: NativeEditorDocument(proseMirrorDocument: seedDocument)
         )
         if try await documentSession.hasPendingSynchronization() {
-            let response: CollaborationTokenResponse = try await session.send(.collabToken)
-            guard let token = response.token else { throw OfflinePageReplayError.collaborationTokenMissing }
-            try await offlineCRDTSynchronizer.synchronize(
-                pageID: pageId,
-                session: documentSession,
-                url: try collaborationWebSocketURL(),
-                token: token,
-                user: currentUser?.user
-            )
+            try await exchangeUpdates(of: documentSession, pageId: pageId, using: session)
         }
 
-        // A draft only becomes part of the shared document during the exchange, with its marks.
-        try? await correctCommentMarks(onPage: key, scope: context.scope)
+        // A draft only becomes part of the shared document during the exchange, with its marks. Text that somebody else
+        // added to the marked text arrives with the old mark as well.
+        if (try? await correctCommentMarks(onPage: key, scope: context.scope)) == true {
+            try await exchangeUpdates(of: documentSession, pageId: pageId, using: session)
+        }
         // Asked once and never waited for: a draft that cannot be merged stays unsent for good.
         guard try await documentSessionRegistry.hasUnsentChanges(for: key) else { return .synchronized }
         return try await documentSession.hasPendingSynchronization() ? .newerEditsPending : .draftBlocked
+    }
+
+    private func exchangeUpdates(
+        of documentSession: DocumentSession,
+        pageId: String,
+        using session: SessionAPIClient
+    ) async throws {
+        let response: CollaborationTokenResponse = try await session.send(.collabToken)
+        guard let token = response.token else { throw OfflinePageReplayError.collaborationTokenMissing }
+        try await offlineCRDTSynchronizer.synchronize(
+            pageID: pageId,
+            session: documentSession,
+            url: try collaborationWebSocketURL(),
+            token: token,
+            user: currentUser?.user
+        )
     }
 
     private func bodyForDocumentSession(

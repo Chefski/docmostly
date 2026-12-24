@@ -37,6 +37,23 @@ struct OfflineInlineCommentTests {
         #expect(try page.texts == ["Check the total twice", "And Then stop"])
     }
 
+    /// Text that is added at the edge of the marked text can take over the mark, which only shows once it arrives.
+    @Test func aMarkThatArrivesWithSomebodyElsesTextIsCorrectedInTheSamePass() async throws {
+        let page = try SharedCRDTPage(paragraphs: ["Check the total", "Then stop"])
+        let harness = try makeHarness(page: page)
+        try await markOffline(in: harness, page: page)
+        _ = try page.change("""
+        fragment.get(1).get(0).insert(0, 'And ', { comment: { commentId: '\(Self.localID)', resolved: false } });
+        """)
+        try await harness.signIn()
+
+        await harness.replay()
+
+        #expect(try page.commentIDs == ["comment-1"])
+        #expect(try page.texts == ["Check the total", "And Then stop"])
+        #expect(try await harness.pendingChanges().isEmpty)
+    }
+
     @Test func anOpenEditorShowsTheServersIDAndKeepsWhatIsTyped() async throws {
         let page = try SharedCRDTPage(paragraphs: ["Check the total", "Then stop"])
         let harness = try makeHarness(page: page)
