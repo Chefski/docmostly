@@ -2,6 +2,23 @@ import Foundation
 import SwiftData
 
 extension DocumentLocalPersistencePeer {
+    func fetchDocument(_ key: DocumentStoreKey, in context: ModelContext) throws -> StoredDocument? {
+        let schemaVersion = key.schemaVersion
+        let serverBaseURL = key.serverBaseURL
+        let userID = key.userID
+        let workspaceID = key.workspaceID
+        let pageID = key.pageID
+        var descriptor = FetchDescriptor<StoredDocument>(predicate: #Predicate { document in
+            document.schemaVersion == schemaVersion &&
+                document.serverBaseURL == serverBaseURL &&
+                document.userID == userID &&
+                document.workspaceID == workspaceID &&
+                document.pageID == pageID
+        })
+        descriptor.fetchLimit = 1
+        return try context.fetch(descriptor).first
+    }
+
     func fetchUpdate(
         _ key: DocumentStoreKey,
         digest: String,

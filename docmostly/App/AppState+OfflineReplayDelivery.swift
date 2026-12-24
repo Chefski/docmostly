@@ -70,7 +70,7 @@ extension AppState {
             return .synchronized
         }
         // A mark that cannot be corrected now must not hold up the text. It is tried again later.
-        try? await correctCommentMarks(onPage: key, scope: context.scope)
+        _ = try? await correctCommentMarks(onPage: key, scope: context.scope)
         // This reads the store, so edits from before a relaunch count and a changed title opens no session.
         if queuedDocument == nil, try await documentSessionRegistry.hasUnsentChanges(for: key) == false {
             return .synchronized

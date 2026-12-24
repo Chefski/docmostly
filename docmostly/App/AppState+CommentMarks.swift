@@ -67,7 +67,7 @@ extension AppState {
             workspaceID: workspaceID,
             pageID: pageID
         )
-        try? await correctCommentMarks(onPage: key, scope: scope)
+        _ = try? await correctCommentMarks(onPage: key, scope: scope)
         _ = try? await documentStore.queueStrandedEdits(scope: scope, workspaceID: workspaceID)
     }
 
