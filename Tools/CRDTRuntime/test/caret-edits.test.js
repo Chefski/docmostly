@@ -7,7 +7,7 @@ import { edit, element, nativeProjection, opened, text, updateFrom } from "../te
 const phone = { link: { href: "tel:123", target: null } };
 
 /** Replaces a range as the editor does while `other` changes the same text elsewhere. Returns the merged runs. */
-function merged(runs, { start, end, value = "" }, other, blocksAround = 0) {
+function merged(runs, { start, end, value = "", caret = start + value.length }, other, blocksAround = 0) {
   const block = (id, delta) => element("paragraph", { id, indent: 0 }, [text(delta)]);
   const around = Array.from({ length: blocksAround }, (_, index) => block(`x${index}`, [{ insert: "Around" }]));
   const { document, server } = opened([...around, block("p", runs)]);
@@ -18,7 +18,7 @@ function merged(runs, { start, end, value = "" }, other, blocksAround = 0) {
   next.content.at(-1).content = result ? [{ type: "text", text: result }] : [];
 
   const remote = updateFrom(server, (fragment) => other(fragment.get(blocksAround).get(0)));
-  edit(document, next, { caret: { textBlockID: "p", offset: start + value.length } });
+  edit(document, next, { caret: { textBlockID: "p", offset: caret } });
   assert.equal(document.fragment.get(blocksAround).get(0).toDelta().map((run) => run.insert).join(""), result);
 
   document.applyRemoteUpdate(remote);
@@ -57,6 +57,32 @@ test("a letter typed next to an equal one goes where it was typed", () => {
     .map((run) => run.insert).join("");
   assert.equal(typed(0), "ll-l");
   assert.equal(typed(2), "l-ll");
+});
+
+test("a caret that does not belong to the change leaves the text behind it alone", () => {
+  for (const caret of [0, 2, 5]) {
+    const delta = merged([{ insert: "abcdef" }], { start: 1, end: 2, caret }, (shared) => shared.delete(3, 1));
+    assert.deepEqual(delta, [{ insert: "acef" }]);
+  }
+});
+
+test("the edited block is found on a page whose blocks have no IDs yet", () => {
+  const block = (value) => element("paragraph", { indent: 0 }, [text([{ insert: value }])]);
+  const list = (value) => element("bulletList", {}, [element("listItem", {}, [block(value)])]);
+  const { document, server } = opened([list("one"), block("foofoo"), block("other")]);
+  const next = nativeProjection(document);
+  next.content[0].content[0].content[0].attrs.id = "made1";
+  next.content[1].attrs.id = "made2";
+  next.content[1].content[0].text = "foo";
+  next.content[2].attrs.id = "made3";
+  const remote = updateFrom(server, (fragment) => fragment.get(1).get(0).delete(3, 3));
+
+  edit(document, next, { caret: { textBlockID: "made2", offset: 0 } });
+  document.applyRemoteUpdate(remote);
+
+  const { content } = document.currentSnapshot().document;
+  assert.deepEqual(content.slice(1).map((node) => node.content?.[0]?.text ?? ""), ["", "other"]);
+  assert.deepEqual(content.slice(1).map((node) => node.attrs.id), ["made2", "made3"]);
 });
 
 test("an emoji is replaced as a whole", () => {

@@ -12987,11 +12987,18 @@ ${err.toString()}`);
   var maximumSearchedRange = 2e3;
   function origins(before, after, caret = null) {
     if (isEqual(before, after)) return Array.from(after, (_, index) => ({ from: [index] }));
-    if (caret === null) return anyEditOrigins(before, after);
-    const suffix = after.length - caret;
-    const limit = Math.min(caret, before.length - suffix);
-    if (limit < 0 || sharedSuffix(before, after, suffix) < suffix) return anyEditOrigins(before, after);
-    return replacementOrigins(before.length, after.length, sharedPrefix(before, after, limit), suffix);
+    const edit = editAtCaret(before, after, caret);
+    if (!edit) return anyEditOrigins(before, after);
+    return replacementOrigins(before.length, after.length, edit.start, before.length - edit.end);
+  }
+  function editAtCaret(before, after, caret) {
+    if (caret === null) return null;
+    const behind = after.length - caret;
+    const limit = Math.min(caret, before.length - behind);
+    if (limit < 0 || sharedSuffix(before, after, behind) < behind) return null;
+    const start = sharedPrefix(before, after, limit);
+    const suffix = sharedSuffix(before, after, behind + limit - start);
+    return { start, end: before.length - suffix, newEnd: after.length - suffix };
   }
   function itemOrigins(before, after) {
     if (isEqual(before, after)) return after.map((_, index) => ({ from: [index] }));
@@ -13856,14 +13863,19 @@ ${err.toString()}`);
   var ElementMappings = class {
     constructor(ydoc) {
       this.elements = /* @__PURE__ */ new WeakMap();
+      this.isChanging = false;
+      ydoc.on("beforeTransaction", () => {
+        this.isChanging = true;
+      });
       ydoc.on("afterTransaction", ({ changed }) => {
+        this.isChanging = false;
         for (const type of changed.keys()) {
           for (let element2 = type; element2; element2 = element2.parent) this.elements.delete(element2);
         }
       });
     }
     mappingFor(fragment) {
-      return strictMappingFor(fragment, this.elements);
+      return this.isChanging ? strictMappingFor(fragment) : strictMappingFor(fragment, this.elements);
     }
   };
   var Mapping = class {
@@ -14389,25 +14401,34 @@ ${err.toString()}`);
     }
     const text2 = parent.get(0);
     if (!(text2 instanceof YXmlText) || !hasOnlyText(current) || !hasOnlyText(next)) return;
-    const before = current.textContent;
-    const after = next.textContent;
-    const end = before.length - (after.length - offset);
-    if (offset > after.length || end < 0 || before.slice(end) !== after.slice(offset)) return;
-    let start = 0;
-    while (start < Math.min(offset, end) && before[start] === after[start]) start += 1;
-    if (/[\uD800-\uDBFF]/.test(before[start - 1] ?? "")) start -= 1;
-    if (end > start) text2.delete(start, end - start);
-    if (offset > start) text2.insert(start, after.slice(start, offset));
+    const before = [...current.textContent];
+    const after = [...next.textContent];
+    const edit = editAtCaret(before, after, [...next.textContent.slice(0, offset)].length);
+    if (!edit) return;
+    const start = before.slice(0, edit.start).join("").length;
+    const removed = before.slice(edit.start, edit.end).join("");
+    const inserted = after.slice(edit.start, edit.newEnd).join("");
+    if (removed) text2.delete(start, removed.length);
+    if (inserted) text2.insert(start, inserted);
   }
   function onlyChangedChild(current, next) {
     if (current.childCount !== next.childCount) return null;
     let result = null;
     for (let index = 0; index < next.childCount; index += 1) {
-      if (current.child(index).eq(next.child(index))) continue;
+      if (hasSameText2(current.child(index), next.child(index))) continue;
       if (result !== null) return null;
       result = index;
     }
     return result;
+  }
+  function hasSameText2(current, next) {
+    if (current === next || current.content === next.content) return true;
+    if (current.type !== next.type || current.childCount !== next.childCount) return false;
+    if (current.isTextblock) return current.content.eq(next.content);
+    for (let index = 0; index < next.childCount; index += 1) {
+      if (!hasSameText2(current.child(index), next.child(index))) return false;
+    }
+    return true;
   }
   function hasOnlyText(node) {
     for (let index = 0; index < node.childCount; index += 1) {

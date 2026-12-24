@@ -16,19 +16,31 @@ const maximumComparedPairs = 1_000_000;
 const maximumCandidates = 64;
 const maximumSearchedRange = 2_000;
 
-/**
- * `caret` says that a single range was edited, and where the edit ended in `after`. The text behind
- * it stayed, and so did the start that both texts share. Everything between is new, even if some of
- * it reads the same as before.
- */
+/** `caret` is where the edit ended in `after`, if that is known. */
 export function origins(before, after, caret = null) {
   if (isEqual(before, after)) return Array.from(after, (_, index) => ({ from: [index] }));
-  if (caret === null) return anyEditOrigins(before, after);
+  const edit = editAtCaret(before, after, caret);
+  if (!edit) return anyEditOrigins(before, after);
+  return replacementOrigins(before.length, after.length, edit.start, before.length - edit.end);
+}
 
-  const suffix = after.length - caret;
-  const limit = Math.min(caret, before.length - suffix);
-  if (limit < 0 || sharedSuffix(before, after, suffix) < suffix) return anyEditOrigins(before, after);
-  return replacementOrigins(before.length, after.length, sharedPrefix(before, after, limit), suffix);
+/**
+ * The range of `before` that was replaced to get `after`, and where its replacement ends there. Null
+ * if the caret does not fit the change.
+ *
+ * The text behind the caret stayed, which tells the halves of "foofoo" apart when one is deleted.
+ * So did what both texts share before and after the rest: the caret can also stand further on, for
+ * example when an earlier word was corrected, and somebody else may be changing the text between.
+ */
+export function editAtCaret(before, after, caret) {
+  if (caret === null) return null;
+  const behind = after.length - caret;
+  const limit = Math.min(caret, before.length - behind);
+  if (limit < 0 || sharedSuffix(before, after, behind) < behind) return null;
+
+  const start = sharedPrefix(before, after, limit);
+  const suffix = sharedSuffix(before, after, behind + limit - start);
+  return { start, end: before.length - suffix, newEnd: after.length - suffix };
 }
 
 /** The same for a list of blocks, each given as a number that is equal for blocks that look equal. */

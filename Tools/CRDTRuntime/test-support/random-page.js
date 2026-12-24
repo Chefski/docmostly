@@ -192,9 +192,11 @@ export class RandomPage {
     const neighbour = [removed[0], characters[start - 1], characters[start + count]]
       .find((character) => character && !character.atom);
     const link = neighbour?.link && !neighbour.link.href.startsWith("tel:") ? neighbour.link : null;
-    // Replacing "C" with "Call" cannot be told from typing "all" after it.
+    // Replacing "C" with "Call" cannot be told from typing "all" after it, nor "l" with "all" from "a" before it.
     let same = 0;
     while (same < count && removed[same].value === [...value][same]) same += 1;
+    let sameAtEnd = 0;
+    while (same + sameAtEnd < count && removed.at(-1 - sameAtEnd).value === [...value].at(-1 - sameAtEnd)) sameAtEnd += 1;
     return [...value].map((character) => ({
       identity: this.#nextIdentity(),
       value: character,
@@ -206,7 +208,7 @@ export class RandomPage {
         ...(link ? [link] : []),
         ...removed.filter((other) => other.value === character || (link && other.link?.href === link.href))
           .map((other) => other.link),
-        ...surrounding(characters, start - 1 + same, start + count)
+        ...surrounding(characters, start - 1 + same, start + count - sameAtEnd)
       ].filter(Boolean)
     }));
   }

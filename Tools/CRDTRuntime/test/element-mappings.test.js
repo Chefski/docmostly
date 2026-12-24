@@ -22,6 +22,22 @@ test("only what an edit touched is mapped again", () => {
   assert.notEqual(after.child(0).child(1), before.child(0).child(1));
 });
 
+test("edits inside of one transaction see each other", () => {
+  const { document } = opened([paragraph("a", "abc")]);
+  const page = (value) => ({ type: "doc", content: [
+    { type: "paragraph", attrs: { id: "a", indent: 0 }, content: [{ type: "text", text: value }] }
+  ] });
+  document.mappingState();
+
+  document.ydoc.transact(() => {
+    edit(document, page("abc!"));
+    edit(document, page("abc"));
+  });
+
+  assert.equal(document.fragment.get(0).get(0).toString(), "abc");
+  assert.equal(document.mappingState().doc.textContent, "abc");
+});
+
 test("kept mappings always match the shared document", () => {
   for (let seed = 1; seed <= 150; seed += 1) {
     const random = randomSource(seed);

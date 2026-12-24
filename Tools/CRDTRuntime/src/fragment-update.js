@@ -2,6 +2,7 @@ import { Fragment, Mark } from "@tiptap/pm/model";
 import { updateYFragment } from "y-prosemirror";
 import * as Y from "yjs";
 import { mappedText, strictMappingFor } from "./strict-mapping.js";
+import { editAtCaret } from "./text-alignment.js";
 
 /**
  * Writes `next` to the shared document.
@@ -67,28 +68,40 @@ function editTextAtCaret(parent, current, next, offset) {
 
   const text = parent.get(0);
   if (!(text instanceof Y.XmlText) || !hasOnlyText(current) || !hasOnlyText(next)) return;
-  const before = current.textContent;
-  const after = next.textContent;
-  const end = before.length - (after.length - offset);
-  if (offset > after.length || end < 0 || before.slice(end) !== after.slice(offset)) return;
+  // By characters, so that an emoji is never cut in half.
+  const before = [...current.textContent];
+  const after = [...next.textContent];
+  const edit = editAtCaret(before, after, [...next.textContent.slice(0, offset)].length);
+  if (!edit) return;
 
-  let start = 0;
-  while (start < Math.min(offset, end) && before[start] === after[start]) start += 1;
-  // Never between the two halves of an emoji.
-  if (/[\uD800-\uDBFF]/.test(before[start - 1] ?? "")) start -= 1;
-  if (end > start) text.delete(start, end - start);
-  if (offset > start) text.insert(start, after.slice(start, offset));
+  const start = before.slice(0, edit.start).join("").length;
+  const removed = before.slice(edit.start, edit.end).join("");
+  const inserted = after.slice(edit.start, edit.newEnd).join("");
+  if (removed) text.delete(start, removed.length);
+  if (inserted) text.insert(start, inserted);
 }
 
+/** Null if there is none or more than one. */
 function onlyChangedChild(current, next) {
   if (current.childCount !== next.childCount) return null;
   let result = null;
   for (let index = 0; index < next.childCount; index += 1) {
-    if (current.child(index).eq(next.child(index))) continue;
+    if (hasSameText(current.child(index), next.child(index))) continue;
     if (result !== null) return null;
     result = index;
   }
   return result;
+}
+
+/** Whether two blocks differ at most in attributes. The native editor gives an ID to every block without one. */
+function hasSameText(current, next) {
+  if (current === next || current.content === next.content) return true;
+  if (current.type !== next.type || current.childCount !== next.childCount) return false;
+  if (current.isTextblock) return current.content.eq(next.content);
+  for (let index = 0; index < next.childCount; index += 1) {
+    if (!hasSameText(current.child(index), next.child(index))) return false;
+  }
+  return true;
 }
 
 function hasOnlyText(node) {

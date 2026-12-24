@@ -34,7 +34,10 @@ export function strictMappingFor(fragment, elements = new WeakMap()) {
 export class ElementMappings {
   constructor(ydoc) {
     this.elements = new WeakMap();
+    this.isChanging = false;
+    ydoc.on("beforeTransaction", () => { this.isChanging = true; });
     ydoc.on("afterTransaction", ({ changed }) => {
+      this.isChanging = false;
       for (const type of changed.keys()) {
         for (let element = type; element; element = element.parent) this.elements.delete(element);
       }
@@ -42,7 +45,8 @@ export class ElementMappings {
   }
 
   mappingFor(fragment) {
-    return strictMappingFor(fragment, this.elements);
+    // What changed is only known once a transaction ends.
+    return this.isChanging ? strictMappingFor(fragment) : strictMappingFor(fragment, this.elements);
   }
 }
 

@@ -78,6 +78,8 @@ test("without a caret, a word that may never have had the hidden link does not g
 });
 
 test("a caret that does not fit the change is ignored", () => {
+  const behind = [{ insert: "teh " }, { insert: "Call", attributes: phone(1) }, { insert: " b" }];
+  assert.deepEqual(marksAfter(behind, "the Call b", { caret: 10 }), [["the ", []], ["Call", ["tel:1"]], [" b", []]]);
   const runs = [{ insert: "a " }, { insert: "Call", attributes: phone(1) }, { insert: " b" }];
   assert.deepEqual(marksAfter(runs, "aa Call b", { caret: 0 }), [["aa ", []], ["Call", ["tel:1"]], [" b", []]]);
   assert.deepEqual(marksAfter(runs, "aa Call b", { caret: 99 }), [["aa ", []], ["Call", ["tel:1"]], [" b", []]]);
